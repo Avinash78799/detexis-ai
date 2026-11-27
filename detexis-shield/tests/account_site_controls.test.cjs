@@ -232,6 +232,34 @@ test('a late attention response cannot repopulate a deleted workspace', async ()
   assert.equal(app.get('attention-items').children.length, 0);
 });
 
+test('alerts stay available during refresh and temporary failure, then clear on success or lost access', async () => {
+  const signals = {incidents:[{id:'one',domain:'first.example',severity:'critical'}], gaps:[]};
+  let fetchAlerts = () => signals;
+  const app = await workspace(() => {}, () => fetchAlerts());
+  const list = app.get('attention-items');
+  const refresh = app.get('refresh-attention').handlers.click;
+  const previous = list.children[0];
+  let reject;
+  fetchAlerts = () => new Promise((resolve, fail) => {reject = fail;});
+  const pending = refresh();
+  assert.equal(list.children[0], previous);
+  reject(new Error('Unavailable'));
+  await pending;
+  assert.equal(list.children[0], previous);
+  assert.match(app.get('attention-status').textContent, /last successful check/);
+  fetchAlerts = () => ({incidents:[], gaps:[]});
+  await refresh();
+  assert.equal(list.children.length, 0);
+  assert.match(app.get('attention-status').textContent, /No open/);
+  fetchAlerts = () => signals;
+  await refresh();
+  assert.equal(list.children.length, 1);
+  fetchAlerts = () => {throw Object.assign(new Error('Session expired'), {status:401});};
+  await refresh();
+  assert.equal(list.children.length, 0);
+  assert.match(app.get('attention-status').textContent, /Reload the workspace/);
+});
+
 test('a published verification proof can be confirmed after refresh without rotation', async () => {
   const app = await workspace(path => {
     if (path.endsWith('/verification')) return {

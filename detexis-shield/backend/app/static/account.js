@@ -8,6 +8,7 @@ async function api(path, body) {
   return window.shieldApi(path, body, csrf);
 }
 async function showWorkspace(data) {
+  if (csrf !== data.csrf_token) node('attention-items').replaceChildren();
   csrf = data.csrf_token;
   document.querySelector('.account-shell').classList.add('signed-in');
   document.querySelector('.account-shell > h1').textContent = 'Your security workspace.';
@@ -30,19 +31,19 @@ async function refreshAttention() {
   const list = node('attention-items');
   const status = node('attention-status');
   const button = node('refresh-attention');
-  list.replaceChildren();
-  status.textContent = 'Checking for open alerts…';
+  status.textContent = list.children.length ? 'Refreshing the alerts shown below…' : 'Checking for open alerts…';
   button.disabled = true;
   try {
     const signals = await api('attention');
     if (request !== attentionRequest) return;
+    const items = [];
     function add(label, href) {
       const item = document.createElement('li');
       const link = document.createElement('a');
       link.textContent = label;
       link.href = href;
       item.append(link);
-      list.append(item);
+      items.push(item);
     }
     for (const incident of signals.incidents) {
       const severity = incident.severity === 'critical' ? 'Critical' : 'High';
@@ -53,11 +54,20 @@ async function refreshAttention() {
     }
     if (signals.more_incidents) add('View the full incident inbox', '/app/inbox');
     if (signals.more_gaps) add('View all sensor signals', '/app/sensor-health');
+    list.replaceChildren(...items);
     status.textContent = list.children.length
       ? 'Open high-priority incidents and heartbeat gaps.'
       : 'No open high-priority incidents or heartbeat gaps.';
   } catch (error) {
-    if (request === attentionRequest) status.textContent = 'Open alerts could not be checked. Use Refresh alerts to try again.';
+    if (request !== attentionRequest) return;
+    if (error.status === 401 || error.status === 403) {
+      list.replaceChildren();
+      status.textContent = 'Access to these alerts has expired or changed. Reload the workspace to check your session.';
+      return;
+    }
+    status.textContent = list.children.length
+      ? 'Refresh failed. These alerts are from the last successful check. Use Refresh alerts to try again.'
+      : 'Open alerts could not be checked. Use Refresh alerts to try again.';
   } finally {
     if (request === attentionRequest) button.disabled = false;
   }
@@ -118,6 +128,7 @@ function siteRemoval(site, card) {
       const heading = node('sites-heading');
       heading.tabIndex = -1;
       heading.focus();
+      node('attention-items').replaceChildren();
       refreshAttention();
       await refreshSites();
     } catch (error) {
