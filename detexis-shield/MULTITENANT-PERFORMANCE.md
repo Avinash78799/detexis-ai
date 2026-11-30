@@ -1,5 +1,36 @@
 # Concurrent tenant HTTPS benchmark
 
+## Concurrent Chrome rehearsal, 30 November 2026
+
+Four signed-in Chrome contexts used the current application images while
+Shield ingested 45,000 synthetic requests over 90.069 seconds. Two contexts
+used a 390 px viewport and two used 1280 px. The fixture measured elapsed time
+from initiating navigation until the relevant content was visible in the DOM.
+It checked page width and verified that the inbox displayed only the signed-in
+owner's incidents.
+
+| Page | p95 at 390 px | p95 at 1280 px |
+| --- | ---: | ---: |
+| Workspace | 1,086 ms | 1,020 ms |
+| Website dashboard | 707 ms | 621 ms |
+| Incident inbox | 1,107 ms | 1,170 ms |
+| Sensor health | 480 ms | 450 ms |
+
+Across 345 visits, there were no observed browser JavaScript errors. The
+collector accepted 499.617 events per second, and the fixture finished with no
+pending events or failed jobs. These are local scenario timings. The content
+marker is a browser usability check and does not measure paint milestones,
+network conditions for remote users, or accessibility with assistive tools.
+
+The first measured attempt stopped on HTTP 502. Uvicorn uses a five-second
+keep-alive timeout and Caddy's default upstream idle timeout is longer.
+Caddy documents this mismatch as a possible cause of 502 responses. Both
+Caddy configurations now retire idle upstream connections after two seconds.
+The repeat completed and the local proxy activated the setting with its
+existing certificate authority. The failed attempt and passing retry are
+recorded under `outputs/shield-perf-chrome-release-9e9f3a5bd3/` and
+`outputs/shield-perf-chrome-release-5b6ee4aaab/`, respectively.
+
 ## Current computer release rehearsal, 30 November 2026
 
 The current computer release passed the established ten-minute benchmark in a

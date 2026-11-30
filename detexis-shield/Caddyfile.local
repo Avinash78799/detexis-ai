@@ -12,5 +12,10 @@
 
 https://localhost:8443, https://127.0.0.1:8443 {
     tls internal
-    reverse_proxy api:8000
+    reverse_proxy api:8000 {
+        transport http {
+            # Retire idle connections before Uvicorn's five-second timeout.
+            keepalive 2s
+        }
+    }
 }
