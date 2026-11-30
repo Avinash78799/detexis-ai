@@ -57,6 +57,20 @@ full-day packet downloads are required from the owner.
 
 ## Release gates
 
+On 30 November, the local API was updated to serve the workspace alert refresh
+fix. The previous image was retained for rollback and the database backup was
+verified before the update. The served JavaScript matched the candidate image.
+
+The same API and worker images passed a separate Chrome rehearsal with
+disposable PostgreSQL and Redis. Each published SDK example delivered a
+site-scoped, redacted event. A Flask honeytoken hit appeared as an alert. The
+alert link remained visible after a simulated HTTP 503, refreshed after
+recovery and cleared after a simulated HTTP 401. Mobile onboarding, key
+revocation, keyboard triage and isolation between two synthetic owners also
+passed. The fixture stack was removed after the test. The runtime and browser
+reports are in `outputs/workspace-alert-refresh-20261130-runtime.json` and
+`outputs/workspace-alert-refresh-browser-20261130.json`.
+
 On 27 November, the local installation page served the Git pin for SDK 0.1.3.
 Pip installed that revision in a separate directory. Both middleware imports
 and all installed SDK modules matched the pinned source. On a disposable
