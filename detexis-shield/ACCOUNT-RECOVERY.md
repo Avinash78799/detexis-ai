@@ -14,6 +14,8 @@ email-based resets require a configured sender and remain separate work.
 3. Successful recovery signs out all old browser sessions, signs in the current
    browser and displays a replacement recovery code. Save that replacement.
    The previous code no longer works.
+   When another workspace tab regains focus, it checks the old session and
+   clears any visible one-time credentials if that session has ended.
 4. If you still know your password but lost the code, use **Account recovery
    settings** in your workspace. Creating a replacement requires the current
    password and invalidates the old recovery code.

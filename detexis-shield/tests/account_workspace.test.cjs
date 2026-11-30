@@ -4,14 +4,14 @@ const {readFileSync} = require('node:fs');
 const {runInNewContext} = require('node:vm');
 const {join} = require('node:path');
 
-function workspace({signedIn = true, sitesHandler} = {}) {
-  const nodes = new Map(), calls = [];
+function workspace({signedIn = true, sitesHandler, sessionHandler, passwordHandler} = {}) {
+  const nodes = new Map(), calls = [], windowEvents = {};
   let failSites = true;
   const get = id => {
     if (!nodes.has(id)) nodes.set(id, {
       hidden: id === 'workspace', disabled:false, textContent:'', children:[], handlers:{},
-      classList:{add(){}}, addEventListener(name, fn){this.handlers[name] = fn;},
-      querySelectorAll:()=>[], scrollIntoView(){},
+      classList:{add(){},remove(){}}, addEventListener(name, fn){this.handlers[name] = fn;},
+      querySelectorAll:()=>[], querySelector:()=>({focus(){}}), scrollIntoView(){},
       reset(){this.resetCalled = true;}, append(...items){this.children.push(...items);},
       replaceChildren(){this.children = [];},
     });
@@ -21,9 +21,11 @@ function workspace({signedIn = true, sitesHandler} = {}) {
     document:{getElementById:get, querySelector:get, createElement:()=>({append(){}})},
     location:{protocol:'https:', search:'', origin:'https://localhost:8443'}, URLSearchParams,
     FormData:class { *[Symbol.iterator](){yield ['password', 'synthetic-password'];} },
-    window:{shieldApi:async path => {
+    window:{addEventListener(name, fn){windowEvents[name] = fn;}, shieldApi:async (path, body, csrf) => {
       calls.push(path);
       if (path === 'session' && !signedIn) throw Object.assign(new Error('signed out'), {status:401});
+      if (path === 'session' && sessionHandler) return sessionHandler(csrf);
+      if (path === 'password' && passwordHandler) return passwordHandler();
       if (path === 'sites') {
         if (sitesHandler) return sitesHandler();
         if (failSites) throw new Error('Service temporarily unavailable');
@@ -32,11 +34,57 @@ function workspace({signedIn = true, sitesHandler} = {}) {
       return {csrf_token:'test-csrf', email:'fixture@example.invalid', recovery_code:'test-only-recovery'};
     }},
   });
-  return {get, calls, succeed(){failSites = false;}};
+  return {get, calls, windowEvents, succeed(){failSites = false;}};
 }
 
 // Let the session -> workspace -> sites -> catch promise chain settle.
 const settled = () => new Promise(resolve => setImmediate(resolve));
+const deferred = () => {
+  let resolve, reject;
+  const promise = new Promise((yes, no) => {resolve = yes; reject = no;});
+  return {promise, resolve, reject};
+};
+
+test('returning to an open workspace rechecks its bound session and clears a revoked recovery code', async () => {
+  const checks = [];
+  const pending = deferred();
+  const app = workspace({sessionHandler: csrf => {
+    checks.push(csrf);
+    if (csrf) return pending.promise;
+    return {csrf_token:'fixture-csrf', email:'fixture@example.test', recovery_code:'fixture-recovery'};
+  }});
+  await settled();
+  assert.equal(app.get('recovery-value').textContent, 'fixture-recovery');
+  app.windowEvents.pageshow({persisted:false});
+  assert.deepEqual(checks, ['']);
+  app.windowEvents.pageshow({persisted:true});
+  await app.windowEvents.focus();
+  assert.deepEqual(checks, ['', 'fixture-csrf']);
+  pending.reject(Object.assign(new Error('Signed out'), {status:401, sessionInvalid:true}));
+  await settled();
+  assert.equal(app.get('recovery-value').textContent, '');
+  assert.equal(app.get('workspace').hidden, true);
+  assert.equal(app.get('auth').hidden, false);
+});
+
+test('a returning-tab probe cannot clear the new recovery code during a password change', async () => {
+  const probe = deferred(), change = deferred();
+  const app = workspace({
+    sessionHandler: csrf => csrf ? probe.promise : {csrf_token:'old-csrf', email:'fixture@example.test'},
+    passwordHandler: () => change.promise,
+  });
+  await settled();
+  const checking = app.windowEvents.focus();
+  const form = app.get('password-form');
+  const changing = form.handlers.submit({preventDefault(){}, target:form});
+  probe.reject(Object.assign(new Error('Old session ended'), {status:401, sessionInvalid:true}));
+  await checking;
+  assert.equal(app.get('workspace').hidden, false);
+  change.resolve({csrf_token:'new-csrf', email:'fixture@example.test', recovery_code:'replacement-code'});
+  await changing;
+  assert.equal(app.get('recovery-value').textContent, 'replacement-code');
+  assert.match(app.get('message').textContent, /Password changed/);
+});
 
 test('successful recovery explains code replacement even when site refresh fails', async () => {
   const app = workspace({signedIn:false});
@@ -49,12 +97,6 @@ test('successful recovery explains code replacement even when site refresh fails
   assert.match(app.get('message').textContent, /previous code has expired/);
   assert.match(app.get('sites-status').textContent, /could not be refreshed/);
 });
-
-const deferred = () => {
-  let resolve, reject;
-  const promise = new Promise((yes, no) => {resolve = yes; reject = no;});
-  return {promise, resolve, reject};
-};
 
 test('an older successful list cannot erase a newer refresh failure or stale cards', async () => {
   const older = deferred(), newer = deferred();

@@ -22,7 +22,7 @@ async function runDeletion(failure, pendingRefresh = false) {
       constructor() {assert.equal(fields[0].disabled, false, 'read credentials before disabling inputs');}
       *[Symbol.iterator]() {yield ['password','synthetic-current-password']; yield ['confirmation','DELETE'];}
     },
-    window:{shieldApi:async (path, body)=>{
+    window:{addEventListener(){}, shieldApi:async (path, body)=>{
       if (path === 'session') throw Object.assign(new Error('signed out'), {status:401});
       if (path === 'sites') return sitesPromise;
       calls.push({path, body});

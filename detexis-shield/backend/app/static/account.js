@@ -2,6 +2,8 @@
 let csrf = "";
 let sitesRequest = 0;
 let attentionRequest = 0;
+let checkingSession = false;
+let changingPassword = false;
 const removedSites = new Set();
 const node = id => document.getElementById(id);
 async function api(path, body) {
@@ -11,7 +13,8 @@ async function api(path, body) {
     if (requestCsrf && requestCsrf !== csrf) throw new Error('Your workspace session changed.');
     return result;
   } catch (error) {
-    if (error.sessionInvalid && requestCsrf && requestCsrf === csrf) {
+    // A password change replaces the session. Let that request handle its response.
+    if (error.sessionInvalid && requestCsrf && requestCsrf === csrf && (!changingPassword || path === 'password')) {
       clearWorkspace();
       document.querySelector('.account-shell > h1').textContent = 'Sign in to your workspace.';
       document.querySelector('.account-shell > .subtitle').textContent = 'Refresh to open the current session, or sign in again.';
@@ -33,6 +36,18 @@ function clearWorkspace() {
   document.querySelector('.account-shell').classList.remove('signed-in');
   for (const id of ['auth-form', 'site-form', 'recovery-form', 'password-form', 'recover-form']) node(id).reset();
   node('auth').querySelector('input').focus();
+}
+async function checkReturningSession() {
+  if (!csrf || checkingSession || changingPassword) return;
+  checkingSession = true;
+  try {
+    await api('session');
+  } catch (_) {
+    // The API wrapper clears the workspace on confirmed invalidation.
+    // Network errors leave the current workspace available for retry.
+  } finally {
+    checkingSession = false;
+  }
 }
 async function showWorkspace(data) {
   if (csrf !== data.csrf_token) node('attention-items').replaceChildren();
@@ -487,6 +502,7 @@ node('refresh-sites').addEventListener('click', async () => {
 for (const id of ['auth-form','site-form','recover-form','recovery-form','password-form']) node(id).addEventListener('submit', async event => {
   event.preventDefault(); node('message').textContent = '';
   const buttons = [...event.target.querySelectorAll('button')]; buttons.forEach(b => b.disabled = true);
+  if (id === 'password-form') changingPassword = true;
   try {
     const body = Object.fromEntries(new FormData(event.target));
     if (id === 'auth-form') {
@@ -520,7 +536,10 @@ for (const id of ['auth-form','site-form','recover-form','recovery-form','passwo
       if (csrf === creationCsrf) heading.focus();
     }
   } catch (error) {node('message').textContent = error.message;}
-  finally {buttons.forEach(b => b.disabled = false);}
+  finally {
+    if (id === 'password-form') changingPassword = false;
+    buttons.forEach(b => b.disabled = false);
+  }
 });
 node('logout').addEventListener('click', async () => {try {await api('logout', {}); location.reload();} catch (error) {node('message').textContent = error.message;}});
 node('delete-account-form').addEventListener('submit', async event => {
@@ -546,5 +565,9 @@ if (location.protocol !== 'https:') {
   node('message').textContent = 'Account actions require HTTPS. Open your Shield service’s HTTPS address to sign in, create an account or recover access. The installation and data-handling guides remain available here.';
   node('auth').querySelectorAll('input, button[type="submit"]').forEach(field => field.disabled = true);
 } else {
+  window.addEventListener('focus', checkReturningSession);
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) checkReturningSession();
+  });
   api('session').then(showWorkspace).catch(error => {node('auth').hidden = false; if (error.status !== 401) node('message').textContent = error.message;});
 }

@@ -26,7 +26,7 @@ async function workspace(handler, attention = () => ({incidents:[], gaps:[]})) {
     }},
     location:{protocol:'https:', search:'', origin:'https://localhost:8443'}, URLSearchParams,
     FormData:class { *[Symbol.iterator]() {} },
-    window:{shieldApi:async (path,body) => {
+    window:{addEventListener(){}, shieldApi:async (path,body) => {
       calls.push({path,body});
       if (path === 'session') return {csrf_token:'fixture', email:'fixture@example.test'};
       if (path === 'sites' && !body) return [{id:'a',domain:'first.example'}, {id:'b',domain:'second.example'}];
