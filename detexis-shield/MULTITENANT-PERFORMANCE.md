@@ -1,5 +1,40 @@
 # Concurrent tenant HTTPS benchmark
 
+## Current computer release rehearsal, 30 November 2026
+
+The current computer release passed the established ten-minute benchmark in a
+disposable, loopback-only stack. The fixture used the images from the running
+computer instance, including the API with self-service canary configuration
+and the three rules-only RQ workers. It used separate database and Redis state.
+
+| Measure | Result |
+| --- | ---: |
+| Load events accepted | 300,000 |
+| Load duration | 599.735 s |
+| Accepted throughput | 500.221 events/s |
+| Concurrent owner HTTP reads | 3,972 |
+| Worst per-tenant owner-read p95 | 325.026 ms |
+| Worst per-tenant ingest-batch p95 | 442.770 ms |
+| Worst per-tenant processing p95 | 0.461 s |
+| Final pending events and queued, active or failed jobs | 0 |
+| Worker restarts during the run | 0 |
+
+All four owner-isolation and duplicate-event probes passed. The regular
+workspace passed its read-only readiness check during the run. Docker removed
+the disposable containers, volumes and networks after the run.
+
+The API image ID is
+`sha256:c846785c485792ffdd386a5c13c9cc12319cca318072f73a726c17a0170438b5`.
+The worker image ID is
+`sha256:e7e4694eb127fa5e34faea6e460876b57936e9b0d23a946076499ddf503610d6`.
+The raw report and cleanup evidence are in the private workspace under
+`outputs/shield-perf-current-release-66b7e79883/`. The workload measured
+synthetic ingestion and owner HTTP reads under loopback HTTPS. Browser
+rendering, scanner load, ML inference and remote network latency are outside
+these measurements.
+
+## Workload and pass criteria
+
 `tools/benchmark_multitenant.py` measures four synthetic owners/sites with
 concurrent ingestion and authenticated owner HTTP reads through local Caddy TLS.
 PostgreSQL, Redis, RQ and maintenance run normally. It does not automate a

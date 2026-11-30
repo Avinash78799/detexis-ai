@@ -94,8 +94,10 @@ remain in `PROCESSING-LATENCY.md`.
   See `COMPUTER-HOSTING.md` for the isolated instance launcher, HTTPS access,
   restart/availability limits and private backup commands.
 
-- Measure actual deployment and multi-tenant/concurrent-browser performance;
-  the passing mixed local workload is rules-only, one site and 128 client hashes.
+- The current computer release passed 500.221 accepted events per second over
+  ten minutes while four synthetic owners made concurrent HTTP reads. See
+  `MULTITENANT-PERFORMANCE.md`. Representative site workloads and concurrent
+  browser performance remain open.
 - Warm sequential owner-route application latency was measured against real
   PostgreSQL/Redis with 10,000 synthetic events; dashboard p95 was 44.087 ms.
   See `OWNER-ROUTE-PERFORMANCE.md` for scope and reproduction. Concurrent/deployed
