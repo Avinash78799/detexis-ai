@@ -20,8 +20,29 @@ install `sensor-sdk`. Canonical JSONL rows require:
 ```
 
 Labels must be operator-reviewed 0/1 values. Do not turn rule matches into ground
-truth. For traffic you have permission to use, provide a private JSON object
-mapping reviewed event UUIDs to integer labels:
+truth. To prepare a sample from a permissioned site, pick the UTC window and
+seed before reviewing the data. Run from the backend environment with its
+database configuration. The sampler draws from received requests with equal
+probability without revealing detector results to reviewers.
+
+```sh
+python -m app.sample_review SITE_ID 2026-11-26T00:00:00+00:00 2026-11-27T00:00:00+00:00 review.json --size 500 --seed 17
+python -m app.export_training SITE_ID review.json dataset-name reviewed.jsonl --from-sample
+```
+
+Fill in each `label` in the private review file before exporting. Use `0` for
+reviewed benign traffic and `1` for reviewed malicious traffic. Leave
+uncertain labels as `null`, and record how many were excluded and why. The
+export re-reads the selected events from the database, so complete review
+before their retention deadline. Keep the original sample and document its
+window, seed, and reviewer. Choose a shorter window if it exceeds the
+sampler's scan limit of 250,000 requests. A representative reviewed sample is
+one input to evaluation. Measuring production false positives still requires
+enough independent benign requests and sessions, plus the temporal and
+cross-dataset checks below.
+
+If you already have independently reviewed IDs, provide a private JSON object
+mapping event UUIDs to integer labels:
 
 ```sh
 python -m app.export_training SITE_ID labels.json dataset-name reviewed.jsonl

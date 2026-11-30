@@ -39,6 +39,23 @@ def check_labels(labels):
             raise ValueError("labels must be reviewed integers 0 or 1")
 
 
+def sample_labels(report, site_id):
+    if not isinstance(report, dict) or report.get("site_id") != site_id:
+        raise ValueError("review sample does not belong to the selected site")
+    requests = report.get("requests")
+    if not isinstance(requests, list):
+        raise ValueError("review sample must contain a request list")
+    labels = {}
+    for request in requests:
+        if not isinstance(request, dict) or not isinstance(request.get("event_id"), str) or "label" not in request:
+            raise ValueError("review sample rows require an event ID and label")
+        event_id = request["event_id"]
+        if event_id in labels:
+            raise ValueError("review sample contains duplicate event IDs")
+        labels[event_id] = request["label"]
+    return {event_id: label for event_id, label in labels.items() if label is not None}
+
+
 def export(site_id, labels, dataset, output):
     check_labels(labels)
     if not isinstance(dataset, str) or not dataset.strip():
@@ -72,8 +89,12 @@ if __name__ == "__main__":
     parser.add_argument("labels", type=Path)
     parser.add_argument("dataset")
     parser.add_argument("output", type=Path)
+    parser.add_argument("--from-sample", action="store_true", help="Read completed labels from a review sample")
     args = parser.parse_args()
     try:
-        print(export(args.site_id, read_labels(args.labels), args.dataset, args.output))
+        labels = read_labels(args.labels)
+        if args.from_sample:
+            labels = sample_labels(labels, args.site_id)
+        print(export(args.site_id, labels, args.dataset, args.output))
     except (ValueError, OSError) as exc:
         parser.exit(2, f"Export failed: {exc}\n")
