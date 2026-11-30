@@ -75,24 +75,32 @@ def issue_session(db, user, response):
     return {"email": user.email, "csrf_token": csrf}
 
 
+def invalid_session(status_code, detail):
+    return HTTPException(status_code, detail, headers={"X-Shield-Session-Invalid": "1"})
+
+
 def owner(request: Request, db=Depends(get_db)):
     token = request.cookies.get(COOKIE, "")
     session = db.get(BrowserSession, digest(token)) if 20 <= len(token) <= 128 else None
     now = datetime.now(timezone.utc)
     if session is None:
-        raise HTTPException(401, "Sign in to continue")
+        raise invalid_session(401, "Sign in to continue")
     expires = session.expires_at
     if expires.tzinfo is None:
         expires = expires.replace(tzinfo=timezone.utc)
     if expires <= now:
-        raise HTTPException(401, "Session expired; sign in again")
-    if request.method not in {"GET", "HEAD", "OPTIONS"}:
+        raise invalid_session(401, "Session expired; sign in again")
+    is_write = request.method not in {"GET", "HEAD", "OPTIONS"}
+    if is_write:
         same_origin(request)
-        if not hmac.compare_digest(session.csrf_hash, digest(request.headers.get("x-csrf-token", ""))):
-            raise HTTPException(403, "Refresh your session before submitting")
+    csrf = request.headers.get("x-csrf-token", "")
+    # An open workspace supplies its session token even on reads. A different
+    # session cookie may have been set by sign-in or recovery in another tab.
+    if (is_write or csrf) and not hmac.compare_digest(session.csrf_hash, digest(csrf)):
+        raise invalid_session(403, "Your session changed. Refresh the workspace before continuing.")
     user = db.get(User, session.user_id)
     if user is None:
-        raise HTTPException(401, "Sign in to continue")
+        raise invalid_session(401, "Sign in to continue")
     return user
 
 

@@ -199,6 +199,34 @@ test('a late site creation cannot restore credentials after account deletion', a
   assert.equal(app.get('installation-list').children.length, 0);
 });
 
+test('a changed session clears one-time credentials and drops late site creation', async () => {
+  let issue, invalid = false;
+  const app = await workspace(
+    () => new Promise(resolve => {issue = resolve;}),
+    () => {
+      if (invalid) throw Object.assign(new Error('Session changed'), {status:403, sessionInvalid:true});
+      return {incidents:[], gaps:[]};
+    },
+  );
+  const form = app.get('site-form');
+  const submit = () => form.handlers.submit({preventDefault(){}, target:form});
+  const first = submit();
+  issue({id:'a', domain:'first.example', api_key:'dxs_fixture_first', site_salt:'fixture-salt'});
+  await first;
+  assert.equal(app.get('installation-list').children.length, 1);
+  const late = submit();
+  invalid = true;
+  await app.get('refresh-attention').handlers.click();
+  issue({id:'b', domain:'second.example', api_key:'dxs_fixture_late', site_salt:'fixture-salt'});
+  await late;
+  assert.equal(app.get('workspace').hidden, true);
+  assert.equal(app.get('auth').hidden, false);
+  assert.equal(app.get('installation-list').children.length, 0);
+  assert.equal(app.get('issued-keys-list').children.length, 0);
+  assert.equal(app.get('recovery-value').textContent, '');
+  assert.equal(app.get('sites').children.length, 0);
+});
+
 test('workspace attention offers direct links and recovers after a failed refresh', async () => {
   let available = false;
   const app = await workspace(() => {}, () => {

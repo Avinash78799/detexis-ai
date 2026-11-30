@@ -5,7 +5,34 @@ let attentionRequest = 0;
 const removedSites = new Set();
 const node = id => document.getElementById(id);
 async function api(path, body) {
-  return window.shieldApi(path, body, csrf);
+  const requestCsrf = csrf;
+  try {
+    const result = await window.shieldApi(path, body, requestCsrf);
+    if (requestCsrf && requestCsrf !== csrf) throw new Error('Your workspace session changed.');
+    return result;
+  } catch (error) {
+    if (error.sessionInvalid && requestCsrf && requestCsrf === csrf) {
+      clearWorkspace();
+      document.querySelector('.account-shell > h1').textContent = 'Sign in to your workspace.';
+      document.querySelector('.account-shell > .subtitle').textContent = 'Refresh to open the current session, or sign in again.';
+      node('message').textContent = 'Your workspace session ended or changed.';
+    }
+    throw error;
+  }
+}
+function clearWorkspace() {
+  ++sitesRequest;
+  ++attentionRequest;
+  removedSites.clear();
+  csrf = '';
+  node('workspace').hidden = true;
+  node('auth').hidden = false;
+  for (const id of ['attention-items', 'installation-list', 'issued-keys-list', 'sites']) node(id).replaceChildren();
+  for (const id of ['attention-status', 'issued-keys-status', 'sites-status', 'recovery-value', 'owner-email']) node(id).textContent = '';
+  for (const id of ['recovery-secret', 'installation', 'issued-keys']) node(id).hidden = true;
+  document.querySelector('.account-shell').classList.remove('signed-in');
+  for (const id of ['auth-form', 'site-form', 'recovery-form', 'password-form', 'recover-form']) node(id).reset();
+  node('auth').querySelector('input').focus();
 }
 async function showWorkspace(data) {
   if (csrf !== data.csrf_token) node('attention-items').replaceChildren();
@@ -404,26 +431,10 @@ node('delete-account-form').addEventListener('submit', async event => {
   node('delete-status').textContent = 'Removing your account and monitoring history…';
   try {
     await api('account/delete', body);
-    ++sitesRequest;
-    ++attentionRequest;
-    removedSites.clear();
-    node('attention-items').replaceChildren();
-    node('attention-status').textContent = '';
-    csrf = '';
-    node('workspace').hidden = true; node('auth').hidden = false;
-    for (const id of ['recovery-value', 'owner-email']) node(id).textContent = '';
-    node('installation-list').replaceChildren();
-    node('issued-keys-list').replaceChildren(); node('issued-keys-status').textContent = '';
-    node('issued-keys').hidden = true;
-    node('sites').replaceChildren();
-    node('sites-status').textContent = '';
-    node('recovery-secret').hidden = true; node('installation').hidden = true;
-    document.querySelector('.account-shell').classList.remove('signed-in');
+    clearWorkspace();
     document.querySelector('.account-shell > h1').textContent = 'Your account was deleted.';
     document.querySelector('.account-shell > .subtitle').textContent = 'Your sensor keys and saved workspace history were removed from the live database.';
     node('message').textContent = 'All sessions were signed out. Backup copies follow the operator’s retention policy.';
-    for (const id of ['auth-form', 'site-form', 'recovery-form', 'password-form', 'recover-form']) node(id).reset();
-    node('auth').querySelector('input').focus();
   } catch (error) {node('delete-status').textContent = error.message;}
   finally {
     fields.forEach((field, index) => field.disabled = states[index]);

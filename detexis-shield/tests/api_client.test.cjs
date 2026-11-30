@@ -42,6 +42,14 @@ test('session expiry differs from rejected sign-in credentials', async () => {
   await assert.rejects(api.request('sites/fixture/delete', {}), /Invalid credentials/);
 });
 
+test('session invalidation survives an unreadable response body', async () => {
+  const api = client(async () => ({
+    status: 403, headers: new Headers({'X-Shield-Session-Invalid':'1'}),
+    json: async () => {throw new Error('unreadable');},
+  }));
+  await assert.rejects(api.request('sites'), {status:403, sessionInvalid:true});
+});
+
 test('deletion server failure reports uncertain completion without retry', async () => {
   let calls = 0;
   const api = client(async () => {calls++; return response(503);});

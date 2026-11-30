@@ -34,6 +34,11 @@ def test_accounts_csrf_site_isolation_and_logout():
         assert b.get(f"/app/api/sites/{site_id}/keys").status_code == 404
         b_csrf = b.get("/app/api/session").json()["csrf_token"]
         assert b.post(f"/app/api/sites/{site_id}/verification", headers={**ORIGIN, "X-CSRF-Token": b_csrf}, json={}).status_code == 404
+        # Model an old tab whose browser now sends the other account's cookie.
+        stale = b.get("/app/api/sites", headers=headers)
+        assert stale.status_code == 403
+        assert stale.headers["X-Shield-Session-Invalid"] == "1"
+        assert b.get("/app/api/sites", headers={"X-CSRF-Token": b_csrf}).json() == []
         assert a.post(f"/app/api/sites/{site_id}/scans", headers=headers, json={}).status_code == 403
         challenge = a.post(f"/app/api/sites/{site_id}/verification", headers=headers, json={})
         assert challenge.status_code == 200 and challenge.json()["record"] == "_detexis.owned.example"
@@ -50,7 +55,9 @@ def test_accounts_csrf_site_isolation_and_logout():
         assert [site["domain"] for site in a.get("/app/api/sites").json()] == ["owned.example"]
         assert b.get("/app/api/sites").json() == []
         assert a.post("/app/api/logout", headers=headers).status_code == 204
-        assert a.get("/app/api/sites").status_code == 401
+        expired = a.get("/app/api/sites", headers=headers)
+        assert expired.status_code == 401
+        assert expired.headers["X-Shield-Session-Invalid"] == "1"
     with SessionLocal() as db:
         user = db.scalar(select(User).where(User.email == "owner-a@example.test"))
         assert user.password_hash.startswith("$argon2id$")
@@ -62,7 +69,9 @@ def test_cross_origin_registration_rejected_and_login_rate_limited():
         body = {"email": "rate@example.test", "password": "long-enough-test-passphrase"}
         assert client.post("/app/api/register", headers={"Origin": "https://evil.test"}, json=body).status_code == 403
         for _ in range(10):
-            assert client.post("/app/api/login", headers=ORIGIN, json=body).status_code == 401
+            denied = client.post("/app/api/login", headers=ORIGIN, json=body)
+            assert denied.status_code == 401
+            assert "X-Shield-Session-Invalid" not in denied.headers
         assert client.post("/app/api/login", headers=ORIGIN, json=body).status_code == 429
 
 
