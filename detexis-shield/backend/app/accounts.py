@@ -264,7 +264,7 @@ def sites(user=Depends(owner), db=Depends(get_db)):
             stamp = stamp.replace(tzinfo=timezone.utc)
         return stamp > datetime.now(timezone.utc) - timedelta(days=7)
     return [{"id": site.id, "domain": site.domain, "last_heartbeat": site.last_heartbeat, "verified": verified(site),
-             "dkim_selectors": site.settings.get("dkim_selectors", [])}
+             "dkim_selectors": site.settings.get("dkim_selectors", []), "canary_paths": site.honeytokens}
             for site in db.scalars(select(Site).where(Site.owner_id == user.id).order_by(Site.created_at.desc()).limit(10))]
 
 
@@ -311,6 +311,25 @@ def save_scan_settings(site_id: str, body: ScanSettings, user=Depends(owner), db
     site.settings = {**site.settings, "dkim_selectors": selectors}
     db.commit()
     return {"dkim_selectors": selectors}
+
+
+class CanarySettings(BaseModel):
+    canary_paths: list[Annotated[str, Field(max_length=2048)]] = Field(max_length=20)
+
+
+@router.post("/sites/{site_id}/canary-paths")
+def save_canary_paths(site_id: str, body: CanarySettings, user=Depends(owner), db=Depends(get_db)):
+    site = owned_site(db, user, site_id)
+    paths = list(dict.fromkeys(body.canary_paths))
+    for path in paths:
+        if (not path.startswith("/") or path == "/" or path.startswith("//")
+                or any(segment in {".", ".."} for segment in path.split("/"))
+                or any(character in path for character in "%\\?#")
+                or any(character.isspace() or not character.isprintable() for character in path)):
+            raise HTTPException(422, "Enter exact website paths such as /preview-notes, without URLs, encoding, or query strings")
+    site.honeytokens = paths
+    db.commit()
+    return {"canary_paths": paths}
 
 
 class SiteRemoval(CurrentPassword):

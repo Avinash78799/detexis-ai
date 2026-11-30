@@ -63,6 +63,51 @@ def test_scan_settings_are_scoped_to_the_owner_and_preserve_existing_site_settin
         assert a.post(path, headers=a_headers, json={"dkim_selectors":[]}).json() == {"dkim_selectors":[]}
 
 
+def test_owner_canary_paths_feed_sensor_config_and_site_scoped_detection(isolated_redis):
+    from app.models import Event, Site
+    from app.worker import process_batch
+    from test_pipeline import seed
+
+    with (TestClient(app, base_url="https://testserver") as a,
+          TestClient(app, base_url="https://testserver") as b,
+          TestClient(app) as sensor):
+        a_headers, b_headers = register(a, "canary-owner-a"), register(b, "canary-owner-b")
+        first = a.post("/app/api/sites", headers=a_headers, json={"domain": "canary-a.example"}).json()
+        second = b.post("/app/api/sites", headers=b_headers, json={"domain": "canary-b.example"}).json()
+        site_id = first["id"]
+        path = f"/app/api/sites/{site_id}/canary-paths"
+        sensor_headers = {"X-API-Key": first["api_key"]}
+        wanted = {"canary_paths": ["/Preview-Notes", "/Preview-Notes"]}
+        assert b.post(path, headers=b_headers, json=wanted).status_code == 404
+        assert a.post(path, headers=ORIGIN, json=wanted).status_code == 403
+        assert sensor.post(path, headers=sensor_headers, json=wanted).status_code == 401
+        for invalid in ("/", "//example.test", "/ab/../cd", "/encoded%20path", "/p?query", "/p#fragment", "/bad\npath", "https://example.test"):
+            assert a.post(path, headers=a_headers, json={"canary_paths":[invalid]}).status_code == 422
+        assert a.post(path, headers=a_headers, json={"canary_paths":["/over-limit"] * 21}).status_code == 422
+        assert a.post(path, headers=a_headers, json=wanted).json() == {"canary_paths":["/Preview-Notes"]}
+        assert a.get("/app/api/sites").json()[0]["canary_paths"] == ["/Preview-Notes"]
+        config = sensor.get("/v1/config", headers=sensor_headers).json()
+        assert config["honeytokens"] == ["/Preview-Notes"]
+        with SessionLocal() as db:
+            assert "/.env" in db.get(Site, second["id"]).honeytokens
+
+        matched = seed(site_id, "/Preview-Notes")
+        different = seed(site_id, "/preview-notes", flags=["honeytoken_hit"])
+        foreign = seed(second["id"], "/Preview-Notes")
+        assert process_batch(site_id, [matched, different], isolated_redis) == 2
+        assert process_batch(second["id"], [foreign], isolated_redis) == 1
+        with SessionLocal() as db:
+            def matched_canary(event_id, owner_site_id):
+                return "honeytoken" in {finding["rule_id"] for finding in db.get(Event, (event_id, owner_site_id)).findings}
+
+            assert matched_canary(matched, site_id)
+            assert not matched_canary(different, site_id)
+            assert not matched_canary(foreign, second["id"])
+
+        assert a.post(path, headers=a_headers, json={"canary_paths":[]}).json() == {"canary_paths":[]}
+        assert sensor.get("/v1/config", headers=sensor_headers).json()["honeytokens"] == []
+
+
 def test_accounts_csrf_site_isolation_and_logout():
     make_site("existing-unclaimed.test")
     with TestClient(app, base_url="https://testserver") as a, TestClient(app, base_url="https://testserver") as b:

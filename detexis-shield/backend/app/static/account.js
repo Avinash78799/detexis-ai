@@ -215,6 +215,53 @@ function scanSettings(site, path) {
   return settings;
 }
 
+function canarySettings(site, path) {
+  const settings = document.createElement('details');
+  const summary = document.createElement('summary');
+  summary.textContent = 'Canary paths';
+  summary.setAttribute('aria-label', 'Canary paths for ' + site.domain);
+  const form = document.createElement('form');
+  const label = document.createElement('label');
+  label.textContent = 'Decoy paths';
+  const input = document.createElement('textarea');
+  input.name = 'canary_paths';
+  input.id = 'canary-' + site.id;
+  input.rows = 3;
+  input.maxLength = 40979;
+  input.spellcheck = false;
+  input.value = Array.isArray(site.canary_paths) ? site.canary_paths.join('\n') : '';
+  label.append(input);
+  const help = document.createElement('p');
+  help.id = 'canary-help-' + site.id;
+  help.textContent = 'Enter up to 20 unused paths, one per line. Leave blank to disable canary alerts. Shield monitors these paths without creating routes on your website.';
+  input.setAttribute('aria-describedby', help.id);
+  const save = document.createElement('button');
+  save.type = 'submit';
+  save.textContent = 'Save canary paths';
+  const status = document.createElement('p');
+  status.setAttribute('role', 'status');
+  form.append(label, help, save, status);
+  settings.append(summary, form);
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const paths = input.value.split('\n').map(line => line.trim()).filter(Boolean);
+    status.textContent = 'Saving canary paths…';
+    input.disabled = save.disabled = true;
+    try {
+      const result = await api(path + '/canary-paths', {canary_paths:paths});
+      input.value = result.canary_paths.join('\n');
+      status.textContent = result.canary_paths.length
+        ? 'Saved. Connected sensors pick up the paths on their next configuration refresh.'
+        : 'Saved. Canary paths are disabled for this website.';
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      input.disabled = save.disabled = false;
+    }
+  });
+  return settings;
+}
+
 async function refreshSites() {
   const request = ++sitesRequest;
   node('sites-status').textContent = 'Loading websites…';
@@ -427,7 +474,7 @@ async function refreshSites() {
       verificationPanel.append(instructions, generate, confirmOwnership, proof);
     }
     card.append(connection, manage, verify, connectionPanel, keyStatus, panel, verificationPanel,
-      scanSettings(site, path), siteRemoval(site, card));
+      scanSettings(site, path), canarySettings(site, path), siteRemoval(site, card));
     node('sites').append(card);
   }
 }

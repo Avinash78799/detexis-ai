@@ -155,10 +155,15 @@ establish concurrent, remote-TLS or arbitrary deployed-server performance.
 - Blocking or an experimental block switch. V1 always monitors and alerts.
 - PyPI publication, 24/7 hosted operations and a real-site monitoring trial.
 
-A honeytoken request is a signal for review, not proof of an attacker: authorized
-scanners and security tests can also trigger it. ML smoke tests verify software
-behavior; a real classifier and false-positive measurements still need reviewed
-traffic and compatible datasets.
+Owners can choose **Canary paths** on a website card and save up to 20 exact,
+case-sensitive paths. The application should leave these paths unused. Shield
+matches requests to them without creating routes, and an empty list disables
+the canary rule for that site. The backend uses the saved paths when processing
+new requests. Connected SDKs pick up the same list on their next config poll.
+
+Review a canary hit in context. Authorized scanners and security tests can
+trigger it. A real classifier and false-positive measurements still need
+reviewed traffic and compatible datasets.
 
 Heartbeat-gap source update: previously reporting sites now have tenant-scoped
 in-app signals and resumption history, checked by maintenance. Migration 0009,
