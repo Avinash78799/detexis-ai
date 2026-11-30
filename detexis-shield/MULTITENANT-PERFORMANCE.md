@@ -1,5 +1,37 @@
 # Concurrent tenant HTTPS benchmark
 
+## Unified backend image, 30 November 2026
+
+The API, all three RQ workers and maintenance now use the same locally built
+image, `sha256:b63adbc4e0747d7502d4d3819c261ccd844878995acec78e66838729b902a0ed`.
+The build checked 69 backend files, all six SDK 0.1.3 modules and the 13 pinned
+Python dependencies against the tested checkout. Before activation, the
+candidate passed the ten-minute loopback HTTPS workload in a separate stack.
+
+| Measure | Result |
+| --- | ---: |
+| Load events accepted | 300,000 |
+| Accepted throughput over 599.719 s | 500.234 events/s |
+| Concurrent owner HTTP reads | 3,985 |
+| Worst per-tenant owner-read p95 | 315.676 ms |
+| Worst per-tenant ingest-batch p95 | 393.357 ms |
+| Worst per-tenant processing p95 | 0.414 s |
+| Final pending events and failed jobs | 0 |
+
+The rollout verified a fresh database backup and matched database digests
+before and after the change. The same scanner, proxy, Redis and PostgreSQL
+containers were retained. All five upgraded containers passed their health
+checks, local HTTPS was verified, and the workers remained in rules-only mode.
+
+The raw capacity report is in private workspace output
+`shield-perf-unified-backend-d7e1fbcd84/benchmark.json`. Build and activation
+records are `backend-unified-20261130-build.json` and
+`backend-unified-20261130-runtime.json`. A separate Chrome rehearsal with the
+deployed image verified onboarding, key rotation, incident review and account
+recovery. A synthetic legacy payload confirmed that the collector redacts
+nested secret query values before storing the event. See
+`backend-unified-20261130-browser.json`.
+
 ## Concurrent Chrome rehearsal, 30 November 2026
 
 Four signed-in Chrome contexts used the current application images while

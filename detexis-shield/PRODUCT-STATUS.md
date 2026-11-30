@@ -94,7 +94,7 @@ remain in `PROCESSING-LATENCY.md`.
   See `COMPUTER-HOSTING.md` for the isolated instance launcher, HTTPS access,
   restart/availability limits and private backup commands.
 
-- The computer release passed 500.221 accepted events per second over ten
+- The unified backend release passed 500.234 accepted events per second over ten
   minutes with concurrent owner HTTP reads. A separate run completed 345
   signed-in Chrome page visits while ingesting 45,000 synthetic requests.
   See `MULTITENANT-PERFORMANCE.md` for scope. Representative site workloads
