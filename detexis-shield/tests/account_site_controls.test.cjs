@@ -278,9 +278,13 @@ test('a published verification proof can be confirmed after refresh without rota
   await app.get('refresh-sites').handlers.click();
   const reopened = app.created.filter(item => item.attrs['aria-label'] === 'Verify domain & scan for first.example').at(-1);
   await reopened.handlers.click();
+  const [firstCard, secondCard] = app.get('sites').children;
+  assert.match(firstCard.children[1].textContent, /^Domain verification needed for scans/);
   await current('Confirm published proof').handlers.click();
   assert.equal(reopened.textContent, 'Run security scan');
   assert.equal(reopened.focused, true);
+  assert.match(firstCard.children[1].textContent, /^Domain verified for scans.*Awaiting first sensor heartbeat$/);
+  assert.match(secondCard.children[1].textContent, /^Domain verification needed for scans/);
   assert.equal(app.calls.filter(call => call.path.endsWith('/verification')).length, 1);
   assert.equal(app.calls.filter(call => call.path.endsWith('/verify')).length, 1);
   assert.equal(app.calls.filter(call => call.path.endsWith('/scans')).length, 0);

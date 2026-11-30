@@ -168,7 +168,14 @@ async function refreshSites() {
     const title = document.createElement('h3'); title.textContent = site.domain;
     const header = document.createElement('div'); header.className = 'site-card-header'; header.append(title, link);
     const state = document.createElement('p'); state.className = 'site-state';
-    state.textContent = (site.verified ? 'Domain verified for scans' : 'Domain verification needed for scans') + ' · ' + (site.last_heartbeat ? 'Heartbeat last received ' + new Date(site.last_heartbeat).toLocaleString() : 'Awaiting first sensor heartbeat');
+    const heartbeatSummary = site.last_heartbeat
+      ? 'Heartbeat last received ' + new Date(site.last_heartbeat).toLocaleString()
+      : 'Awaiting first sensor heartbeat';
+    function updateSiteState() {
+      const verification = site.verified ? 'Domain verified for scans' : 'Domain verification needed for scans';
+      state.textContent = verification + ' · ' + heartbeatSummary;
+    }
+    updateSiteState();
     card.append(header, state);
     const connection = document.createElement('button'); connection.className = 'secondary'; connection.textContent = 'Check sensor connection';
     const connectionPanel = document.createElement('section'); connectionPanel.setAttribute('aria-live', 'polite');
@@ -330,6 +337,7 @@ async function refreshSites() {
         status.textContent = 'Checking the published proof…';
         await api(path + '/verify', {});
         site.verified = true;
+        updateSiteState();
         verify.textContent = 'Run security scan';
         verify.setAttribute('aria-label', 'Run security scan for ' + site.domain);
         verify.removeAttribute('aria-expanded');
