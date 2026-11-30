@@ -47,6 +47,31 @@ def test_asgi_host_exception_is_preserved(sink):
     assert sink.submit.call_args.args[0]["status"] == 500
 
 
+@pytest.mark.parametrize("collector", ["http://collector.example", "https://collector.example"])
+def test_ca_configuration_failure_leaves_the_host_serving(monkeypatch, tmp_path, caplog, collector):
+    sender_transport = Mock()
+    monkeypatch.setattr("detexis_shield.client.httpx.Client", sender_transport)
+    sent = []
+
+    async def app(scope, receive, send):
+        await send({"type": "http.response.start", "status": 200})
+        await send({"type": "http.response.body", "body": b"still serving"})
+
+    async def send(message):
+        sent.append(message)
+
+    invalid = tmp_path / "missing-certificate.pem"
+    sensor = ShieldMiddleware(app, collector, "fixture-key", "fixture-salt", ca_file=invalid)
+    sensor.client._thread.join(timeout=3)
+    assert not sensor.client._thread.is_alive()
+    asyncio.run(sensor({"type": "http", "path": "/"}, None, send))
+    assert sent[-1]["body"] == b"still serving"
+    assert sensor.client.dropped == 1
+    sender_transport.assert_not_called()
+    assert "could not configure the specified CA" in caplog.text
+    assert "fixture-key" not in caplog.text and str(invalid) not in caplog.text
+
+
 def test_asgi_reads_only_the_user_agent_value(sink):
     class PrivateHeader(bytes):
         def decode(self, *args, **kwargs):

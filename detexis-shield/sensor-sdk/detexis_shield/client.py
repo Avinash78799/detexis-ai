@@ -1,10 +1,12 @@
 import json
+import logging
 import math
 import queue
 import random
 import threading
 import time
 from email.utils import parsedate_to_datetime
+from os import PathLike
 
 import httpx
 
@@ -12,6 +14,7 @@ import httpx
 RETRYABLE_STATUS = {408, 429, 500, 502, 503, 504}
 MAX_RETRY_DELAY = 2.0
 MAX_OUTAGE_RETRY_WINDOW = 120.0
+log = logging.getLogger(__name__)
 
 
 def retry_after_seconds(value: str) -> float:
@@ -37,7 +40,8 @@ class ShieldClient:
     def __init__(self, api_url: str, api_key: str, batch_size: int = 50,
                  flush_interval: float = 3.0, max_buffer: int = 5000,
                  max_retries: int = 2, config_interval: float = 60,
-                 outage_retry_window: float = 0):
+                 outage_retry_window: float = 0,
+                 ca_file: str | PathLike[str] | None = None):
         if not isinstance(batch_size, int) or not 1 <= batch_size <= 100:
             raise ValueError("batch_size must be between 1 and 100")
         if not isinstance(max_buffer, int) or max_buffer < 1:
@@ -57,6 +61,7 @@ class ShieldClient:
         self.max_retries = max_retries
         self.config_interval = config_interval
         self.outage_retry_window = outage_retry_window
+        self.ca_file = ca_file
         self.honeytoken_paths = frozenset({"/.env", "/admin-backup"})
         self.q: queue.Queue = queue.Queue(maxsize=max_buffer)
         self._dropped = 0
@@ -84,10 +89,23 @@ class ShieldClient:
         with self._state_lock:
             self._dropped += count
 
+    def _http_client(self) -> httpx.Client:
+        if self.ca_file is None:
+            return httpx.Client(timeout=3.0)
+        try:
+            if not self.api_url.lower().startswith("https://"):
+                raise ValueError("a custom CA requires an HTTPS collector")
+            context = httpx.create_ssl_context()
+            context.load_verify_locations(cafile=self.ca_file)
+        except (OSError, TypeError, ValueError):
+            log.warning("Shield could not configure the specified CA for HTTPS. This sensor will stop sending telemetry.")
+            raise
+        return httpx.Client(timeout=3.0, verify=context)
+
     def _run(self) -> None:
         batch: list[dict] = []
         try:
-            with httpx.Client(timeout=3.0) as http:
+            with self._http_client() as http:
                 last = time.monotonic()
                 configured = last - self.config_interval
                 heartbeat = last
