@@ -27,7 +27,9 @@ class Examples(HTMLParser):
 
 
 def test_published_installation_examples_run_and_emit_redacted_events(monkeypatch):
-    page = TestClient(app).get("/app/install")
+    client = TestClient(app)
+    workspace = client.get("/app")
+    page = client.get("/app/install")
     assert page.status_code == 200
     assert page.headers["cache-control"] == "no-store"
     assert "SDK 0.1.3" in page.text
@@ -36,6 +38,15 @@ def test_published_installation_examples_run_and_emit_redacted_events(monkeypatc
     examples = Examples()
     examples.feed(page.text)
     assert set(examples.snippets) == {"fastapi", "flask"}
+    assert (
+        workspace.text.index('id="site-form"')
+        < workspace.text.index('id="installation"')
+        < workspace.text.index('id="sites-heading"')
+    )
+    assert 'href="/app/install#prepare" target="_blank" rel="noopener"' in workspace.text
+    for framework in examples.snippets:
+        assert f'href="/app/install#{framework}" target="_blank" rel="noopener"' in workspace.text
+        assert f'<h3 id="{framework}">' in page.text
     for key, value in {"SHIELD_URL": "https://shield.example", "SHIELD_API_KEY": "dxs_test_synthetic",
                        "SHIELD_SALT": "synthetic-stable-site-salt"}.items():
         monkeypatch.setenv(key, value)

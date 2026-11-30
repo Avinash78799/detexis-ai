@@ -8,7 +8,7 @@
 <p><strong>Using Shield on this computer?</strong> Set <code>SHIELD_URL</code> to <code>https://localhost:8443</code>. Python may use a different certificate store from your browser. Ask the operator for this instance’s reviewed public root certificate and set <code>SSL_CERT_FILE</code> to a PEM bundle containing your normal public roots plus that certificate before starting the application. This environment setting also affects other HTTPX connections in that process. Keep certificate verification enabled. A sensor on another computer cannot reach Shield using its own <code>localhost</code>.</p>
 <p>The snippets read environment variables. They do not load a <code>.env</code> file automatically. Do not paste credentials into these source files.</p></section>
 <section id="framework" class="account-card"><h2>2. Add the middleware</h2><p>Choose the example for your framework. Add the middleware once in an existing app, or save one complete example below as <code>app.py</code>.</p>
-<h3>FastAPI / Starlette</h3><pre data-python="fastapi"><code>import os
+<h3 id="fastapi">FastAPI / Starlette</h3><pre data-python="fastapi"><code>import os
 from fastapi import FastAPI
 from detexis_shield import ShieldMiddleware
 
@@ -25,7 +25,7 @@ app.add_middleware(
 def home():
     return {"ok": True}
 </code></pre><p>For this complete example, install <code>fastapi uvicorn</code>, then run <code>python -m uvicorn app:app --port 9000</code>. In an existing Starlette app, use the same <code>app.add_middleware(...)</code> call.</p>
-<h3>Flask / WSGI</h3><pre data-python="flask"><code>import os
+<h3 id="flask">Flask / WSGI</h3><pre data-python="flask"><code>import os
 from flask import Flask
 from detexis_shield import ShieldWSGIMiddleware
 
