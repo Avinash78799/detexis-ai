@@ -74,9 +74,20 @@ With `--local-https`, resume also verifies the certificate for `localhost` and
 requests `https://localhost:8443/ready` through the proxy. It uses system trust
 by default. If Python needs a separate trust file, pass `--ca-file` followed by
 the path to the reviewed PEM root certificate exported during local HTTPS setup.
-`resume` starts the existing containers and verifies API readiness. If any
-requested containers are missing, it reports them before starting anything.
-Use the original release configuration if you need to recreate them.
+`resume` starts the existing containers and then checks API readiness, the
+internal scanner connection and the configured worker count. It reports
+missing services before starting anything. Use the original release
+configuration if you need to recreate containers.
+
+Run the same checks without starting containers:
+
+```powershell
+python tools/computer.py verify --local-https
+```
+
+Add `--with-malware` to include ClamAV and `--ca-file` with your reviewed local
+root certificate if Python needs a separate trust file. Verification returns
+an error if a required service is unavailable or too few workers are healthy.
 
 This uses project `detexis-shield-computer`, a separate database volume and private
 `.computer.env`. Its random database password is created once, never printed and

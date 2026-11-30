@@ -20,6 +20,15 @@ from urllib.request import urlopen
 ROOT = Path(__file__).resolve().parents[1]
 PROJECT = "detexis-shield-computer"
 ENV = ROOT / ".computer.env"
+HEALTHCHECK_SERVICES = {"db", "redis", "api", "worker", "maintenance", "clamav"}
+SCANNER_READINESS = """
+import json
+from urllib.request import ProxyHandler, build_opener
+with build_opener(ProxyHandler({})).open("http://scanner:8001/openapi.json", timeout=5) as response:
+    paths = json.load(response)["paths"]
+    if not {"/scan", "/verify"} <= paths.keys():
+        raise RuntimeError("Scanner routes unavailable")
+"""
 
 
 def command(*args, capture=False):
@@ -80,9 +89,7 @@ def check_local_https_ready(ca_file=None):
         connection.close()
 
 
-def resume_existing(local_https=False, malware=False, ca_file=None):
-    """Start the last deployed containers without rebuilding or recreating them."""
-    prepare_env(ENV, existing_volume=True)
+def instance_services(local_https, malware):
     profiles = []
     required = ["db", "redis", "api", "worker", "maintenance", "scanner"]
     if local_https:
@@ -91,16 +98,51 @@ def resume_existing(local_https=False, malware=False, ca_file=None):
     if malware:
         profiles.extend(("--profile", "malware"))
         required.append("clamav")
+    return profiles, required
+
+
+def verify_running(profiles, required, local_https=False, ca_file=None):
+    try:
+        model = json.loads(compose("config", "--no-interpolate", "--no-env-resolution", "--format", "json", capture=True))
+        worker_replicas = max(1, int(model["services"]["worker"].get("deploy", {}).get("replicas", 1)))
+        raw = compose(*profiles, "ps", "--all", "--format", "json", capture=True).strip()
+        rows = json.loads(raw) if raw.startswith("[") else [json.loads(line) for line in raw.splitlines()]
+    except (ValueError, KeyError, TypeError) as error:
+        raise RuntimeError("Could not read Shield service health from Docker Compose") from error
+
+    problems = []
+    for name in required:
+        healthy = sum(row.get("Service") == name and row.get("State") == "running"
+                      and (name not in HEALTHCHECK_SERVICES or row.get("Health") == "healthy")
+                      for row in rows)
+        expected = worker_replicas if name == "worker" else 1
+        if healthy < expected:
+            problems.append(f"{name} ({healthy}/{expected} ready)")
+    if problems:
+        raise RuntimeError("Shield services needing attention include " + ", ".join(problems))
+
+    check_api_ready()
+    try:
+        compose("exec", "-T", "api", "python", "-c", SCANNER_READINESS, capture=True)
+    except RuntimeError as error:
+        raise RuntimeError("The domain scanner did not respond on the internal network. Check the scanner logs.") from error
+    if local_https:
+        check_local_https_ready(ca_file)
+    return worker_replicas
+
+
+def resume_existing(local_https=False, malware=False, ca_file=None):
+    """Start the last deployed containers without rebuilding or recreating them."""
+    prepare_env(ENV, existing_volume=True)
+    profiles, required = instance_services(local_https, malware)
     existing = set(compose(*profiles, "ps", "--all", "--services", capture=True).splitlines())
     missing = [service for service in required if service not in existing]
     if missing:
         raise RuntimeError("Cannot resume because containers are missing for " + ", ".join(missing)
                            + ". Use the original release configuration to recreate them.")
     compose(*profiles, "start", "--wait", "--wait-timeout", "240", *required)
-    check_api_ready()
-    if local_https:
-        check_local_https_ready(ca_file)
-    print("Existing Shield containers resumed. API: http://127.0.0.1:8000/ready")
+    worker_replicas = verify_running(profiles, required, local_https, ca_file)
+    print(f"Existing Shield containers resumed. API and scanner reachable, {worker_replicas} required workers healthy.")
     if local_https:
         print("Local workspace: https://localhost:8443/app")
 
@@ -134,18 +176,18 @@ def create_backup(folder):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["start", "resume", "status", "logs", "stop", "backup", "malware-start", "malware-stop"])
+    parser.add_argument("action", choices=["start", "resume", "verify", "status", "logs", "stop", "backup", "malware-start", "malware-stop"])
     parser.add_argument("--backup-dir", type=Path)
-    parser.add_argument("--local-https", action="store_true", help="Start the optional loopback HTTPS proxy; does not install certificate trust")
-    parser.add_argument("--with-malware", action="store_true", help="Resume the existing optional ClamAV container")
-    parser.add_argument("--ca-file", type=Path, help="Reviewed PEM root certificate for the local HTTPS resume check (default: system trust)")
+    parser.add_argument("--local-https", action="store_true", help="Include the optional loopback HTTPS proxy")
+    parser.add_argument("--with-malware", action="store_true", help="Include the existing optional ClamAV container")
+    parser.add_argument("--ca-file", type=Path, help="Reviewed PEM root certificate for the local HTTPS check (default: system trust)")
     args = parser.parse_args()
-    if args.local_https and args.action not in {"start", "resume"}:
-        parser.error("--local-https applies only to start or resume")
-    if args.with_malware and args.action != "resume":
-        parser.error("--with-malware applies only to resume")
-    if args.ca_file and (args.action != "resume" or not args.local_https):
-        parser.error("--ca-file applies only to resume --local-https")
+    if args.local_https and args.action not in {"start", "resume", "verify"}:
+        parser.error("--local-https applies only to start, resume, or verify")
+    if args.with_malware and args.action not in {"resume", "verify"}:
+        parser.error("--with-malware applies only to resume or verify")
+    if args.ca_file and (args.action not in {"resume", "verify"} or not args.local_https):
+        parser.error("--ca-file requires resume or verify with --local-https")
     command("info", "--format", "{{.ServerVersion}}", capture=True)
     if args.action == "start":
         volumes = command("volume", "ls", "--format", "{{.Name}}", capture=True).splitlines()
@@ -161,6 +203,10 @@ def main():
         raise RuntimeError("Start the computer instance first, or restore its .computer.env")
     elif args.action == "resume":
         resume_existing(local_https=args.local_https, malware=args.with_malware, ca_file=args.ca_file)
+    elif args.action == "verify":
+        profiles, required = instance_services(args.local_https, args.with_malware)
+        worker_replicas = verify_running(profiles, required, args.local_https, args.ca_file)
+        print(f"Shield is ready. API and scanner reachable, {worker_replicas} required workers healthy.")
     elif args.action == "status":
         compose("--profile", "malware", "--profile", "localtls", "ps", "--all")
     elif args.action == "logs":

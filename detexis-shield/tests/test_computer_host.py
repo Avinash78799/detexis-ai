@@ -1,5 +1,6 @@
 import importlib.util
 import hashlib
+import json
 from pathlib import Path
 
 import pytest
@@ -142,8 +143,13 @@ def test_resume_starts_existing_release_with_requested_profiles(monkeypatch, tmp
 
     def compose(*args, **kwargs):
         calls.append(args)
+        if args[0] == "config":
+            return '{"services":{"worker":{"deploy":{"replicas":3}}}}'
         if "ps" in args:
-            return "\n".join(services)
+            if "--services" in args:
+                return "\n".join(services)
+            rows = [{"Service": name, "State": "running", "Health": "healthy"} for name in (*services, "worker", "worker")]
+            return "\n".join(map(json.dumps, rows))
         if args[0] == "port":
             return "127.0.0.1:8000"
 
@@ -158,8 +164,40 @@ def test_resume_starts_existing_release_with_requested_profiles(monkeypatch, tmp
     assert calls == [
         (*profiles, "ps", "--all", "--services"),
         (*profiles, "start", "--wait", "--wait-timeout", "240", *services),
+        ("config", "--no-interpolate", "--no-env-resolution", "--format", "json"),
+        (*profiles, "ps", "--all", "--format", "json"),
         ("port", "api", "8000"),
+        ("exec", "-T", "api", "python", "-c", computer.SCANNER_READINESS),
     ]
+
+
+def test_verify_fails_if_the_declared_worker_pool_is_incomplete(monkeypatch):
+    def compose(*args, **kwargs):
+        if args[0] == "config":
+            return '{"services":{"worker":{"deploy":{"replicas":3}}}}'
+        assert args == ("ps", "--all", "--format", "json")
+        return json.dumps([{"Service":"worker", "State":"running", "Health":state}
+                           for state in ("healthy", "healthy", "starting")])
+
+    monkeypatch.setattr(computer, "compose", compose)
+    monkeypatch.setattr(computer, "check_api_ready", lambda: pytest.fail("Stack incomplete"))
+    with pytest.raises(RuntimeError, match=r"worker \(2/3 ready\)"):
+        computer.verify_running([], ["worker"])
+
+
+def test_verify_probes_the_scanner_even_if_its_container_is_running(monkeypatch):
+    def compose(*args, **kwargs):
+        if args[0] == "config":
+            return '{"services":{"worker":{}}}'
+        if args[0] == "ps":
+            return '{"Service":"scanner","State":"running","Health":""}'
+        assert args[:5] == ("exec", "-T", "api", "python", "-c")
+        raise RuntimeError("HTTP probe failed")
+
+    monkeypatch.setattr(computer, "compose", compose)
+    monkeypatch.setattr(computer, "check_api_ready", lambda: None)
+    with pytest.raises(RuntimeError, match="scanner did not respond"):
+        computer.verify_running([], ["scanner"])
 
 
 def test_resume_reports_missing_containers_before_starting_any(monkeypatch, tmp_path):
