@@ -41,6 +41,23 @@ one input to evaluation. Measuring production false positives still requires
 enough independent benign requests and sessions, plus the temporal and
 cross-dataset checks below.
 
+After review, measure the findings Shield actually stored for that sample:
+
+```sh
+python -m app.measure_review SITE_ID review.json detection-review.json
+```
+
+The report contains aggregate counts and no request content. The observed
+false-positive rate is the fraction of reviewed, processed benign requests
+with a finding. Recall uses reviewed, processed malicious requests as its
+denominator. A missing denominator produces `null`. The report counts
+unreviewed requests and reviewed requests still awaiting processing
+separately. Run it before the reviewed IDs expire. Compare samples from known
+deployment periods, since the findings may include several detection layers
+or rule versions. These are request-level results for the sample. Incident
+volume, session-level false positives and classifier promotion use separate
+measurements.
+
 If you already have independently reviewed IDs, provide a private JSON object
 mapping event UUIDs to integer labels:
 

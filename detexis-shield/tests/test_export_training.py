@@ -7,7 +7,7 @@ from uuid import uuid4
 
 import pytest
 
-from app import export_training, sample_review
+from app import export_training, measure_review, sample_review
 from test_pipeline import seed
 from test_smoke import make_site
 
@@ -125,6 +125,38 @@ def test_empty_or_over_limit_samples_do_not_create_a_review_file(tmp_path, monke
     assert not output.exists()
 
 
+def test_measurement_counts_recorded_findings_without_assuming_every_event_was_processed():
+    site, _ = make_site("review-metrics.example.test")
+    foreign, _ = make_site("review-metrics-foreign.example.test")
+    stamp = datetime(2026, 11, 26, tzinfo=timezone.utc)
+    decisions = [(0, True, stamp), (0, False, stamp), (0, False, stamp),
+                 (1, True, stamp), (1, False, stamp), (0, False, None), (None, True, stamp)]
+    requests = []
+    for label, matched, processed in decisions:
+        event_id = seed(site, "/private-path", processed_at=processed,
+                        findings=[{"rule_id": "synthetic-finding"}] if matched else [])
+        requests.append({"event_id": event_id, "label": label})
+    review = {"site_id": site, "requests": requests}
+
+    result = measure_review.measure(site, review)
+    assert result["counts"] == {"true_positive": 1, "false_positive": 1, "true_negative": 2, "false_negative": 1}
+    assert result["observed_request_false_positive_rate"] == pytest.approx(1 / 3)
+    assert result["observed_request_recall"] == pytest.approx(1 / 2)
+    assert result["reviewed_unprocessed_requests"] == 1
+    assert result["unreviewed_requests"] == 1
+    assert result["sample_requests"] == 7
+    assert "/private-path" not in json.dumps(result)
+    assert requests[0]["event_id"] not in json.dumps(result)
+    only_pending = measure_review.measure(site, {"site_id": site, "requests": [requests[-2]]})
+    assert only_pending["observed_request_false_positive_rate"] is None
+    assert only_pending["observed_request_recall"] is None
+    with pytest.raises(ValueError, match="does not belong"):
+        measure_review.measure(foreign, review)
+    requests.append({"event_id": seed(foreign, "/other-site"), "label": 0})
+    with pytest.raises(ValueError, match="missing"):
+        measure_review.measure(site, review)
+
+
 @pytest.mark.skipif(not os.getenv("INTEGRATION_DATABASE_URL"), reason="PostgreSQL unavailable locally")
 def test_review_sample_with_postgres(tmp_path):
     env = {**os.environ, "DATABASE_URL": os.environ["INTEGRATION_DATABASE_URL"]}
@@ -138,7 +170,9 @@ from pathlib import Path
 import sys
 sys.path[:0] = ['backend', 'sensor-sdk', 'tests']
 from test_export_training import test_blinded_sample_is_site_scoped_and_only_reviewed_rows_are_exported
+from test_export_training import test_measurement_counts_recorded_findings_without_assuming_every_event_was_processed
 test_blinded_sample_is_site_scoped_and_only_reviewed_rows_are_exported(Path(sys.argv[1]))
+test_measurement_counts_recorded_findings_without_assuming_every_event_was_processed()
 """
     result = subprocess.run(
         [sys.executable, "-c", script, str(tmp_path)],
