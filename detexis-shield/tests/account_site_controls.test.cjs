@@ -318,4 +318,6 @@ test('a published verification proof can be confirmed after refresh without rota
   assert.equal(app.calls.filter(call => call.path.endsWith('/scans')).length, 0);
   await reopened.handlers.click();
   assert.equal(app.calls.filter(call => call.path.endsWith('/scans')).length, 1);
+  const results = app.created.find(item => item.textContent === 'View scan status');
+  assert.equal(results.href, '/app/sites/a#scan-fixture-scan');
 });

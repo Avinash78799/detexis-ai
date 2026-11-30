@@ -19,6 +19,15 @@ def txt(name, deadline=None):
         return []
 
 
+def cookie_has_session_flags(header):
+    attributes = {}
+    for part in header.split(";")[1:]:
+        name, _, value = part.strip().partition("=")
+        attributes[name.strip().lower()] = value.strip().lower()
+    return ("secure" in attributes and "httponly" in attributes
+            and attributes.get("samesite") in {"lax", "strict", "none"})
+
+
 def scan(domain, selectors=(), fetcher=fetch, lookup=None):
     domain = domain_name(domain)
     deadline = time.monotonic() + 20
@@ -42,9 +51,13 @@ def scan(domain, selectors=(), fetcher=fetch, lookup=None):
             passed = bool(re.search(r"(?:^|;)\s*max-age\s*=\s*[1-9]\d*", value, re.I))
         check(name, passed, weight, "Header present with basic syntax check; policy effectiveness requires review")
     check("frame_policy", "frame-ancestors" in headers.get("content-security-policy", "").lower() or headers.get("x-frame-options", "").upper() in {"DENY", "SAMEORIGIN"}, 5, "Frame embedding policy")
-    cookies = [v for k, v in root["headers"] if k.lower() == "set-cookie" and re.match(r"(?:session\w*|sid|auth\w*|token)\s*=", v, re.I)]
-    safe_cookies = all(all(flag in value.lower() for flag in ("secure", "httponly", "samesite=")) for value in cookies)
-    check("session_cookie_flags", safe_cookies if cookies else None, 5, "Only observed session-like cookies; no login was attempted")
+    cookies = [value for name, value in root["headers"] if name.lower() == "set-cookie" and re.match(
+        r"(?:__(?:Host|Secure)-)?(?:session[\w-]*|sid|auth[\w-]*|token)\s*=", value.lstrip(), re.I)]
+    safe_cookies = all(cookie_has_session_flags(value) for value in cookies)
+    detail = ("Observed session-like cookies include Secure, HttpOnly and an explicit SameSite setting"
+              if safe_cookies else "Check Secure, HttpOnly and the SameSite setting on observed session cookies")
+    check("session_cookie_flags", safe_cookies if cookies else None, 5,
+          detail if cookies else "No session-like cookies observed on the scanned page")
     exposed = []
     for path, signature in [("/.env", rb"(?m)^(?:DB_PASSWORD|SECRET_KEY|DATABASE_URL)\s*="),
                              ("/.git/HEAD", rb"^ref: refs/"), ("/backup.sql", rb"(?i)(?:CREATE TABLE|INSERT INTO)")]:

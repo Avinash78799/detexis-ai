@@ -313,8 +313,13 @@ async function refreshSites() {
       initiator.disabled = true;
       status.textContent = 'Requesting a security scan…';
       try {
-        await api(path + '/scans', {});
-        status.textContent = 'Scan queued. Open this website’s dashboard for results.';
+        const queued = await api(path + '/scans', {});
+        const results = document.createElement('a');
+        results.href = '/app/' + path + '#scan-' + encodeURIComponent(queued.scan_id);
+        results.textContent = 'View scan status';
+        results.setAttribute('aria-label', 'View scan status for ' + site.domain);
+        status.textContent = 'Scan queued. ';
+        status.append(results);
       } catch (error) {
         status.textContent = error.message;
       } finally {

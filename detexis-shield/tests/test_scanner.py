@@ -98,6 +98,25 @@ def test_scanner_does_not_return_discovered_secret_bodies():
     assert next(f for f in result["findings"] if f["check"] == "dkim")["passed"] is None
 
 
+@pytest.mark.parametrize("cookie, expected", [
+    ("session=fixture; Secure; HttpOnly; SameSite=Lax", True),
+    ("__Host-session=fixture; secure; HTTPONLY; SameSite = Strict; Path=/", True),
+    ("__Secure-auth-token=fixture; Secure; HttpOnly; SameSite=None", True),
+    ("session=secure-httponly; Path=/; SameSite=Lax", False),
+    ("session=fixture; Insecure; HttpOnly; SameSite=Lax", False),
+    ("session=fixture; Secure; HttpOnly; SameSite=invalid", False),
+    ("theme=fixture; Secure; HttpOnly; SameSite=Lax", None),
+])
+def test_scanner_checks_cookie_attribute_names_without_retaining_cookie_values(cookie, expected):
+    def fake_fetch(*args, **kwargs):
+        return {"status": 200, "headers": [("Set-Cookie", cookie)], "body": b"", "tls": {"version": "TLSv1.3"}}
+
+    result = scan("example.com", fetcher=fake_fetch, lookup=lambda name: [])
+    finding = next(item for item in result["findings"] if item["check"] == "session_cookie_flags")
+    assert finding["passed"] is expected
+    assert "fixture" not in str(result)
+
+
 def test_ownership_gate_verification_and_cross_tenant_scan_lookup(monkeypatch):
     site, key = make_site("owned.example")
     _, other_key = make_site("other.example")

@@ -45,6 +45,39 @@ def test_dashboard_reports_stale_heartbeat_and_expired_verification():
         assert "Domain verification changed or expired before this scan could run." in page.text
 
 
+def test_dashboard_scan_results_explain_status_and_coverage_to_the_owner():
+    from app.db import SessionLocal
+    from app.models import Scan
+
+    with TestClient(app, base_url="https://testserver") as owner, TestClient(app, base_url="https://testserver") as other:
+        headers = register(owner, "scan-results-owner")
+        register(other, "scan-results-other")
+        site = owner.post("/app/api/sites", headers=headers, json={"domain": "scan-results.example"}).json()
+        site_id = site["id"]
+        with SessionLocal() as db:
+            completed = Scan(site_id=site_id, status="complete", result={"score":50, "findings":[
+                {"check":"tls", "passed":True, "detail":"Certificate validated"},
+                {"check":"session_cookie_flags", "passed":False, "detail":"Review <cookie> attributes"},
+                {"check":"dkim", "passed":None, "detail":"No selector configured"},
+            ]})
+            db.add_all([completed, Scan(site_id=site_id, status="complete", result={"score":None}),
+                        Scan(site_id=site_id, status="pending"), Scan(site_id=site_id, status="failed")])
+            db.flush()
+            result_id = completed.id
+            db.commit()
+        route = f"/app/sites/{site_id}/feed"
+        html = owner.get(route).text
+        assert other.get(route).status_code == 404
+        assert f'id="scan-{result_id}"' in html
+        assert "Configuration score 50/100" in html and "2 of 3 checks assessed" in html
+        assert "1 need review, 1 not assessed" in html
+        assert html.index("Session cookie attributes") < html.index("TLS certificate and connection")
+        assert "Review &lt;cookie&gt; attributes" in html and "Review <cookie> attributes" not in html
+        assert "Configuration score unavailable." in html and "None/100" not in html
+        assert "Waiting for scan results" in html
+        assert "Shield could not complete this scan" in html
+
+
 def test_dashboard_describes_historical_correlation_without_asserting_order():
     from app.db import SessionLocal
     from app.models import Incident
