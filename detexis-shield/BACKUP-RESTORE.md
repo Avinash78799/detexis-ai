@@ -95,6 +95,21 @@ its ASGI/RQ scope and Redis-loss limitations.
 
 ## Repeat safely
 
+To verify a trusted archive, run the command below from the Shield repository
+on a computer with Docker and the project's `postgres:16-alpine` image:
+
+```powershell
+python tools/verify_backup.py C:\PRIVATE\ShieldBackups\shield-backup.dump --sha256 ORIGINAL_SHA256
+```
+
+Use the SHA-256 printed by the original backup command. The verifier compares
+the checksum, restores the archive into an offline temporary database, and
+reports its migration, table count and constraint and index validity. It
+prints no request contents or account records. The running Shield database
+is outside this procedure. Restore a copy from a separate device to exercise
+off-device recovery. Omit `--sha256` if you only want to attempt the restore
+and record the copied archive's digest for future comparison.
+
 For a completed **synthetic** performance fixture, an automated rehearsal is
 available. Stop all of that fixture's containers first, preserve its volumes,
 then run from `detexis-shield`:

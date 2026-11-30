@@ -1,0 +1,106 @@
+"""Verify a trusted Shield PostgreSQL archive in a disposable offline database."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+import subprocess
+import time
+from uuid import uuid4
+
+
+POSTGRES_IMAGE = "postgres:16-alpine"
+REQUIRED_TABLES = {"alembic_version", "users", "sites", "api_keys", "events", "incidents", "scans", "alerts"}
+SCHEMA_CHECK = """
+SELECT json_build_object(
+    'revision', (SELECT version_num FROM alembic_version),
+    'tables', (SELECT json_agg(tablename ORDER BY tablename) FROM pg_tables WHERE schemaname = 'public'),
+    'invalid_constraints', (SELECT count(*) FROM pg_constraint
+        WHERE connamespace = 'public'::regnamespace AND NOT convalidated),
+    'invalid_indexes', (SELECT count(*) FROM pg_index
+        JOIN pg_class ON pg_class.oid = indrelid
+        WHERE relnamespace = 'public'::regnamespace AND NOT indisvalid)
+);
+"""
+
+
+def docker(*args, archive=None, timeout=60, check=True):
+    result = subprocess.run(["docker", *args], stdin=archive, capture_output=True, timeout=timeout)
+    if check and result.returncode:
+        # PostgreSQL errors can contain row data from the archive.
+        raise RuntimeError(f"Docker {args[0]} failed during backup verification (exit {result.returncode})")
+    return result.returncode, result.stdout.decode("utf-8", errors="replace").strip()
+
+
+def checksum(stream):
+    stream.seek(0)
+    digest = hashlib.sha256()
+    for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+        digest.update(chunk)
+    stream.seek(0)
+    return digest.hexdigest()
+
+
+def verify_backup(path, expected_sha256=None):
+    with path.open("rb") as archive:
+        if archive.read(5) != b"PGDMP":
+            raise ValueError("Use a PostgreSQL custom-format archive created by the Shield backup command")
+        digest = checksum(archive)
+        if expected_sha256 is not None and digest != expected_sha256.lower():
+            raise ValueError("Archive SHA-256 differs from the recorded backup checksum")
+
+        _, container = docker(
+            "run", "-d", "--rm", "--pull", "never", "--network", "none",
+            "--name", "shield-backup-verify-" + uuid4().hex,
+            "--label", "detexis.purpose=backup-verification",
+            "-e", "POSTGRES_USER=detexis", "-e", "POSTGRES_DB=detexis",
+            "-e", "POSTGRES_HOST_AUTH_METHOD=trust", POSTGRES_IMAGE,
+        )
+        if not re.fullmatch(r"[0-9a-f]{64}", container):
+            raise RuntimeError("Docker did not return a disposable container ID")
+        try:
+            deadline = time.monotonic() + 60
+            while time.monotonic() < deadline:
+                code, _ = docker("exec", container, "pg_isready", "-h", "127.0.0.1",
+                                 "-U", "detexis", "-d", "detexis", timeout=5, check=False)
+                if code == 0:
+                    break
+                time.sleep(1)
+            else:
+                raise RuntimeError("Disposable PostgreSQL did not become ready")
+            docker("exec", "-i", container, "pg_restore", "-U", "detexis", "-d", "detexis",
+                   "--exit-on-error", "--single-transaction", "--no-owner", "--no-privileges",
+                   archive=archive, timeout=600)
+            if checksum(archive) != digest:
+                raise RuntimeError("The input archive changed during the restore")
+            _, output = docker("exec", container, "psql", "-XqAt", "-v", "ON_ERROR_STOP=1",
+                               "-U", "detexis", "-d", "detexis", "-c", SCHEMA_CHECK)
+            schema = json.loads(output)
+            if not schema["revision"] or not REQUIRED_TABLES <= set(schema["tables"]):
+                raise RuntimeError("The archive is missing required Shield tables or its migration revision")
+            if schema["invalid_constraints"] or schema["invalid_indexes"]:
+                raise RuntimeError("The restore contains unvalidated constraints or invalid indexes")
+        finally:
+            docker("stop", "-t", "10", container, timeout=30)
+
+    return {"restored": True, "sha256": digest, "compared_with_recorded_sha256": expected_sha256 is not None,
+            "migration": schema["revision"], "tables": len(schema["tables"]),
+            "invalid_constraints": schema["invalid_constraints"], "invalid_indexes": schema["invalid_indexes"]}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("archive", type=Path)
+    parser.add_argument("--sha256", help="SHA-256 recorded when the original archive was created")
+    args = parser.parse_args()
+    if args.sha256 is not None and not re.fullmatch(r"[0-9a-fA-F]{64}", args.sha256):
+        parser.error("SHA-256 must be a 64-character hexadecimal digest")
+    try:
+        result = verify_backup(args.archive, args.sha256)
+    except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
+        parser.exit(2, f"Backup verification failed. {error}\n")
+    print(json.dumps(result, indent=2))
+
+
+if __name__ == "__main__":
+    main()
