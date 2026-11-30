@@ -5,7 +5,7 @@ import re
 import secrets
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlsplit
-from typing import Literal
+from typing import Annotated, Literal
 
 from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError, InvalidHashError
@@ -263,7 +263,8 @@ def sites(user=Depends(owner), db=Depends(get_db)):
         if stamp.tzinfo is None:
             stamp = stamp.replace(tzinfo=timezone.utc)
         return stamp > datetime.now(timezone.utc) - timedelta(days=7)
-    return [{"id": site.id, "domain": site.domain, "last_heartbeat": site.last_heartbeat, "verified": verified(site)}
+    return [{"id": site.id, "domain": site.domain, "last_heartbeat": site.last_heartbeat, "verified": verified(site),
+             "dkim_selectors": site.settings.get("dkim_selectors", [])}
             for site in db.scalars(select(Site).where(Site.owner_id == user.id).order_by(Site.created_at.desc()).limit(10))]
 
 
@@ -293,6 +294,23 @@ def owned_site(db, user, site_id, *, lock=True):
     if site is None:
         raise HTTPException(404, "Website not found")
     return site
+
+
+class ScanSettings(BaseModel):
+    dkim_selectors: list[Annotated[str, Field(max_length=253)]] = Field(max_length=5)
+
+
+@router.post("/sites/{site_id}/scan-settings")
+def save_scan_settings(site_id: str, body: ScanSettings, user=Depends(owner), db=Depends(get_db)):
+    from .scanner import valid_dkim_selector
+
+    site = owned_site(db, user, site_id)
+    selectors = list(dict.fromkeys(selector.strip().lower() for selector in body.dkim_selectors))
+    if any(not valid_dkim_selector(selector, site.domain) for selector in selectors):
+        raise HTTPException(422, "Enter selector names such as selector1 or mail.2026, without the ._domainkey suffix")
+    site.settings = {**site.settings, "dkim_selectors": selectors}
+    db.commit()
+    return {"dkim_selectors": selectors}
 
 
 class SiteRemoval(CurrentPassword):

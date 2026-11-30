@@ -168,6 +168,53 @@ function siteRemoval(site, card) {
   return box;
 }
 
+function scanSettings(site, path) {
+  const settings = document.createElement('details');
+  const summary = document.createElement('summary');
+  summary.textContent = 'Scan settings';
+  summary.setAttribute('aria-label', 'Scan settings for ' + site.domain);
+  const form = document.createElement('form');
+  const label = document.createElement('label');
+  label.textContent = 'DKIM selectors';
+  const input = document.createElement('input');
+  input.name = 'dkim_selectors';
+  input.id = 'dkim-' + site.id;
+  input.maxLength = 1269;
+  input.autocomplete = 'off';
+  input.spellcheck = false;
+  input.value = Array.isArray(site.dkim_selectors) ? site.dkim_selectors.join(', ') : '';
+  label.append(input);
+  const help = document.createElement('p');
+  help.id = 'dkim-help-' + site.id;
+  help.textContent = 'Enter up to five selector names from your mail provider, separated by commas. Leave blank to skip DKIM checks.';
+  input.setAttribute('aria-describedby', help.id);
+  const save = document.createElement('button');
+  save.type = 'submit';
+  save.textContent = 'Save scan settings';
+  const status = document.createElement('p');
+  status.setAttribute('role', 'status');
+  form.append(label, help, save, status);
+  settings.append(summary, form);
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const selectors = input.value.split(/[\s,]+/).filter(Boolean);
+    status.textContent = 'Saving scan settings…';
+    input.disabled = save.disabled = true;
+    try {
+      const result = await api(path + '/scan-settings', {dkim_selectors:selectors});
+      input.value = result.dkim_selectors.join(', ');
+      status.textContent = result.dkim_selectors.length
+        ? 'Saved. Shield will check these selectors when a scan runs.'
+        : 'Saved. Shield will skip DKIM when a scan runs.';
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      input.disabled = save.disabled = false;
+    }
+  });
+  return settings;
+}
+
 async function refreshSites() {
   const request = ++sitesRequest;
   node('sites-status').textContent = 'Loading websites…';
@@ -379,7 +426,9 @@ async function refreshSites() {
       }));
       verificationPanel.append(instructions, generate, confirmOwnership, proof);
     }
-    card.append(connection, manage, verify, connectionPanel, keyStatus, panel, verificationPanel, siteRemoval(site, card)); node('sites').append(card);
+    card.append(connection, manage, verify, connectionPanel, keyStatus, panel, verificationPanel,
+      scanSettings(site, path), siteRemoval(site, card));
+    node('sites').append(card);
   }
 }
 node('refresh-attention').addEventListener('click', refreshAttention);

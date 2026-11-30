@@ -2,6 +2,7 @@
 import re
 import time
 
+import dns.exception
 import dns.resolver
 
 from .safe_fetch import domain_name, fetch
@@ -26,6 +27,33 @@ def cookie_has_session_flags(header):
         attributes[name.strip().lower()] = value.strip().lower()
     return ("secure" in attributes and "httponly" in attributes
             and attributes.get("samesite") in {"lax", "strict", "none"})
+
+
+def valid_dkim_selector(selector, domain):
+    return (isinstance(selector, str)
+            and len(f"{selector}._domainkey.{domain}") <= 253
+            and "_domainkey" not in selector.lower().split(".")
+            and all(re.fullmatch(r"[A-Za-z0-9_-]{1,63}", label) for label in selector.split(".")))
+
+
+def dkim_status(domain, selectors, lookup):
+    names = [value for value in selectors[:5] if valid_dkim_selector(value, domain)]
+    if not names:
+        return None, "No DKIM selectors configured for this domain"
+    found = missing = unavailable = 0
+    for name in names:
+        try:
+            values = lookup(f"{name}._domainkey.{domain}")
+            if any(re.search(r"(?:^|;)\s*p\s*=\s*[^;\s]", value, re.I) for value in values):
+                found += 1
+            else:
+                missing += 1
+        except (dns.exception.DNSException, OSError):
+            unavailable += 1
+    detail = f"{found} of {len(names)} configured selectors publish a nonempty key field"
+    if unavailable:
+        detail += f"; DNS unavailable for {unavailable}"
+    return (False if missing else None if unavailable else True), detail
 
 
 def scan(domain, selectors=(), fetcher=fetch, lookup=None):
@@ -73,12 +101,8 @@ def scan(domain, selectors=(), fetcher=fetch, lookup=None):
             check(name, good, 5, "Basic DNS policy presence check; mail delivery was not tested")
         except Exception:
             check(name, None, 5, "DNS lookup unavailable")
-    try:
-        valid_selectors = [s for s in selectors[:5] if re.fullmatch(r"[a-zA-Z0-9_-]{1,63}", s)]
-        dkim = any(any("p=" in value for value in lookup(f"{s}._domainkey.{domain}")) for s in valid_selectors)
-        check("dkim", dkim if valid_selectors else None, 5, "Only configured selectors checked; selectors cannot be enumerated reliably")
-    except Exception:
-        check("dkim", None, 5, "DNS lookup unavailable")
+    dkim, dkim_detail = dkim_status(domain, selectors, lookup)
+    check("dkim", dkim, 5, dkim_detail)
     assessed = sum(f["weight"] for f in findings if f["passed"] is not None)
     earned = sum(f["weight"] for f in findings if f["passed"] is True)
     return {"score": round(100 * earned / assessed) if assessed else None, "assessed_weight": assessed,

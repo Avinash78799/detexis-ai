@@ -85,6 +85,28 @@ test('key feedback identifies its site while the private key stays outside live 
   assert.equal(live.some(x=>x.textContent.includes('Replacement key created')), true);
 });
 
+test('scan settings update only the chosen site and preserve the draft after a failure', async () => {
+  let failed = true;
+  const app = await workspace((path, body) => {
+    assert.equal(path, 'sites/b/scan-settings');
+    assert.equal(body.dkim_selectors.join(','), 'Mail.2026,second');
+    if (failed) throw new Error('Temporarily unavailable');
+    return {dkim_selectors:['mail.2026', 'second']};
+  });
+  const field = app.created.find(item => item.id === 'dkim-b');
+  const form = app.created.find(item => item.children.some(child => child.children.includes(field)));
+  const submit = () => form.handlers.submit({preventDefault(){}});
+  field.value = 'Mail.2026, second';
+  await submit();
+  assert.equal(field.value, 'Mail.2026, second');
+  assert.equal(form.children.at(-1).textContent, 'Temporarily unavailable');
+  failed = false;
+  await submit();
+  assert.equal(field.value, 'mail.2026, second');
+  assert.match(form.children.at(-1).textContent, /Saved/);
+  assert.equal(app.created.find(item => item.id === 'dkim-a').value, '');
+});
+
 test('recent telemetry confirms arrival before the first heartbeat without hiding overdue heartbeats', async () => {
   let heartbeat = 'waiting', recent = true;
   const app = await workspace(() => ({

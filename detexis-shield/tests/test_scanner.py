@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 from app.safe_fetch import UnsafeTarget, domain_name, fetch, public_ip
-from app.scanner import scan
+from app.scanner import dkim_status, scan
 from test_accounts import register
 from test_smoke import make_site
 
@@ -115,6 +115,21 @@ def test_scanner_checks_cookie_attribute_names_without_retaining_cookie_values(c
     finding = next(item for item in result["findings"] if item["check"] == "session_cookie_flags")
     assert finding["passed"] is expected
     assert "fixture" not in str(result)
+
+
+def test_dkim_checks_each_requested_selector_and_distinguishes_incomplete_dns_results():
+    lookup = Mock(side_effect=[["v=DKIM1; p=fixture-key"], ["v=DKIM1; p="], TimeoutError()])
+    passed, detail = dkim_status("example.test", ["mail.2026", "old", "backup"], lookup)
+    assert passed is False
+    assert detail == "1 of 3 configured selectors publish a nonempty key field; DNS unavailable for 1"
+    assert [call.args[0] for call in lookup.call_args_list] == [
+        "mail.2026._domainkey.example.test", "old._domainkey.example.test", "backup._domainkey.example.test",
+    ]
+    assert "fixture-key" not in detail
+    incomplete = Mock(side_effect=[["p=fixture-key"], TimeoutError()])
+    assert dkim_status("example.test", ["mail", "other"], incomplete)[0] is None
+    assert dkim_status("example.test", ["mail"], lambda name: ["sp=fixture-key"])[0] is False
+    assert dkim_status("example.test", ["mail"], lambda name: ["p=fixture-key"])[0] is True
 
 
 def test_ownership_gate_verification_and_cross_tenant_scan_lookup(monkeypatch):

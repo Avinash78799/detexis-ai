@@ -17,6 +17,52 @@ def register(client, name):
     return {**ORIGIN, "X-CSRF-Token": response.json()["csrf_token"]}
 
 
+def test_scan_settings_are_scoped_to_the_owner_and_preserve_existing_site_settings(monkeypatch):
+    from datetime import datetime, timezone
+    from unittest.mock import MagicMock
+    from app.models import Scan, Site
+    from app.scan_jobs import run_scan
+
+    with (TestClient(app, base_url="https://testserver") as a,
+          TestClient(app, base_url="https://testserver") as b,
+          TestClient(app) as sensor):
+        a_headers, b_headers = register(a, "scan-settings-a"), register(b, "scan-settings-b")
+        site = a.post("/app/api/sites", headers=a_headers, json={"domain":"scan-settings.example"}).json()
+        site_id = site["id"]
+        path = f"/app/api/sites/{site_id}/scan-settings"
+        with SessionLocal() as db:
+            db.get(Site, site_id).settings = {"fixture_setting": "retained"}
+            db.commit()
+        params = {"dkim_selectors":[" Mail.2026 ", "selector2", "mail.2026"]}
+        assert b.post(path, headers=b_headers, json=params).status_code == 404
+        assert a.post(path, headers=ORIGIN, json=params).status_code == 403
+        assert sensor.post(path, headers={"X-API-Key":site["api_key"]}, json=params).status_code == 401
+        for invalid in (["mail._domainkey.example"], ["mail..2026"], ["https://example.test"], ["a"] * 6):
+            assert a.post(path, headers=a_headers, json={"dkim_selectors":invalid}).status_code == 422
+        expected = ["mail.2026", "selector2"]
+        assert a.post(path, headers=a_headers, json=params).json() == {"dkim_selectors":expected}
+        assert a.get("/app/api/sites").json()[0]["dkim_selectors"] == expected
+        assert b.get("/app/api/sites").json() == []
+        assert a.post(f"/app/api/sites/{site_id}/scans", headers=a_headers, json={}).status_code == 403
+        with SessionLocal() as db:
+            stored = db.get(Site, site_id)
+            assert stored.settings == {"fixture_setting":"retained", "dkim_selectors":expected}
+            stored.verified_at = datetime.now(timezone.utc)
+            db.commit()
+            scan = Scan(site_id=site_id)
+            db.add(scan)
+            db.flush()
+            scan_id = scan.id
+            db.commit()
+        client = MagicMock()
+        worker_http = client.return_value.__enter__.return_value
+        worker_http.post.return_value.json.return_value = {"fixture":True}
+        monkeypatch.setattr("app.scan_jobs.httpx.Client", client)
+        run_scan(scan_id)
+        assert worker_http.post.call_args.kwargs["json"]["selectors"] == expected
+        assert a.post(path, headers=a_headers, json={"dkim_selectors":[]}).json() == {"dkim_selectors":[]}
+
+
 def test_accounts_csrf_site_isolation_and_logout():
     make_site("existing-unclaimed.test")
     with TestClient(app, base_url="https://testserver") as a, TestClient(app, base_url="https://testserver") as b:
