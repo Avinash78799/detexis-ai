@@ -32,8 +32,8 @@ def test_published_installation_examples_run_and_emit_redacted_events(monkeypatc
     page = client.get("/app/install")
     assert page.status_code == 200
     assert page.headers["cache-control"] == "no-store"
-    assert "SDK 0.1.3" in page.text
-    assert "@eb28bffa48d0b0499b5bc692302b737e229309a2#subdirectory=" in page.text
+    assert "SDK 0.1.4" in page.text
+    assert "@6e75bcb0a0025e5480ae506545310944f9c6d6d6#subdirectory=" in page.text
 
     examples = Examples()
     examples.feed(page.text)
@@ -48,12 +48,12 @@ def test_published_installation_examples_run_and_emit_redacted_events(monkeypatc
         assert f'href="/app/install#{framework}" target="_blank" rel="noopener"' in workspace.text
         assert f'<h3 id="{framework}">' in page.text
     for key, value in {"SHIELD_URL": "https://shield.example", "SHIELD_API_KEY": "dxs_test_synthetic",
-                       "SHIELD_SALT": "synthetic-stable-site-salt"}.items():
+                       "SHIELD_SALT": "synthetic-stable-site-salt", "SHIELD_CA_FILE": "fixture-root.crt"}.items():
         monkeypatch.setenv(key, value)
     events, configurations = [], []
 
     def sender(api_url, api_key, **kwargs):
-        configurations.append((api_url, api_key, kwargs["outage_retry_window"]))
+        configurations.append((api_url, api_key, kwargs["outage_retry_window"], kwargs["ca_file"]))
         return SimpleNamespace(submit=events.append)
 
     monkeypatch.setattr("detexis_shield.middleware.ShieldClient", sender)
@@ -74,7 +74,7 @@ def test_published_installation_examples_run_and_emit_redacted_events(monkeypatc
         assert "never-send-this-value" not in str(events[-1])
         assert "nested-private-value" not in str(events[-1])
     assert len(events) == 2
-    assert configurations == [("https://shield.example", "dxs_test_synthetic", 30)] * 2
+    assert configurations == [("https://shield.example", "dxs_test_synthetic", 30, "fixture-root.crt")] * 2
 
 
 def test_public_data_guide_renders_without_an_account():
