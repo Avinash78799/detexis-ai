@@ -1,0 +1,162 @@
+# ML evaluation before deployment
+
+No real-data model or FPR result ships with this change. The runtime defaults to
+rules only. Controlled fixtures test pipeline mechanics and are not portfolio
+accuracy claims.
+
+The [CSIC corpus audit](CSIC-AUDIT.md) now records a complete 97,065-request
+private-mirror diagnostic, source-normal rule-match counts and SDK observability
+collisions. Its anomalous labels are not malicious ground truth, timestamps are
+unestablished, and provenance/terms remain unverified. It is not model-release
+evidence. No training gate was relaxed to make that corpus appear compatible.
+
+The [CIC download audit](CIC-DOWNLOAD-AUDIT.md) records the owner's actual Monday capture and ML CSV schema/count checks. Flow labels are not request labels; compatible labeled-flow metadata and independent review remain required.
+
+Install `ml/requirements.txt` in a dedicated training/ML-worker environment and
+install `sensor-sdk`. Canonical JSONL rows require:
+
+```json
+{"path":"/search","query_redacted":"q=hello","ts":"2026-11-01T10:00:00+00:00","session_id":"pseudonymous-reviewed-session","dataset":"own-site-a","label":0}
+```
+
+Labels must be operator-reviewed 0/1 values. Do not turn rule matches into ground
+truth. To prepare a sample from a permissioned site, pick the UTC window and
+seed before reviewing the data. Run from the backend environment with its
+database configuration. The sampler draws from received requests with equal
+probability without revealing detector results to reviewers.
+
+For the computer-hosted installation, run these commands from the Shield
+checkout. The API service must be running. Use the site's ID and place the
+outputs in a private directory outside the repository. The helper runs the
+commands in the installed API image through Docker Compose.
+
+```powershell
+python tools/computer_review.py sample SITE_ID 2026-11-26T00:00:00+00:00 2026-11-27T00:00:00+00:00 C:\PRIVATE\review.json --size 500 --seed 17
+python tools/computer_review.py measure SITE_ID C:\PRIVATE\review.json C:\PRIVATE\detection-review.json
+python tools/computer_review.py export SITE_ID C:\PRIVATE\review.json dataset-name C:\PRIVATE\reviewed.jsonl
+```
+
+Label the sample before running `measure` or `export`. The helper refuses to
+overwrite output. Detector breakdowns require an API image containing the
+review report update.
+
+For a directly configured backend environment, use the backend modules:
+
+```sh
+python -m app.sample_review SITE_ID 2026-11-26T00:00:00+00:00 2026-11-27T00:00:00+00:00 review.json --size 500 --seed 17
+python -m app.export_training SITE_ID review.json dataset-name reviewed.jsonl --from-sample
+```
+
+Fill in each `label` in the private review file before exporting. Use `0` for
+reviewed benign traffic and `1` for reviewed malicious traffic. Leave
+uncertain labels as `null`, and record how many were excluded and why. The
+export re-reads the selected events from the database, so complete review
+before their retention deadline. Keep the original sample and document its
+window, seed, and reviewer. Choose a shorter window if it exceeds the
+sampler's scan limit of 250,000 requests. A representative reviewed sample is
+one input to evaluation. Measuring production false positives still requires
+enough independent benign requests and sessions, plus the temporal and
+cross-dataset checks below.
+
+After review, measure the findings Shield actually stored for that sample:
+
+```sh
+python -m app.measure_review SITE_ID review.json detection-review.json
+```
+
+The report contains aggregate counts and no request content. The observed
+false-positive rate is the fraction of reviewed, processed benign requests
+with a finding. Recall uses reviewed, processed malicious requests as its
+denominator. A missing denominator produces `null`. The report counts
+unreviewed requests and reviewed requests still awaiting processing
+separately. Run it before the reviewed IDs expire. Compare samples from known
+deployment periods, since the findings may include several detection layers
+or rule versions. These are request-level results for the sample. Incident
+volume, session-level false positives and classifier promotion use separate
+measurements.
+
+The report also ranks matched detectors by reviewed benign matches. Each
+detector counts a request once, and a request can match several detectors.
+Use the counts to identify which signals contributed most often to false
+alarms in this sample. The overall rate still counts each benign request
+at most once. Findings without a usable detector ID still contribute to the
+overall counts and are flagged separately. Detector counts include IDs and
+totals, with no request identifiers or finding reasons.
+
+If you already have independently reviewed IDs, provide a private JSON object
+mapping event UUIDs to integer labels:
+
+```sh
+python -m app.export_training SITE_ID labels.json dataset-name reviewed.jsonl
+```
+
+The export reads only the requested IDs for the selected site. Missing or
+duplicate IDs invalidate the batch, and an existing export is protected from
+overwrite. The exporter reapplies query redaction. Keep the labels and output
+private because paths and ordinary query values may still contain personal
+data. Daily IP hashes are session grouping proxies. Document NAT limitations
+and review the labels before training.
+
+CIC-IDS2017's published CSVs are **network-flow features**, not this SDK's URL
+features. They cannot be renamed into compatible inputs. Compatible request-level
+records would need extraction and label alignment from the original captures;
+encrypted traffic cannot yield URLs without suitable plaintext evidence. See the
+[primary dataset description](https://www.unb.ca/cic/datasets/ids-2017.html).
+CSIC request corpora also need provenance review and conversion to the canonical
+representation. Never invent timestamps or sessions when a source lacks them.
+Keep dataset licenses/citations, conversion scripts and exclusions with the data.
+
+```sh
+python ml/train.py canonical.jsonl artifacts/logistic-v1 --cross-dataset held-out-source --target-fpr 0.01
+python ml/train.py canonical.jsonl artifacts/xgboost-v1 --cross-dataset held-out-source --target-fpr 0.01 --model xgboost
+```
+
+The pipeline fits on the earliest 60%, chooses a threshold on the next 20%, and
+evaluates the last 20%; sessions crossing boundaries are purged. A separate named
+dataset is entirely held out. Reports include empirical FPR, a Wilson 95% upper
+bound, recall, alerts per 1,000 requests, session purges, exact-request overlap,
+cutoffs, dataset hash, feature schema and a model version. Repeated benign URLs are
+not silently removed; overlap is reported for review. Similar attack templates
+and cross-corpus duplicates still require manual leakage review before claims.
+
+The default 1% target is applied separately to request and session confidence
+bounds. A session containing benign traffic contributes one trial and registers
+a false positive if any benign request is flagged. The calibration threshold
+must satisfy both bounds. Temporal and cross-dataset results must also satisfy
+both bounds and the recall floor. Choose data, thresholds and minimum recall
+before opening the final test set.
+
+Threshold search sorts scores and counts benign values above each candidate with
+binary search, preserving the runtime's strict `score > threshold` comparison,
+including ties. It requires O(n log n) work rather than rescanning every record
+for every score. Unequal score/label lengths, empty evaluation sets, nonbinary
+labels and nonfinite/out-of-range probabilities are rejected instead of silently
+truncating metrics or treating invalid scores as non-alerts.
+
+The request-level Wilson bound assumes independent requests. The session-level
+bound prevents rapid repeats in one session from counting as additional
+independent session trials. Sessions within a site can still be correlated.
+Public benchmark labels are not customer evidence.
+
+Use a new artifact directory for each run. Only a validated artifact contains
+`model.joblib`. After independently reviewing its report, mount it read-only in the
+worker, install compatible ML dependencies, set `SHIELD_MODEL_DIR`, and restart the
+worker. Never accept uploaded joblib files. Schema/load/prediction failures fall
+back to rules. Training records the model file's SHA-256 in `metadata.json`.
+The worker checks the request and session false-positive bounds, recall on each
+evaluation split, and the digest before deserializing the verified bytes. Use
+the training pipeline to regenerate older artifacts missing this evidence.
+XGBoost alerts attempt SHAP reasons in raw model-output units (log
+odds for its default binary objective); contributions are not causal explanations.
+See [SHAP's TreeExplainer documentation](https://shap.readthedocs.io/en/latest/generated/shap.TreeExplainer.html).
+
+For Docker, set `SHIELD_MODEL_PATH` to the absolute directory of the reviewed
+artifact and add `-f docker-compose.ml.yml` to the Compose invocation. It builds
+the worker with the pinned ML dependencies and mounts the artifact read-only;
+the normal API and scanner images do not need ML packages. This override is
+optional and is not enabled by default.
+# Smaller evaluation route
+
+Additional full-day packet downloads are no longer required from the owner.
+See [SMALL-DATA-ROUTE.md](SMALL-DATA-ROUTE.md) for the retained data, candidate
+compact sources and unchanged ML evidence gates. ML remains disabled.
