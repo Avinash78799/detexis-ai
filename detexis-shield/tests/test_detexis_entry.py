@@ -1,7 +1,14 @@
 """Deployment boundary: no inference, accounts or datastore writes on Vercel."""
 import importlib.util
+import shutil
+import socket
+import ssl
+import subprocess
 import sys
+import time
+from contextlib import contextmanager
 from pathlib import Path
+from threading import Thread
 
 import pytest
 
@@ -105,3 +112,96 @@ def test_local_launcher_passes_reviewed_ca_to_the_sensor_only(entry, monkeypatch
     local = run_local_sensor.instrument("https://localhost:8443", "test-key", "test-salt", ca_file=certificate)
     assert received == {"outage_retry_window": 30, "ca_file": certificate}
     assert local.test_client().get("/shield").headers["Location"] == "https://localhost:8443/app"
+
+
+@contextmanager
+def https_collector(app, tmp_path):
+    import uvicorn
+
+    openssl = shutil.which("openssl")
+    if openssl is None:
+        pytest.skip("OpenSSL is needed to generate a disposable TLS certificate")
+    cert, key = tmp_path / "cert.pem", tmp_path / "key.pem"
+    subprocess.run([openssl, "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+                    "-subj", "/CN=Shield loopback fixture", "-addext", "subjectAltName=IP:127.0.0.1",
+                    "-keyout", str(key), "-out", str(cert)], check=True, capture_output=True, timeout=15)
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen()
+        server = uvicorn.Server(uvicorn.Config(app, ssl_certfile=str(cert), ssl_keyfile=str(key),
+                                               lifespan="off", ws="none", log_level="error"))
+        thread = Thread(target=server.run, kwargs={"sockets": [listener]}, daemon=True)
+        thread.start()
+        try:
+            deadline = time.monotonic() + 5
+            while not server.started and thread.is_alive() and time.monotonic() < deadline:
+                time.sleep(.02)
+            assert server.started
+            yield f"https://127.0.0.1:{listener.getsockname()[1]}", cert
+        finally:
+            server.should_exit = True
+            thread.join(5)
+            assert not thread.is_alive()
+
+
+def test_local_landing_sensor_delivers_redacted_events_over_verified_tls(entry, monkeypatch, tmp_path, isolated_redis):
+    import httpx
+    from rq import Queue
+    from sqlalchemy import select
+    from waitress import create_server
+    from app.db import Base, SessionLocal, engine
+    from app.main import app
+    from app.models import Event
+    from app.worker import process_batch
+
+    with monkeypatch.context() as imports:
+        imports.setitem(sys.modules, "app", entry)
+        import run_local_sensor
+
+    Base.metadata.create_all(engine)
+    with https_collector(app, tmp_path) as (origin, cert):
+        trust = ssl.create_default_context(cafile=cert)
+        with httpx.Client(base_url=origin, verify=trust, trust_env=False) as owner:
+            registration = owner.post("/app/api/register", headers={"Origin": origin}, json={
+                "email": "loopback-sensor@example.test", "password": "long-enough-test-passphrase",
+            })
+            assert registration.status_code == 201, registration.text
+            headers = {"Origin": origin, "X-CSRF-Token": registration.json()["csrf_token"]}
+            response = owner.post("/app/api/sites", headers=headers, json={"domain": "loopback-sensor.example"})
+            assert response.status_code == 201
+            site = response.json()
+            base = f"/app/api/sites/{site['id']}"
+            assert owner.post(base + "/canary-paths", headers=headers,
+                              json={"canary_paths": ["/fixture-canary"]}).status_code == 200
+            landing = run_local_sensor.instrument(origin, site["api_key"], site["site_salt"], ca_file=cert)
+            server = create_server(landing, host="127.0.0.1", port=0, threads=2)
+            thread = Thread(target=server.run, daemon=True)
+            thread.start()
+            try:
+                with httpx.Client(base_url=f"http://127.0.0.1:{server.effective_port}", trust_env=False) as browser:
+                    assert browser.get("/fixture-canary?password=private-fixture-value").status_code == 404
+                deadline = time.monotonic() + 10
+                jobs = []
+                while not jobs and time.monotonic() < deadline:
+                    jobs = Queue("shield", connection=isolated_redis).get_jobs()
+                    if not jobs:
+                        time.sleep(.05)
+                assert len(jobs) == 1
+                site_id, event_ids = jobs[0].args
+                assert site_id == site["id"] and len(event_ids) == 1
+                with SessionLocal() as db:
+                    row = db.scalar(select(Event).where(Event.site_id == site_id, Event.event_id == event_ids[0]))
+                    assert row.path == "/fixture-canary"
+                    assert row.query_redacted == "password=%5BREDACTED%5D"
+                assert process_batch(site_id, event_ids, isolated_redis) == 1
+                assert owner.get(base + "/connection").json()["latest_event_processing"] == "processed"
+                incident = owner.get("/app/api/inbox").json()["incidents"][0]
+                assert incident["site_id"] == site_id and "honeytoken" in incident["rules"]
+            finally:
+                landing.wsgi_app.client.close()
+                server.close()
+                server.task_dispatcher.shutdown()
+                for channel in list(server._map.values()):
+                    channel.close()
+                thread.join(5)
+                assert not thread.is_alive()

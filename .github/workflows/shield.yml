@@ -1,9 +1,9 @@
 name: Shield tests
 on:
   push:
-    paths: ['detexis-shield/**', '.github/workflows/shield.yml', 'shield_verification.py', 'app.py', 'requirements.txt', 'templates/shield_entry.html', 'static/shield-entry.css', 'vercel.json']
+    paths: ['detexis-shield/**', '.github/workflows/shield.yml', 'shield_verification.py', 'app.py', 'run_local_sensor.py', 'requirements.txt', 'templates/shield_entry.html', 'static/shield-entry.css', 'vercel.json']
   pull_request:
-    paths: ['detexis-shield/**', '.github/workflows/shield.yml', 'shield_verification.py', 'app.py', 'requirements.txt', 'templates/shield_entry.html', 'static/shield-entry.css', 'vercel.json']
+    paths: ['detexis-shield/**', '.github/workflows/shield.yml', 'shield_verification.py', 'app.py', 'run_local_sensor.py', 'requirements.txt', 'templates/shield_entry.html', 'static/shield-entry.css', 'vercel.json']
 permissions:
   contents: read
 concurrency:

@@ -54,9 +54,12 @@ certificate described in the local HTTPS guide. The Python environment needs
 Shield SDK 0.1.4 and Waitress. [Local HTTPS](detexis-shield/LOCAL-HTTPS.md#python-sensor-certificate-trust)
 
 ```sh
+python detexis-shield/tools/check_sensor_setup.py
 python run_local_sensor.py --port 8080
 ```
 
+The first command checks certificate trust and whether the key can read the
+site's sensor configuration. Run it with the same settings as the launcher.
 Open `http://127.0.0.1:8080`, then use **Check sensor connection** for the local site.
 This launch mode is separate from Vercel and the archived experiment.
 
