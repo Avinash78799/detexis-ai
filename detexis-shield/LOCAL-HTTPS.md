@@ -103,6 +103,12 @@ serving. Correct the path and restart that application. Older sensors can
 continue using their existing `SSL_CERT_FILE` configuration. Remote sensors and
 containers need their own reachable origin and certificate configuration.
 
+After setting the environment values, run
+`python tools/check_sensor_setup.py` from the Shield checkout using the
+application's Python environment. It verifies HTTPS and checks whether Shield
+accepts the site key. Add `--readiness-only` to check HTTPS without a key.
+The preflight creates no telemetry and prints no credential values.
+
 ## Persistence, stop and removal
 
 On the 21 November restart after downtime, the first verified HTTPS probe saw an
