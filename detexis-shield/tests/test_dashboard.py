@@ -45,6 +45,47 @@ def test_dashboard_reports_stale_heartbeat_and_expired_verification():
         assert "Domain verification changed or expired before this scan could run." in page.text
 
 
+def test_site_summary_download_is_bounded_private_and_owner_scoped():
+    from datetime import datetime, timedelta, timezone
+    from app.db import SessionLocal
+    from app.models import Incident, Scan
+
+    with (TestClient(app, base_url="https://testserver") as owner,
+          TestClient(app, base_url="https://testserver") as other,
+          TestClient(app, base_url="https://testserver") as anonymous):
+        headers = register(owner, "summary-download-owner")
+        other_headers = register(other, "summary-download-other")
+        site = owner.post("/app/api/sites", headers=headers, json={"domain":"summary.example"}).json()
+        foreign = other.post("/app/api/sites", headers=other_headers, json={"domain":"foreign-summary.example"}).json()
+        now = datetime.now(timezone.utc)
+        with SessionLocal() as db:
+            for index in range(101):
+                db.add(Incident(site_id=site["id"], ip_hash="a"*64, bucket=index, severity="high",
+                                last_seen=now - timedelta(seconds=index), event_count=index + 1))
+            for index in range(21):
+                db.add(Scan(site_id=site["id"], created_at=now - timedelta(seconds=index),
+                            result={"score":87, "internal":"private-fixture-marker"}, status="complete"))
+            db.add(Scan(site_id=foreign["id"], result={"score":13}, status="complete"))
+            db.commit()
+
+        route = f"/app/api/sites/{site['id']}/summary-download"
+        assert anonymous.get(route).status_code == 401
+        assert anonymous.get(route, headers={"X-API-Key":site["api_key"]}).status_code == 401
+        assert other.get(route).status_code == 404
+        response = owner.get(route, headers=headers)
+        assert response.status_code == 200
+        assert response.headers["cache-control"] == "no-store"
+        assert response.headers["content-disposition"] == 'attachment; filename="shield-site-summary.json"'
+        result = response.json()
+        assert result["site"]["domain"] == "summary.example"
+        assert len(result["incidents"]) == 100 and result["more_incidents"]
+        assert [item["event_count"] for item in result["incidents"]] == list(range(1, 101))
+        assert len(result["domain_scans"]) == 20 and result["more_domain_scans"]
+        assert all(scan["configuration_score"] == 87 for scan in result["domain_scans"])
+        assert "private-fixture-marker" not in response.text and "ip_hash" not in response.text
+        assert f'href="{route}"' in owner.get(f"/app/sites/{site['id']}").text
+
+
 def test_dashboard_scan_results_explain_status_and_coverage_to_the_owner():
     from app.db import SessionLocal
     from app.models import Scan

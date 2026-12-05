@@ -4,13 +4,15 @@ from uuid import UUID
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Query
+from fastapi.encoders import jsonable_encoder
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select, or_, and_, func
 
 from .accounts import owner, owned_site, throttle
 from .redis_store import get_redis
 from .db import get_db
-from .models import Site, Incident, IncidentAction, Event, SensorHealthAlert
+from .models import Site, Incident, IncidentAction, Event, Scan, SensorHealthAlert
 
 router = APIRouter()
 ATTENTION_LIMIT = 3
@@ -24,6 +26,31 @@ def incident_summary(row, domain):
     return {"id": row.id, "site_id": row.site_id, "domain": domain, "severity": row.severity,
             "status": row.status, "rules": row.rules, "event_count": row.event_count,
             "first_seen": aware(row.first_seen), "last_seen": aware(row.last_seen)}
+
+
+@router.get("/app/api/sites/{site_id}/summary-download")
+def download_site_summary(site_id: str, user=Depends(owner), db=Depends(get_db)):
+    site = owned_site(db, user, site_id, lock=False)
+    incident_limit, scan_limit = 100, 20
+    incidents = db.scalars(select(Incident).where(Incident.site_id == site.id)
+                           .order_by(Incident.last_seen.desc(), Incident.id).limit(incident_limit + 1)).all()
+    scans = db.scalars(select(Scan).where(Scan.site_id == site.id)
+                       .order_by(Scan.created_at.desc(), Scan.id).limit(scan_limit + 1)).all()
+    report = {
+        "schema_version": 1,
+        "generated_at": datetime.now(timezone.utc),
+        "site": {"domain": site.domain, "last_heartbeat": aware(site.last_heartbeat) if site.last_heartbeat else None},
+        "incidents": [incident_summary(row, site.domain) for row in incidents[:incident_limit]],
+        "domain_scans": [{"requested_at": aware(row.created_at), "status": row.status,
+                          "configuration_score": row.result.get("score") if row.status == "complete" else None}
+                         for row in scans[:scan_limit]],
+        "more_incidents": len(incidents) > incident_limit,
+        "more_domain_scans": len(scans) > scan_limit,
+    }
+    return JSONResponse(jsonable_encoder(report), headers={
+        "Content-Disposition": 'attachment; filename="shield-site-summary.json"',
+        "Cache-Control": "no-store",
+    })
 
 
 @router.get("/app/api/attention")

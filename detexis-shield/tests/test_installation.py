@@ -83,7 +83,8 @@ def test_public_data_guide_renders_without_an_account():
     assert "Data handling" in page.text
     assert 'href="/app#delete-account"' in page.text
     assert "current password and an explicit confirmation" in page.text
-    assert "Export requests and removal from operational logs require the deployment operator" in page.text
+    assert "Download a monitoring summary from your signed-in site dashboard" in page.text
+    assert "Contact the deployment operator for other export requests" in page.text
     assert page.headers["cache-control"] == "no-store"
 
 
