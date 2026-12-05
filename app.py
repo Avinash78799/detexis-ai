@@ -1,13 +1,33 @@
 """Lightweight Detexis entry point; original experiment is preserved in archive/."""
+from ipaddress import ip_address
 import os
+import re
 from urllib.parse import urlsplit
 from flask import Flask, redirect, render_template
 from shield_verification import blueprint
 
 
+HOST_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
+NONPUBLIC_SUFFIXES = (".localhost", ".local", ".internal", ".home.arpa")
+
+
+def public_hostname(hostname):
+    try:
+        address = ip_address(hostname)
+    except ValueError:
+        if not hostname.isascii():
+            return False
+        domain = hostname.removesuffix(".")
+        labels = domain.split(".")
+        return (len(hostname) <= 253 and len(labels) >= 2 and labels[-1][0:1].isalpha()
+                and all(HOST_LABEL.fullmatch(label) for label in labels)
+                and not domain.endswith(NONPUBLIC_SUFFIXES))
+    return address.is_global and not address.is_multicast and not getattr(address, "is_site_local", False)
+
+
 def shield_origin(value, *, loopback_only=False):
     """Only accept an operator-configured HTTPS origin, never a request URL."""
-    if not value or any(c.isspace() or ord(c) < 32 for c in value) or "\\" in value:
+    if not value or any(c.isspace() or ord(c) < 32 for c in value) or any(c in value for c in "\\?#"):
         return None
     try:
         url = urlsplit(value)
@@ -16,12 +36,16 @@ def shield_origin(value, *, loopback_only=False):
                 or url.path not in {"", "/"} or url.query or url.fragment):
             return None
         port = url.port
+        host = "[" + url.hostname + "]" if ":" in url.hostname else url.hostname
+        authority = host if port is None else f"{host}:{port}"
+        if url.netloc.lower() != authority or "%" in authority:
+            return None
         if loopback_only:
             if url.hostname not in {"localhost", "127.0.0.1", "::1"} or port == 0:
                 return None
-        elif port not in {None, 443}:
+        elif port not in {None, 443} or not public_hostname(url.hostname):
             return None
-        return "https://" + url.netloc
+        return "https://" + authority
     except ValueError:
         return None
 
@@ -44,8 +68,10 @@ def create_app(*, local_shield_url=None):
         return response
 
     def page(archived=False, status=200):
-        configured = configured_origin()
-        return render_template("shield_entry.html", configured=bool(configured), archived=archived), status
+        origin = configured_origin()
+        return render_template("shield_entry.html", configured=bool(origin), archived=archived,
+                               destination=urlsplit(origin).netloc if origin else None,
+                               local_mode=bool(local_origin)), status
 
     @app.get("/")
     def index():

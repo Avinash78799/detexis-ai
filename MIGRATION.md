@@ -13,8 +13,9 @@ startup training are not carried into the active product.
 2. Start and validate the separate Shield computer instance. Create a Shield
    account over its HTTPS origin; save its recovery code privately.
 3. Set `SHIELD_PUBLIC_ORIGIN=https://YOUR-CURRENT-SHIELD-HOST` in the existing
-   Vercel deployment's environment settings. This value is public configuration,
-   not a password. Do not put account credentials or sensor keys in it.
+   Vercel deployment's environment settings. Use a public HTTPS address that
+   visitors can reach. The entry point rejects loopback and private addresses
+   in this setting. Keep account credentials and sensor keys out of it.
 4. Preview this branch. Verify `/`, `/health`, `/shield` and `/analyze`; verify
    sign-in at the separate Shield origin. Try an old `/predict` POST: it must
    return a migration explanation with status 410 and must not forward its body.
@@ -48,9 +49,9 @@ The local launcher runs the same Flask application in Waitress and attaches the
 Shield WSGI sensor. The server binds to `127.0.0.1`. Set up local Shield HTTPS,
 then add a workspace site named `detexis-entry.test` as its local monitoring label and set
 `SHIELD_API_KEY`, `SHIELD_SALT`, and `SHIELD_URL=https://localhost:8443` from the
-site setup instructions. Point `SSL_CERT_FILE` at the reviewed PEM bundle as
-described in [Local HTTPS](detexis-shield/LOCAL-HTTPS.md#python-sensor-certificate-trust).
-The Python environment needs the Shield SDK and Waitress.
+site setup instructions. Set `SHIELD_CA_FILE` to the reviewed local root
+certificate described in the local HTTPS guide. The Python environment needs
+Shield SDK 0.1.4 and Waitress. [Local HTTPS](detexis-shield/LOCAL-HTTPS.md#python-sensor-certificate-trust)
 
 ```sh
 python run_local_sensor.py --port 8080
