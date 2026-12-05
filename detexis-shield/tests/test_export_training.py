@@ -3,6 +3,7 @@ import os
 import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
@@ -166,6 +167,58 @@ def test_measurement_counts_recorded_findings_without_assuming_every_event_was_p
     requests.append({"event_id": seed(foreign, "/other-site"), "label": 0})
     with pytest.raises(ValueError, match="missing"):
         measure_review.measure(site, review)
+
+
+def test_computer_review_runs_all_three_commands_and_preserves_existing_output(tmp_path, monkeypatch, capsys):
+    monkeypatch.syspath_prepend(str(Path.cwd() / "tools"))
+    import computer_review
+
+    computer_env = tmp_path / "computer.env"
+    computer_env.write_text("POSTGRES_PASSWORD=" + "a" * 64, encoding="utf-8")
+    monkeypatch.setattr(computer_review, "ENV", computer_env)
+    site, _ = make_site("computer-review.example.test")
+    stamp = datetime(2026, 11, 26, tzinfo=timezone.utc)
+    event_id = seed(site, "/synthetic-review", received_at=stamp, processed_at=stamp,
+                    findings=[{"rule_id": "fixture-signal"}])
+    sample = tmp_path / "sample.json"
+    measurement = tmp_path / "measurement.json"
+    training = tmp_path / "training.jsonl"
+    calls = []
+
+    def compose(*arguments, input_text):
+        assert arguments[:4] == ("exec", "-T", "api", "python")
+        calls.append(arguments[6])
+        assert all(str(tmp_path) not in argument for argument in arguments[7:])
+        result = subprocess.run([sys.executable, *arguments[4:]],
+                                env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)},
+                                input=input_text, encoding="utf-8", capture_output=True, timeout=15)
+        if result.returncode:
+            raise RuntimeError(result.stderr)
+        return result.stdout
+
+    def invoke(*args):
+        monkeypatch.setattr(sys, "argv", ["computer_review.py", *args])
+        computer_review.main()
+
+    monkeypatch.setattr(computer_review, "compose", compose)
+    invoke("sample", site, stamp.isoformat(), (stamp + timedelta(hours=1)).isoformat(),
+           str(sample), "--seed", "29")
+    review = json.loads(sample.read_text(encoding="utf-8"))
+    assert review["requests"][0]["label"] is None
+    assert review["requests"][0]["event_id"] == event_id
+    review["requests"][0]["label"] = 0
+    sample.write_text(json.dumps(review), encoding="utf-8")
+    invoke("measure", site, str(sample), str(measurement))
+    invoke("export", "--", site, str(sample), "-private-fixture", str(training))
+    assert json.loads(measurement.read_text(encoding="utf-8"))["detectors"][0]["reviewed_benign_matches"] == 1
+    assert json.loads(training.read_text(encoding="utf-8"))["label"] == 0
+    assert "synthetic-review" not in capsys.readouterr().out
+    original = measurement.read_bytes()
+    with pytest.raises(SystemExit) as exit_info:
+        invoke("measure", site, str(sample), str(measurement))
+    assert exit_info.value.code == 2
+    assert measurement.read_bytes() == original
+    assert calls == ["app.sample_review", "app.measure_review", "app.export_training"]
 
 
 @pytest.mark.skipif(not os.getenv("INTEGRATION_DATABASE_URL"), reason="PostgreSQL unavailable locally")

@@ -25,6 +25,23 @@ seed before reviewing the data. Run from the backend environment with its
 database configuration. The sampler draws from received requests with equal
 probability without revealing detector results to reviewers.
 
+For the computer-hosted installation, run these commands from the Shield
+checkout. The API service must be running. Use the site's ID and place the
+outputs in a private directory outside the repository. The helper runs the
+commands in the installed API image through Docker Compose.
+
+```powershell
+python tools/computer_review.py sample SITE_ID 2026-11-26T00:00:00+00:00 2026-11-27T00:00:00+00:00 C:\PRIVATE\review.json --size 500 --seed 17
+python tools/computer_review.py measure SITE_ID C:\PRIVATE\review.json C:\PRIVATE\detection-review.json
+python tools/computer_review.py export SITE_ID C:\PRIVATE\review.json dataset-name C:\PRIVATE\reviewed.jsonl
+```
+
+Label the sample before running `measure` or `export`. The helper refuses to
+overwrite output. Detector breakdowns require an API image containing the
+review report update.
+
+For a directly configured backend environment, use the backend modules:
+
 ```sh
 python -m app.sample_review SITE_ID 2026-11-26T00:00:00+00:00 2026-11-27T00:00:00+00:00 review.json --size 500 --seed 17
 python -m app.export_training SITE_ID review.json dataset-name reviewed.jsonl --from-sample

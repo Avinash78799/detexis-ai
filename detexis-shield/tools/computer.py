@@ -31,16 +31,18 @@ with build_opener(ProxyHandler({})).open("http://scanner:8001/openapi.json", tim
 """
 
 
-def command(*args, capture=False):
+def command(*args, capture=False, input_text=None):
     environment = dict(os.environ)
     # Compose must use this instance's saved credentials, not another shell's.
     environment.pop("POSTGRES_PASSWORD", None)
     environment.pop("POSTGRES_SHARED_BUFFERS", None)
-    result = subprocess.run(["docker", *args], cwd=ROOT, text=True,
-                            capture_output=capture, env=environment)
+    streams = {"capture_output": capture}
+    if input_text is not None:
+        streams = {"input": input_text, "stdout": subprocess.PIPE, "encoding": "utf-8"}
+    result = subprocess.run(["docker", *args], cwd=ROOT, text=True, env=environment, **streams)
     if result.returncode:
         raise RuntimeError("Docker command failed; check Docker Desktop and the displayed service logs")
-    return result.stdout if capture else None
+    return result.stdout
 
 
 def prepare_env(path, existing_volume):
@@ -57,12 +59,12 @@ def prepare_env(path, existing_volume):
         handle.write("POSTGRES_PASSWORD=" + secrets.token_hex(32) + "\nPOSTGRES_SHARED_BUFFERS=512MB\n")
 
 
-def compose(*args, capture=False):
+def compose(*args, capture=False, **streams):
     return command("compose", "-p", PROJECT, "--env-file", str(ENV),
                    "-f", "docker-compose.yml", "-f", "docker-compose.computer.yml",
                    "-f", "docker-compose.malware.yml",
                    "-f", "docker-compose.local-tls.yml",
-                   *args, capture=capture)
+                   *args, capture=capture, **streams)
 
 
 def check_api_ready():
