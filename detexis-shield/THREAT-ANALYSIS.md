@@ -43,11 +43,15 @@ host filesystem is mounted. Container and host administrators remain trusted.
 
 ## Optional computer-host engine
 
+For a first installation:
+
 ```powershell
 python tools/computer.py start
 python tools/computer.py malware-start
 python tools/computer.py status
 ```
+
+On an existing installation, use `malware-start` to enable the engine.
 
 The overlay `docker-compose.malware.yml` uses the official ClamAV 1.4.6 image,
 an unprivileged user, separate internal API link and update-egress network, no

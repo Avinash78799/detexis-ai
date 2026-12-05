@@ -61,7 +61,7 @@ socket boundary; they must not be described as local passes.
 
 This release needs migration **0009**. Preserve a private database backup before
 deployment. For the computer instance, the intended update command after validation
-is `python tools/computer.py start --local-https`; it retains the local CA volumes
+is `python tools/computer.py start --local-https --rebuild`; it retains the local CA volumes
 and never installs certificate trust. `status` now shows optional/stopped services,
 and `stop` includes the optional HTTPS proxy without removing any volumes.
 

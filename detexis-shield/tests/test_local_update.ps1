@@ -9,7 +9,7 @@ function Invoke-ShieldNative {
 }
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 Invoke-ShieldLocalUpdate -ShieldRoot $root -BackupDirectory 'C:\private backup fixture' -Python 'fixture-python.exe'
-if ($calls.Count -ne 2 -or $calls[0].Arguments[1] -ne 'backup' -or $calls[1].Arguments[1] -ne 'start' -or $calls[1].Arguments[2] -ne '--local-https') {
+if ($calls.Count -ne 2 -or $calls[0].Arguments[1] -ne 'backup' -or $calls[1].Arguments[1] -ne 'start' -or $calls[1].Arguments[2] -ne '--local-https' -or $calls[1].Arguments[3] -ne '--rebuild') {
     throw 'Backup did not precede local-only startup.'
 }
 $calls.Clear()

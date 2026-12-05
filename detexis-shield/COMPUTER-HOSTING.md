@@ -62,6 +62,10 @@ python tools/computer.py start --local-https
 python tools/computer.py status
 ```
 
+On an existing installation, use `resume` to keep the deployed images and
+settings. To intentionally build from the checkout, run
+`python tools/computer.py start --local-https --rebuild`.
+
 After a reboot or deliberate stop, resume the existing release:
 
 ```powershell
@@ -179,9 +183,9 @@ domain scans, representative ML labels or real adoption. Record only actual
 permissioned sites and observed usage. See `RELEASE-READINESS.md` for remaining
 checks. The benchmark project and its millions of synthetic events are not users.
 
-Local HTTPS lifecycle: `start --local-https` explicitly includes the optional
-proxy after its first setup, without installing trust. Plain `start` leaves the
-optional proxy inactive unless it is already running. `status` shows optional
+Include the local HTTPS proxy during setup with `start --local-https`. Use
+`resume --local-https` to bring back the installed release with its existing proxy.
+The `status` command shows optional
 and stopped services; `stop` includes the HTTPS proxy and malware engine while
 preserving their volumes. See `SENSOR-HEALTH.md` for migration 0009 and the new
 heartbeat-gap signals; running-instance acceptance is separate from source tests.

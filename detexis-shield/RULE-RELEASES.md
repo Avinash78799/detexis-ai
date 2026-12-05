@@ -142,7 +142,7 @@ worker or a nonempty queue.
 
 ```powershell
 python tools/check_rule_rollback.py --confirm-zero-site-check --capture-baseline PRIVATE_BASELINE_JSON
-python tools/computer.py start
+python tools/computer.py start --rebuild
 python tools/check_rule_rollback.py --confirm-zero-site-check --baseline PRIVATE_BASELINE_JSON --output rule-rollback-check.json
 ```
 

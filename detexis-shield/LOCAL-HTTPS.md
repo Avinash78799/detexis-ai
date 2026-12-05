@@ -120,11 +120,12 @@ confirm warning-free `/ready` before entering credentials. Do not replace the CA
 or reinstall trust merely to work around an expired leaf. An unresolved warning
 needs diagnosis rather than a verification bypass.
 
-The local CA persists in `detexis-shield-computer_local_tls_data`; certificate
-renewal needs that volume and a running proxy. `python tools/computer.py start --local-https` explicitly starts the optional
-proxy on later application updates. Plain `start` does not activate an inactive
-proxy. `computer.py status` includes optional/stopped services and `stop` includes
-the proxy while retaining its CA volume.
+The local CA persists in `detexis-shield-computer_local_tls_data`. Certificate
+renewal needs that volume and a running proxy. After a shutdown, use
+`python tools/computer.py resume --local-https` for an existing proxy. Use
+`tools/start_local_https.ps1` to add the proxy to an existing instance.
+The `status` command shows optional and stopped services. The `stop` command
+stops the proxy and preserves its CA volume.
 Docker restart policy cannot start Windows/Docker or prevent sleep.
 
 Stop only the optional proxy using the same Compose files and `stop localproxy`.

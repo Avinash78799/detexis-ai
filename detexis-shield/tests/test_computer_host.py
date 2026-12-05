@@ -117,6 +117,37 @@ def test_local_https_start_is_explicit_and_never_installs_host_trust(monkeypatch
     assert "https://localhost:8443/app" in output and original.splitlines()[0].split("=",1)[1] not in output
 
 
+@pytest.mark.parametrize("saved_resource", ["volume", "container"])
+def test_start_does_not_rebuild_an_existing_release_without_the_flag(monkeypatch, tmp_path, saved_resource):
+    saved = tmp_path / "saved.env"
+    monkeypatch.setattr(computer, "ENV", saved)
+
+    def command(*args, **kwargs):
+        if args[0] == "volume" and saved_resource == "volume":
+            return computer.PROJECT + "_pgdata\n"
+        if args[0] == "ps" and saved_resource == "container":
+            assert args[-1] == "label=com.docker.compose.project=" + computer.PROJECT
+            return "existing-fixture-container\n"
+        return ""
+
+    monkeypatch.setattr(computer, "command", command)
+    monkeypatch.setattr(computer, "compose", lambda *args, **kwargs: pytest.fail("Existing release must be preserved"))
+    monkeypatch.setattr("sys.argv", ["computer.py", "start", "--local-https"])
+    with pytest.raises(RuntimeError, match=r"Use resume.*start --rebuild"):
+        computer.main()
+    assert not saved.exists()
+
+    computer.prepare_env(saved, False)
+    original = saved.read_text()
+    calls = []
+    monkeypatch.setattr(computer, "compose", lambda *args, **kwargs: calls.append(args))
+    monkeypatch.setattr(computer, "check_api_ready", lambda: None)
+    monkeypatch.setattr("sys.argv", ["computer.py", "start", "--local-https", "--rebuild"])
+    computer.main()
+    assert calls == [("--profile", "localtls", "up", "--build", "-d", "--wait")]
+    assert saved.read_text() == original
+
+
 def test_compose_lifecycle_loads_the_local_proxy_definition(monkeypatch):
     calls = []
     monkeypatch.setattr(computer, "command", lambda *args, **kwargs: calls.append(args))

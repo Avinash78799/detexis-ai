@@ -181,6 +181,7 @@ def main():
     parser.add_argument("--local-https", action="store_true", help="Include the optional loopback HTTPS proxy")
     parser.add_argument("--with-malware", action="store_true", help="Include the existing optional ClamAV container")
     parser.add_argument("--ca-file", type=Path, help="Reviewed PEM root certificate for the local HTTPS check (default: system trust)")
+    parser.add_argument("--rebuild", action="store_true", help="Build from the checkout even when this project already exists")
     args = parser.parse_args()
     if args.local_https and args.action not in {"start", "resume", "verify"}:
         parser.error("--local-https applies only to start, resume, or verify")
@@ -188,10 +189,18 @@ def main():
         parser.error("--with-malware applies only to resume or verify")
     if args.ca_file and (args.action not in {"resume", "verify"} or not args.local_https):
         parser.error("--ca-file requires resume or verify with --local-https")
+    if args.rebuild and args.action != "start":
+        parser.error("--rebuild only applies to start")
     command("info", "--format", "{{.ServerVersion}}", capture=True)
     if args.action == "start":
         volumes = command("volume", "ls", "--format", "{{.Name}}", capture=True).splitlines()
-        prepare_env(ENV, PROJECT + "_pgdata" in volumes)
+        existing_volume = PROJECT + "_pgdata" in volumes
+        containers = command("ps", "--all", "--quiet", "--filter",
+                             "label=com.docker.compose.project=" + PROJECT, capture=True).splitlines()
+        if not args.rebuild and (existing_volume or containers):
+            raise RuntimeError("An existing Shield deployment was found. Use resume to keep its deployed images and "
+                               "settings, or start --rebuild to intentionally build from the checkout.")
+        prepare_env(ENV, existing_volume)
         profiles = ["--profile", "localtls"] if args.local_https else []
         compose(*profiles, "up", "--build", "-d", "--wait")
         check_api_ready()
