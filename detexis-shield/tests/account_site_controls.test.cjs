@@ -117,12 +117,36 @@ test('recent telemetry confirms arrival before the first heartbeat without hidin
   const panel = app.named('Sensor connection for first.example');
   await button.handlers.click();
   assert.match(panel.children[1].children[1].textContent, /Request telemetry reached Shield.*first heartbeat/);
+  assert.match(panel.children[1].children[2].textContent, /latest received event has been processed/);
   heartbeat = 'overdue';
   await button.handlers.click();
   assert.match(panel.children[1].children[1].textContent, /Request telemetry reached Shield.*heartbeat is overdue/);
   recent = false;
   await button.handlers.click();
   assert.match(panel.children[1].children[1].textContent, /^Heartbeat overdue\. Check/);
+  assert.match(panel.children[1].children[2].textContent, /arrived more than three minutes ago.*confirm a new event/);
+});
+
+test('connection refresh updates the card and directs revoked sensors to replacement', async () => {
+  const timestamp = '2026-11-26T00:00:00Z';
+  const app = await workspace(() => ({
+    active_key:false, heartbeat:'reporting', last_heartbeat:timestamp, checked_at:timestamp,
+    recent_event_received:false, latest_event_processing:'waiting',
+  }));
+  const button = app.named('Check sensor connection for first.example');
+  const panel = app.named('Sensor connection for first.example');
+  const [card, neighbor] = app.get('sites').children;
+  assert.match(card.children[1].textContent, /Awaiting first sensor heartbeat/);
+  await button.handlers.click();
+  assert.match(card.children[1].textContent, /Heartbeat last received/);
+  assert.match(neighbor.children[1].textContent, /Awaiting first sensor heartbeat/);
+  assert.match(panel.children[1].children[0].textContent, /All sensor keys are revoked/);
+  assert.match(panel.children[1].children[1].textContent, /New telemetry requires an active key/);
+  assert.match(panel.children[1].children[2].textContent, /Create and install a replacement key before testing/);
+  const guide = panel.children[3].children[0];
+  assert.equal(guide.href, '/app/install#prepare');
+  assert.equal(guide.target, '_blank');
+  assert.equal(guide.rel, 'noopener');
 });
 
 test('a failed key-list request announces the affected site and permits retry', async () => {

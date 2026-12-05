@@ -304,11 +304,11 @@ async function refreshSites() {
     const title = document.createElement('h3'); title.textContent = site.domain;
     const header = document.createElement('div'); header.className = 'site-card-header'; header.append(title, link);
     const state = document.createElement('p'); state.className = 'site-state';
-    const heartbeatSummary = site.last_heartbeat
-      ? 'Heartbeat last received ' + new Date(site.last_heartbeat).toLocaleString()
-      : 'Awaiting first sensor heartbeat';
     function updateSiteState() {
       const verification = site.verified ? 'Domain verified for scans' : 'Domain verification needed for scans';
+      const heartbeatSummary = site.last_heartbeat
+        ? 'Heartbeat last received ' + new Date(site.last_heartbeat).toLocaleString()
+        : 'Awaiting first sensor heartbeat';
       state.textContent = verification + ' · ' + heartbeatSummary;
     }
     updateSiteState();
@@ -330,6 +330,8 @@ async function refreshSites() {
       connectionPanel.textContent = 'Checking sensor connection…';
       try {
         const status = await api('sites/' + encodeURIComponent(site.id) + '/connection');
+        site.last_heartbeat = status.last_heartbeat;
+        updateSiteState();
         connectionPanel.replaceChildren();
         const title = document.createElement('h3'); title.textContent = 'Sensor connection check';
         const steps = document.createElement('ol'); steps.className = 'connection-checks';
@@ -348,11 +350,25 @@ async function refreshSites() {
           processed: 'The latest received event has been processed. A normal request may produce no incident.',
           delayed: 'The latest received event has waited over one minute. Contact the Shield operator to check workers and the queue.'
         };
+        if (status.latest_event_processing === 'processed' && !status.recent_event_received) {
+          processing.processed = 'The last recorded request arrived more than three minutes ago and has since been processed.';
+          if (status.active_key) processing.processed += ' Visit your instrumented application and check again to confirm a new event arrives.';
+        }
+        if (!status.active_key) {
+          heartbeat.reporting = 'The latest heartbeat is recent. New telemetry requires an active key.';
+          processing.waiting = 'No request events received yet. Create and install a replacement key before testing.';
+        }
         for (const message of [status.active_key ? 'An active sensor key is available. Use the key assigned to this website.' : 'All sensor keys are revoked. Create a replacement key and update your application.', heartbeat[status.heartbeat], processing[status.latest_event_processing]]) {
           const step = document.createElement('li'); step.textContent = message; steps.append(step);
         }
         const stamp = document.createElement('p'); stamp.textContent = 'Checked ' + new Date(status.checked_at).toLocaleString() + '. Latest heartbeat: ' + (status.last_heartbeat ? new Date(status.last_heartbeat).toLocaleString() : 'none') + '. Latest event received: ' + (status.last_event_received_at ? new Date(status.last_event_received_at).toLocaleString() : 'none') + '.';
-        const help = document.createElement('p'); help.textContent = 'If events are missing, confirm SHIELD_URL, SHIELD_API_KEY and your stable private SHIELD_SALT, restart the application, and allow outbound HTTPS. This SDK needs a persistent Python process; short-lived serverless functions are not supported. Quiet traffic alone does not prove the sensor is offline.';
+        const help = document.createElement('p'); help.textContent = 'If events are missing, check the Shield URL, sensor key and site salt, then restart your application. ';
+        const guide = document.createElement('a');
+        guide.href = '/app/install#prepare';
+        guide.target = '_blank';
+        guide.rel = 'noopener';
+        guide.textContent = 'Open setup and HTTPS instructions (new tab)';
+        help.append(guide);
         connectionPanel.append(title, steps, stamp, help);
       } catch (error) {connectionPanel.textContent = error.message;}
       finally {connection.disabled = false; connectionPanel.setAttribute('aria-busy', 'false');}
