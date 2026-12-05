@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 import hashlib
-from importlib.metadata import version
+from importlib.metadata import distribution
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import math
@@ -36,12 +36,17 @@ def request_profiles(include_nested=False):
 
 
 def loaded_sdk_info(root):
-    installed = Path(detexis_shield.__file__).resolve().parent
+    imported = Path(detexis_shield.__file__).resolve()
+    metadata = distribution("detexis-shield")
+    packaged_module = next((file for file in (metadata.files or ())
+                            if file.as_posix() == "detexis_shield/__init__.py"), None)
+    if packaged_module is not None and metadata.locate_file(packaged_module).resolve() != imported:
+        raise ValueError("Imported SDK shadows the installed distribution; remove the source override before benchmarking")
     hashes = lambda folder: {p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in folder.glob('*.py')}
-    actual = hashes(installed)
+    actual = hashes(imported.parent)
     if actual != hashes(root/'sensor-sdk/detexis_shield'):
         raise ValueError("Loaded SDK differs from checkout; install the intended SDK before benchmarking")
-    return {"version":version('detexis-shield'), "loaded_source_sha256":actual, "matches_checkout":True}
+    return {"version":metadata.version, "loaded_source_sha256":actual, "matches_checkout":True}
 
 
 def summary(values):

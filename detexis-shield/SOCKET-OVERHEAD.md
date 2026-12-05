@@ -418,3 +418,36 @@ both sensor runs was 0.315 ms. Identical no-sensor paths measured 2.726 and
 with zero drops, and each offline run accounted for all 2,640 drops.
 The results apply to this synthetic Linux Docker loopback configuration.
 Raw reports are in `outputs/linux-gunicorn-013-0f4aa1cf`.
+
+### Flask with SDK 0.1.4 on Linux Gunicorn
+
+Three runs used Flask 3.1.3 routes on Gunicorn 26.2.0 with one `gthread`
+worker, four threads and four clients in a network-isolated Linux container.
+The installed SDK 0.1.4 wheel matched the checkout. Each client made 200
+measured pairs per profile after 20 warmups. All six sensor cases passed on
+every run using the same per-client and pooled thresholds.
+
+| Case | Worst added p95, runs 1 / 2 / 3 | Highest added median |
+| --- | ---: | ---: |
+| No-sensor calibration | 3.644 / 5.175 / 2.860 ms | 0.206 ms |
+| Collector online | 6.520 / 8.198 / 3.877 ms | 0.274 ms |
+| Collector refused connections | 8.569 / 7.987 / 6.415 ms | 0.396 ms |
+
+Each online run delivered all 2,640 events, with zero drops or seeded-secret
+leaks. Each offline run completed all host responses and accounted for all 2,640
+discarded events. The passing configuration covers synthetic Flask traffic over
+loopback. Deployment-specific validation still needs the site's actual routes,
+worker configuration, traffic and TLS path.
+
+With SDK 0.1.4, Flask 3.1.3 and Gunicorn 26.2.0 installed on Linux, repeat using
+a new report path for each run.
+
+```sh
+python tools/benchmark_gunicorn_sensor.py --host-app flask --output flask-sockets.json
+```
+
+Raw reports are in `outputs/linux-flask-014-20261205-111311`. An earlier plain-WSGI
+replay in `outputs/linux-gunicorn-014-20261205-111120` loaded checkout source
+through `PYTHONPATH` while reading older wheel metadata. It is excluded from the
+release measurement. The harness now rejects a source import shadowing an
+installed wheel.

@@ -26,12 +26,20 @@ def application():
     """Gunicorn calls the factory in its worker, after fork."""
     global sensor
     backend = os.getenv("BENCHMARK_COLLECTOR")
+    host_app = plain_app
+    if os.environ.get("BENCHMARK_HOST_APP") == "flask":
+        from flask import Flask
+
+        app = Flask(__name__)
+        app.add_url_rule("/plain", "plain", lambda: "ok")
+        app.add_url_rule("/observed", "observed", lambda: "ok")
+        host_app = app.wsgi_app
     if backend:
-        sensor = ShieldWSGIMiddleware(plain_app, backend, "synthetic-gunicorn-key",
+        sensor = ShieldWSGIMiddleware(host_app, backend, "synthetic-gunicorn-key",
                                       "synthetic-gunicorn-salt", flush_interval=.2)
 
     def route(environ, start_response):
-        target = sensor if sensor is not None and environ["PATH_INFO"] == "/observed" else plain_app
+        target = sensor if sensor is not None and environ["PATH_INFO"] == "/observed" else host_app
         return target(environ, start_response)
 
     return route
@@ -43,7 +51,7 @@ def worker_exit(_server, _worker):
         Path(os.environ["BENCHMARK_WORKER_REPORT"]).write_text(str(sensor.client.dropped), encoding="ascii")
 
 
-def run_profiles(backend, counts, samples, clients, threads):
+def run_profiles(backend, counts, samples, clients, threads, host_app):
     with TemporaryDirectory(prefix="shield-gunicorn-") as temporary, socket.socket() as listener:
         worker_report = Path(temporary) / "dropped.txt"
         listener.bind(("127.0.0.1", 0))
@@ -52,6 +60,7 @@ def run_profiles(backend, counts, samples, clients, threads):
         environment = dict(os.environ)
         for name in ("GUNICORN_CMD_ARGS", "BENCHMARK_COLLECTOR", "BENCHMARK_WORKER_REPORT"):
             environment.pop(name, None)
+        environment["BENCHMARK_HOST_APP"] = host_app
         if backend is not None:
             environment.update(BENCHMARK_COLLECTOR=backend, BENCHMARK_WORKER_REPORT=str(worker_report))
         process = subprocess.Popen([
@@ -111,17 +120,20 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--samples", type=int, default=200)
+    parser.add_argument("--host-app", choices=["wsgi", "flask"], default="wsgi",
+                        help="Use actual Flask request dispatch for the control and sensor routes")
     args = parser.parse_args()
     if not 100 <= args.samples <= 1000 or args.output.exists():
         parser.error("Use 100–1000 samples and a new report path")
     sdk = loaded_sdk_info(Path(__file__).resolve().parents[1])
-    cases = [run_profiles(None, None, args.samples, 4, 4)]
+    cases = [run_profiles(None, None, args.samples, 4, 4, args.host_app)]
     for online in (True, False):
         with collector(online) as (url, counts):
             counts["online"] = online
-            cases.append(run_profiles(url, counts, args.samples, 4, 4))
+            cases.append(run_profiles(url, counts, args.samples, 4, 4, args.host_app))
     report = {"scope": "Synthetic loopback, one Gunicorn gthread worker, four threads and four clients",
               "sdk": sdk, "gunicorn": version("gunicorn"), "request_line_limit": REQUEST_LINE_LIMIT,
+              "host_app": args.host_app, "flask": version("Flask") if args.host_app == "flask" else None,
               "samples_per_client": args.samples, "cases": cases}
     with args.output.open("x", encoding="utf-8") as stream:
         json.dump(report, stream, indent=2)

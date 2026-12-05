@@ -107,6 +107,14 @@ def test_loaded_sdk_comparison_detects_changed_bytes_with_same_filenames(tmp_pat
         benchmark.loaded_sdk_info(tmp_path)
 
 
+def test_loaded_source_cannot_be_reported_as_a_different_installed_wheel(monkeypatch, tmp_path):
+    packaged_module = Path('detexis_shield/__init__.py')
+    metadata = SimpleNamespace(files=[packaged_module], locate_file=lambda file: tmp_path / file)
+    monkeypatch.setattr(benchmark, 'distribution', lambda name: metadata)
+    with pytest.raises(ValueError, match='shadows the installed distribution'):
+        benchmark.loaded_sdk_info(tmp_path)
+
+
 def test_optional_nested_profile_keeps_original_profiles_and_counts_all_events(monkeypatch):
     @contextmanager
     def collector(online):
