@@ -58,6 +58,14 @@ or rule versions. These are request-level results for the sample. Incident
 volume, session-level false positives and classifier promotion use separate
 measurements.
 
+The report also ranks matched detectors by reviewed benign matches. Each
+detector counts a request once, and a request can match several detectors.
+Use the counts to identify which signals contributed most often to false
+alarms in this sample. The overall rate still counts each benign request
+at most once. Findings without a usable detector ID still contribute to the
+overall counts and are flagged separately. Detector counts include IDs and
+totals, with no request identifiers or finding reasons.
+
 If you already have independently reviewed IDs, provide a private JSON object
 mapping event UUIDs to integer labels:
 
