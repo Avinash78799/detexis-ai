@@ -157,6 +157,8 @@ def test_local_landing_sensor_delivers_redacted_events_over_verified_tls(entry, 
     with monkeypatch.context() as imports:
         imports.setitem(sys.modules, "app", entry)
         import run_local_sensor
+    monkeypatch.syspath_prepend(str(ROOT / "detexis-shield" / "tools"))
+    from check_sensor_setup import check_setup
 
     Base.metadata.create_all(engine)
     with https_collector(app, tmp_path) as (origin, cert):
@@ -170,6 +172,13 @@ def test_local_landing_sensor_delivers_redacted_events_over_verified_tls(entry, 
             response = owner.post("/app/api/sites", headers=headers, json={"domain": "loopback-sensor.example"})
             assert response.status_code == 201
             site = response.json()
+            other = owner.post("/app/api/sites", headers=headers, json={"domain": "another-loopback.example"})
+            assert other.status_code == 201
+            environment = {"SHIELD_URL": origin, "SHIELD_API_KEY": site["api_key"],
+                           "SHIELD_SALT": site["site_salt"], "SHIELD_CA_FILE": str(cert)}
+            assert "expected website" in check_setup(environment, expected_site=site["id"])
+            with pytest.raises(ValueError, match="key belongs to a different website"):
+                check_setup(environment, expected_site=other.json()["id"])
             base = f"/app/api/sites/{site['id']}"
             assert owner.post(base + "/canary-paths", headers=headers,
                               json={"canary_paths": ["/fixture-canary"]}).status_code == 200
