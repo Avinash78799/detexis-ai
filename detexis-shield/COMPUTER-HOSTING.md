@@ -185,6 +185,9 @@ checks. The benchmark project and its millions of synthetic events are not users
 
 Include the local HTTPS proxy during setup with `start --local-https`. Use
 `resume --local-https` to bring back the installed release with its existing proxy.
+At a cold start, the API waits up to about 45 seconds for a successful
+PostgreSQL connection before it runs migrations and starts serving. Check the
+database service and its saved configuration if the readiness timeout recurs.
 The `status` command shows optional
 and stopped services; `stop` includes the HTTPS proxy and malware engine while
 preserving their volumes. See `SENSOR-HEALTH.md` for migration 0009 and the new

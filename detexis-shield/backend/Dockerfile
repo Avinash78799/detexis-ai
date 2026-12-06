@@ -13,4 +13,4 @@ COPY backend/alembic.ini ./
 COPY backend/migrations ./migrations
 RUN useradd --uid 10001 --create-home shield
 USER 10001
-CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+CMD ["sh", "-c", "python -m app.wait_for_database && alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]
