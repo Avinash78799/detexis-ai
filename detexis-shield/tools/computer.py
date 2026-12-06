@@ -154,6 +154,7 @@ def create_backup(folder):
     folder.mkdir(parents=True, exist_ok=True)
     name = 'shield-' + datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ') + '-' + uuid4().hex + '.dump'
     destination = folder / name
+    checksum_file = destination.with_name(name + '.sha256')
     temporary = '/tmp/' + name
     compose('exec', '-T', 'db', 'pg_dump', '-U', 'detexis', '-d', 'detexis', '-Fc', '-f', temporary)
     checksum = compose('exec', '-T', 'db', 'sha256sum', temporary, capture=True).partition(' ')[0]
@@ -170,9 +171,13 @@ def create_backup(folder):
                 digest.update(chunk)
         if digest.hexdigest() != checksum:
             raise RuntimeError('Backup copy checksum mismatch. Container dump retained at ' + temporary)
+        staged_checksum = Path(staging) / 'archive.sha256'
+        staged_checksum.write_text(checksum + '\n', encoding='ascii')
         partial.replace(destination)
+        staged_checksum.replace(checksum_file)
     compose('exec', '-T', 'db', 'rm', temporary)
     return {'backup': str(destination), 'bytes': destination.stat().st_size, 'sha256': checksum,
+            'checksum_file': str(checksum_file),
             'note': 'Local copy only. Keep private; copy off this computer and rehearse restoration.'}
 
 

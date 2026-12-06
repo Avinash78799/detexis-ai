@@ -18,6 +18,40 @@ def test_checksum_mismatch_refuses_the_archive_before_docker(monkeypatch, tmp_pa
         tool.verify_backup(source, "0" * 64)
 
 
+@pytest.mark.parametrize(("checksum", "supplied", "message"), [
+    (b"wrong format", None, "must contain a 64-character"),
+    (b"1" * 64 + b"\r\nextra data", None, "must contain a 64-character"),
+    (b"1" * 64 + b"\n", "0" * 64, "differs from the supplied SHA-256"),
+    (b"1" * 64 + b"\r\n", None, "differs from the recorded backup checksum"),
+])
+def test_adjacent_checksum_refuses_invalid_transfer_before_docker(monkeypatch, tmp_path, checksum, supplied, message):
+    source = tmp_path / "backup.dump"
+    source.write_bytes(b"PGDMPtest archive")
+    (tmp_path / "backup.dump.sha256").write_bytes(checksum)
+    monkeypatch.setattr(tool, "docker", lambda *args, **kwargs: pytest.fail("Docker should not run"))
+    with pytest.raises(ValueError, match=message):
+        tool.verify_backup(source, supplied)
+
+
+def test_valid_sidecar_is_used_for_restore(monkeypatch, tmp_path):
+    source = tmp_path / "backup.dump"
+    source.write_bytes(b"PGDMPtest archive")
+    digest = hashlib.sha256(source.read_bytes()).hexdigest()
+    (tmp_path / "backup.dump.sha256").write_text(digest + "\n", encoding="ascii")
+
+    def docker(*args, **kwargs):
+        if args[0] == "run":
+            return 0, "b" * 64
+        if "psql" in args:
+            return 0, tool.json.dumps({"revision": "0011", "tables": sorted(tool.REQUIRED_TABLES),
+                                       "invalid_constraints": 0, "invalid_indexes": 0})
+        return 0, ""
+
+    monkeypatch.setattr(tool, "docker", docker)
+    result = tool.verify_backup(source)
+    assert result["restored"] and result["compared_with_recorded_sha256"]
+    assert result["sha256"] == digest
+
 def test_restore_failure_stops_only_the_temporary_database(monkeypatch, tmp_path):
     payload = b"PGDMPtest archive"
     source = tmp_path / "backup.dump"

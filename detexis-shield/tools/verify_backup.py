@@ -42,11 +42,21 @@ def checksum(stream):
 
 
 def verify_backup(path, expected_sha256=None):
+    sidecar = path.with_name(path.name + ".sha256")
+    recorded = expected_sha256
+    if sidecar.is_file():
+        with sidecar.open("rb") as stream:
+            value = stream.read(67)
+        if not re.fullmatch(rb"[0-9a-fA-F]{64}(?:\r?\n)?", value):
+            raise ValueError("The backup checksum file must contain a 64-character hexadecimal digest")
+        recorded = value[:64].decode("ascii")
+        if expected_sha256 is not None and recorded.lower() != expected_sha256.lower():
+            raise ValueError("The backup checksum file differs from the supplied SHA-256")
     with path.open("rb") as archive:
         if archive.read(5) != b"PGDMP":
             raise ValueError("Use a PostgreSQL custom-format archive created by the Shield backup command")
         digest = checksum(archive)
-        if expected_sha256 is not None and digest != expected_sha256.lower():
+        if recorded is not None and digest != recorded.lower():
             raise ValueError("Archive SHA-256 differs from the recorded backup checksum")
 
         _, container = docker(
@@ -83,7 +93,7 @@ def verify_backup(path, expected_sha256=None):
         finally:
             docker("stop", "-t", "10", container, timeout=30)
 
-    return {"restored": True, "sha256": digest, "compared_with_recorded_sha256": expected_sha256 is not None,
+    return {"restored": True, "sha256": digest, "compared_with_recorded_sha256": recorded is not None,
             "migration": schema["revision"], "tables": len(schema["tables"]),
             "invalid_constraints": schema["invalid_constraints"], "invalid_indexes": schema["invalid_indexes"]}
 

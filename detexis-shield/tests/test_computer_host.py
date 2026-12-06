@@ -38,6 +38,9 @@ def test_backup_only_publishes_a_complete_matching_archive(monkeypatch, tmp_path
         result = computer.create_backup(tmp_path)
         assert Path(result['backup']).read_bytes() == archive
         assert result['bytes'] == len(archive) and result['sha256'] == checksum
+        checksum_file = Path(result['checksum_file'])
+        assert checksum_file.name == Path(result['backup']).name + '.sha256'
+        assert checksum_file.read_text(encoding='ascii') == checksum + '\n'
         assert removed == ['/tmp/' + Path(result['backup']).name]
     else:
         with pytest.raises(RuntimeError, match='interrupted|mismatch|empty'):
