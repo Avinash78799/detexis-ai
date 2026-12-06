@@ -1,5 +1,50 @@
 # Concurrent tenant HTTPS benchmark
 
+## Host sleep interrupted the 6 December release rehearsal
+
+The latest local images accepted 181,600 requests in the first 363 seconds.
+The next checkpoint was at 1,188 seconds. Windows power events record sleep and
+wake in that interval. The original load generator resumed behind schedule and
+sent overdue batches. It eventually accepted all 300,000 load events, but the
+120-second drain window ended with 88,100 events pending and 256 queued jobs.
+The disposable fixture was removed. Keep this result as evidence of an
+interrupted run. It cannot establish the release's continuous-load capacity
+or its recovery from host sleep.
+
+The benchmark now aborts before sending a batch that falls more than 15 seconds
+behind schedule. Its report retains the interruption. Run capacity checks on an
+awake host and use a fresh disposable fixture for every repeat.
+
+Original report: `outputs/shield-perf-current-release-7d358465b0/benchmark.json`.
+SHA-256: `8849b8b86a28ff3c7beaa6a76ee9778668205309da5681c53577f7bf0b17d7bf`.
+
+### Uninterrupted repeat
+
+A fresh fixture used the same deployed images and completed the full scheduled
+ingest while the host stayed awake. The processing-latency gate failed.
+
+| Measure | Observed |
+| --- | ---: |
+| Load events accepted | 300,000 |
+| Load duration | 599.906 s |
+| Accepted throughput | 500.078 events/s |
+| Concurrent owner HTTP reads | 3,729 |
+| Worst per-tenant owner-read p95 | 326.385 ms |
+| Worst per-tenant ingest-batch p95 | 518.319 ms |
+| Worst per-tenant processing p95 | 72.591 s |
+| First drain snapshot | 11,550 pending events |
+| Pending events and queued, active or failed jobs at finish | 0 |
+
+Every tenant's processing p95 exceeded the 10-second gate. The queue drained
+by the snapshot 37.4 seconds after ingest ended. The run stopped on the latency
+assertion before reaching its final worker-restart check. Host resource samples
+were unavailable, so this run does not isolate the cause of the slowdown.
+The earlier passing runs remain valid evidence for their tested releases and
+conditions.
+
+Report and cleanup record: `outputs/shield-perf-current-release-58ca25c886/`.
+Benchmark SHA-256: `5834dbfcc2601df0b6164ee32b0336d3c608bf2ed4351e4ed1f6b12eeab5c4f2`.
+
 ## Unified backend image, 30 November 2026
 
 The API, all three RQ workers and maintenance now use the same locally built
