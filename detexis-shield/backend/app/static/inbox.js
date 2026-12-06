@@ -3,20 +3,26 @@ const el = id => document.getElementById(id);
 let csrf = '', cursor = null, selected = null;
 let detailRequest = 0, listRequest = 0, saving = false, listAction = false;
 const statuses = {open:'Open', acknowledged:'Acknowledged', resolved:'Resolved', false_positive:'False positive'};
+const statusParam = new URLSearchParams(location.search).get('status');
+const listStatus = Object.hasOwn(statuses, statusParam) ? statusParam : '';
 async function api(path, body) {
   return window.shieldApi(path, body, csrf);
 }
 function text(tag, content) {const node = document.createElement(tag); node.textContent = content; return node;}
 async function load(reset = true) {
   const request = ++listRequest;
-  const params = !reset && cursor ? '?' + new URLSearchParams(cursor):'';
+  const params = new URLSearchParams(!reset && cursor ? cursor : undefined);
+  if (listStatus) params.set('status', listStatus);
+  const query = params.toString();
   let result;
-  try {result = await api('inbox' + params);}
+  try {result = await api(query ? 'inbox?' + query : 'inbox');}
   catch (error) {if (request !== listRequest) return; throw error;}
   if (request !== listRequest) return;
   let firstHeading;
   if (reset) el('inbox').replaceChildren();
-  if (reset && !result.incidents.length) el('inbox').append(text('p','No incidents yet. Connect a sensor to start monitoring.'));
+  if (reset && !result.incidents.length) {
+    el('inbox').append(text('p', listStatus ? 'No incidents match this status.' : 'No incidents yet. Connect a sensor to start monitoring.'));
+  }
   for (const incident of result.incidents) {
     const card = document.createElement('article'); card.className = 'account-card';
     const heading = text('h2',incident.domain);

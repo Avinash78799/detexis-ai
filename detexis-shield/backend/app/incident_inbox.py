@@ -16,6 +16,7 @@ from .models import Site, Incident, IncidentAction, Event, Scan, SensorHealthAle
 
 router = APIRouter()
 ATTENTION_LIMIT = 3
+IncidentStatus = Literal["open", "acknowledged", "resolved", "false_positive"]
 
 
 def aware(value):
@@ -79,8 +80,10 @@ def attention(user=Depends(owner), db=Depends(get_db)):
 
 @router.get("/app/api/inbox")
 def inbox(user=Depends(owner), db=Depends(get_db), before: datetime | None = None, before_id: UUID | None = None,
-          limit: int = Query(default=30, ge=1, le=100)):
+          limit: int = Query(default=30, ge=1, le=100), status: IncidentStatus | None = None):
     query = select(Incident, Site.domain).join(Site, Site.id == Incident.site_id).where(Site.owner_id == user.id)
+    if status is not None:
+        query = query.where(Incident.status == status)
     if (before is None) != (before_id is None):
         raise HTTPException(422, "Provide both cursor fields")
     if before:
@@ -133,7 +136,7 @@ def details(incident_id: str, user=Depends(owner), db=Depends(get_db)):
 
 
 class Triage(BaseModel):
-    status: Literal["open", "acknowledged", "resolved", "false_positive"]
+    status: IncidentStatus
     note: str = Field(default="", max_length=1000)
 
 

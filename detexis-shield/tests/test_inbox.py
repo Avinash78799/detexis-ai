@@ -100,6 +100,34 @@ def test_inbox_cursor_preserves_incidents_with_equal_timestamps():
         assert exact_page["next"] is None
 
 
+def test_inbox_status_filter_is_owner_scoped_and_applied_before_pagination():
+    with (TestClient(app, base_url="https://testserver") as owner,
+          TestClient(app, base_url="https://testserver") as other):
+        headers = register(owner, "inbox-filter-owner")
+        foreign_headers = register(other, "inbox-filter-foreign")
+        site = owner.post("/app/api/sites", headers=headers, json={"domain": "inbox-filter.example"}).json()["id"]
+        foreign = other.post("/app/api/sites", headers=foreign_headers,
+                             json={"domain": "inbox-filter-foreign.example"}).json()["id"]
+        with SessionLocal() as db:
+            older = Incident(site_id=site, ip_hash="a"*64, bucket=1, severity="low", status="open")
+            newer = Incident(site_id=site, ip_hash="a"*64, bucket=2, severity="high", status="open")
+            closed = Incident(site_id=site, ip_hash="a"*64, bucket=3, severity="low", status="resolved")
+            db.add_all([older, newer, closed, Incident(site_id=foreign, ip_hash="a"*64, bucket=1,
+                                                       severity="low", status="open")])
+            db.flush()
+            ids = {older.id, newer.id}
+            db.commit()
+        route = "/app/api/inbox"
+        params = {"status": "open", "limit": 1}
+        first = owner.get(route, params=params).json()
+        second = owner.get(route, params={**params, **first["next"]}).json()
+        assert {row["id"] for page in (first, second) for row in page["incidents"]} == ids
+        assert second["next"] is None
+        assert owner.get(route, params={"status":"false_positive"}).json()["incidents"] == []
+        assert owner.get(route, params={"status":"arbitrary"}).status_code == 422
+        assert '<option value="open" selected>Open</option>' in owner.get("/app/inbox?status=open").text
+
+
 def test_logged_out_browser_preserves_inbox_destination_without_redirecting_api_calls():
     with TestClient(app, base_url="https://testserver") as client:
         response = client.get("/app/inbox?incident=sample", headers={"Accept":"text/html"}, follow_redirects=False)

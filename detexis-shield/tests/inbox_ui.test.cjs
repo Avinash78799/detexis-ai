@@ -17,7 +17,7 @@ test('incident details explain ordered and historical correlation evidence', asy
   ]);
 });
 
-async function inbox(handler, loadHandler) {
+async function inbox(handler, loadHandler, search = '') {
   const nodes = new Map(), calls = [];
   const document = {getElementById:get, createElement:element, body:{}};
   document.activeElement = document.body;
@@ -31,7 +31,7 @@ async function inbox(handler, loadHandler) {
   function get(id) {if (!nodes.has(id)) nodes.set(id,element()); return nodes.get(id);}
   get('triage').querySelectorAll = () => [get('save'),get('status'),get('note')];
   const context = {document,
-    location:{search:''}, URLSearchParams,
+    location:{search}, URLSearchParams,
     window:{shieldApi:async (path,body)=>{
       calls.push({path,body});
       if (path==='session') return {csrf_token:'fixture'};
@@ -42,6 +42,25 @@ async function inbox(handler, loadHandler) {
   await settled();
   return {get,calls,document,show:context.show,save:()=>get('triage').handlers.submit({preventDefault(){},target:get('triage')})};
 }
+
+test('the status filter persists when paginating and refreshing', async () => {
+  let completed = false;
+  const app = await inbox(() => {}, path => {
+    const params = new URLSearchParams(path.split('?')[1]);
+    assert.equal(params.get('status'), 'open');
+    if (params.has('before')) return {incidents:[],next:null};
+    if (completed) return {incidents:[],next:null};
+    return {incidents:[{...detail('fixture.example'),id:'fixture',last_seen:'2026-12-06T00:00:00Z'}],
+      next:{before:'2026-12-06T00:00:00Z',before_id:'fixture'}};
+  }, '?status=open');
+  assert.equal(app.get('inbox').children[0].children[0].textContent, 'fixture.example');
+  await app.get('more').handlers.click();
+  assert.match(app.calls.at(-1).path, /before_id=fixture.*status=open/);
+  completed = true;
+  await app.get('refresh').handlers.click();
+  assert.equal(app.calls.at(-1).path, 'inbox?status=open');
+  assert.match(app.get('inbox').children[0].textContent, /No incidents match this status/);
+});
 
 test('a committed decision remains reported as saved when detail refresh fails', async () => {
   let reads=0;
