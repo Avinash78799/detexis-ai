@@ -6,6 +6,19 @@ let checkingSession = false;
 let changingPassword = false;
 const removedSites = new Set();
 const node = id => document.getElementById(id);
+function clearRecoveryCode() {
+  node('recovery-value').textContent = '';
+  node('recovery-secret').hidden = true;
+}
+function showRecoveryCode(code) {
+  if (!code) {
+    clearRecoveryCode();
+    return;
+  }
+  node('recovery-value').textContent = code;
+  node('recovery-secret').hidden = false;
+  node('recovery-code-heading').focus();
+}
 async function api(path, body) {
   const requestCsrf = csrf;
   try {
@@ -31,8 +44,9 @@ function clearWorkspace() {
   node('workspace').hidden = true;
   node('auth').hidden = false;
   for (const id of ['attention-items', 'installation-list', 'issued-keys-list', 'sites']) node(id).replaceChildren();
-  for (const id of ['attention-status', 'issued-keys-status', 'sites-status', 'recovery-value', 'owner-email']) node(id).textContent = '';
-  for (const id of ['recovery-secret', 'installation', 'issued-keys']) node(id).hidden = true;
+  for (const id of ['attention-status', 'issued-keys-status', 'sites-status', 'owner-email']) node(id).textContent = '';
+  for (const id of ['installation', 'issued-keys']) node(id).hidden = true;
+  clearRecoveryCode();
   document.querySelector('.account-shell').classList.remove('signed-in');
   for (const id of ['auth-form', 'site-form', 'recovery-form', 'password-form', 'recover-form']) node(id).reset();
   node('auth').querySelector('input').focus();
@@ -57,11 +71,9 @@ async function showWorkspace(data) {
   document.querySelector('.account-shell > .subtitle').textContent = 'Connect your websites, check your sensors and review the signals that need attention.';
   node('auth').hidden = true; node('workspace').hidden = false;
   node('owner-email').textContent = data.email;
-  node('recovery-secret').hidden = !data.recovery_code;
-  node('recovery-value').textContent = data.recovery_code || '';
+  showRecoveryCode(data.recovery_code);
   refreshAttention();
   await refreshSites();
-  if (data.recovery_code) node('recovery-secret').scrollIntoView({block:'start'});
   const next = new URLSearchParams(location.search).get('next');
   if (next && !data.recovery_code) {
     const target = new URL(next, location.origin);
@@ -510,6 +522,11 @@ async function refreshSites() {
   }
 }
 node('refresh-attention').addEventListener('click', refreshAttention);
+node('dismiss-recovery-code').addEventListener('click', () => {
+  clearRecoveryCode();
+  node('sites-heading').focus();
+  node('message').textContent = 'Recovery code hidden. You can generate a replacement in account recovery settings.';
+});
 node('refresh-sites').addEventListener('click', async () => {
   node('refresh-sites').disabled = true;
   try {await refreshSites();}
@@ -524,15 +541,19 @@ for (const id of ['auth-form','site-form','recover-form','recovery-form','passwo
     if (id === 'auth-form') {
       await showWorkspace(await api(event.submitter?.value || 'login', body)); event.target.reset();
     } else if (id === 'recover-form') {
-      await showWorkspace(await api('recover', body)); event.target.reset();
+      const loading = showWorkspace(await api('recover', body));
+      event.target.reset();
       node('message').textContent = 'Account recovered. Other sessions were signed out. Save your replacement recovery code; the previous code has expired.';
+      await loading;
     } else if (id === 'password-form') {
-      await showWorkspace(await api('password', body)); event.target.reset();
+      const loading = showWorkspace(await api('password', body));
+      event.target.reset();
       node('message').textContent = 'Password changed. Other sessions were signed out. Save your replacement recovery code.';
+      await loading;
     } else if (id === 'recovery-form') {
       const issued = await api('recovery-code', body);
-      node('recovery-secret').hidden = false; node('recovery-value').textContent = issued.recovery_code;
-      event.target.reset(); node('recovery-secret').scrollIntoView({block:'start'});
+      event.target.reset();
+      showRecoveryCode(issued.recovery_code);
       node('message').textContent = 'Recovery code replaced. Save the new code; the previous code has expired.';
     } else {
       const creationCsrf = csrf;
@@ -581,9 +602,13 @@ if (location.protocol !== 'https:') {
   node('message').textContent = 'Account actions require HTTPS. Open your Shield service’s HTTPS address to sign in, create an account or recover access. The installation and data-handling guides remain available here.';
   node('auth').querySelectorAll('input, button[type="submit"]').forEach(field => field.disabled = true);
 } else {
+  window.addEventListener('pagehide', clearRecoveryCode);
   window.addEventListener('focus', checkReturningSession);
   window.addEventListener('pageshow', event => {
-    if (event.persisted) checkReturningSession();
+    if (event.persisted) {
+      clearRecoveryCode();
+      checkReturningSession();
+    }
   });
   api('session').then(showWorkspace).catch(error => {node('auth').hidden = false; if (error.status !== 401) node('message').textContent = error.message;});
 }

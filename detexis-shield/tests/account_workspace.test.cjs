@@ -12,6 +12,7 @@ function workspace({signedIn = true, sitesHandler, sessionHandler, passwordHandl
       hidden: id === 'workspace', disabled:false, textContent:'', children:[], handlers:{},
       classList:{add(){},remove(){}}, addEventListener(name, fn){this.handlers[name] = fn;},
       querySelectorAll:()=>[], querySelector:()=>({focus(){}}), scrollIntoView(){},
+      focus(){this.focused = true;},
       reset(){this.resetCalled = true;}, append(...items){this.children.push(...items);},
       replaceChildren(){this.children = [];},
     });
@@ -96,6 +97,36 @@ test('successful recovery explains code replacement even when site refresh fails
   assert.match(app.get('message').textContent, /Account recovered/);
   assert.match(app.get('message').textContent, /previous code has expired/);
   assert.match(app.get('sites-status').textContent, /could not be refreshed/);
+});
+
+test('recovery code is immediately actionable while sites load and can be cleared', async () => {
+  const sites = deferred();
+  const app = workspace({signedIn:false, sitesHandler:() => sites.promise});
+  await settled();
+  const form = app.get('recover-form');
+  const recovering = form.handlers.submit({preventDefault(){},target:form});
+  await settled();
+  assert.equal(app.get('recovery-code-heading').focused, true);
+  assert.equal(app.get('recovery-value').textContent, 'test-only-recovery');
+  assert.match(app.get('message').textContent, /Account recovered/);
+
+  app.get('dismiss-recovery-code').handlers.click();
+  assert.equal(app.get('recovery-secret').hidden, true);
+  assert.equal(app.get('recovery-value').textContent, '');
+  assert.equal(app.get('sites-heading').focused, true);
+  sites.resolve([]);
+  await recovering;
+  assert.equal(app.get('recovery-secret').hidden, true);
+  assert.match(app.get('message').textContent, /Recovery code hidden/);
+});
+
+test('leaving a workspace page clears the displayed recovery code', async () => {
+  const app = workspace();
+  await settled();
+  assert.equal(app.get('recovery-value').textContent, 'test-only-recovery');
+  app.windowEvents.pagehide();
+  assert.equal(app.get('recovery-value').textContent, '');
+  assert.equal(app.get('recovery-secret').hidden, true);
 });
 
 test('an older successful list cannot erase a newer refresh failure or stale cards', async () => {
