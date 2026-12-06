@@ -71,9 +71,14 @@ denominator. A missing denominator produces `null`. The report counts
 unreviewed requests and reviewed requests still awaiting processing
 separately. Run it before the reviewed IDs expire. Compare samples from known
 deployment periods, since the findings may include several detection layers
-or rule versions. These are request-level results for the sample. Incident
-volume, session-level false positives and classifier promotion use separate
-measurements.
+or rule versions. The report also groups reviewed benign requests by their
+site-salted daily IP hash. A group is counted once and is flagged if any of
+its reviewed benign requests had a finding. This helps reveal repeated
+traffic from the same client group. Shared networks can merge clients, and
+rotating hashes can split a client across days. The report prints counts,
+including requests excluded from grouping, without printing hashes. The
+group result describes the sample and does not replace classifier promotion
+or a representative traffic evaluation.
 
 The report also ranks matched detectors by reviewed benign matches. Each
 detector counts a request once, and a request can match several detectors.

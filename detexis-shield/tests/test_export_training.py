@@ -132,18 +132,23 @@ def test_measurement_counts_recorded_findings_without_assuming_every_event_was_p
     stamp = datetime(2026, 11, 26, tzinfo=timezone.utc)
     noisy = {"rule_id": "noisy", "reason": "private-finding-reason"}
     overlapping = {"rule_id": "secondary"}
-    decisions = [(0, [noisy, noisy, overlapping, {"rule_id": "/private-invalid-id"}], stamp),
-                 (0, [], stamp), (0, [], stamp), (1, [noisy], stamp), (1, [], stamp),
-                 (0, [noisy], None), (None, [noisy], stamp)]
+    decisions = [(0, [noisy, noisy, overlapping, {"rule_id": "/private-invalid-id"}], stamp, "a" * 64),
+                 (0, [], stamp, "a" * 64), (0, [], stamp, "b" * 64),
+                 (0, [], stamp, "legacy"), (1, [noisy], stamp, "c" * 64), (1, [], stamp, "d" * 64),
+                 (0, [noisy], None, "e" * 64), (None, [noisy], stamp, "f" * 64)]
     requests = []
-    for label, findings, processed in decisions:
-        event_id = seed(site, "/private-path", processed_at=processed, findings=findings)
+    for label, findings, processed, ip_hash in decisions:
+        event_id = seed(site, "/private-path", processed_at=processed, findings=findings, ip_hash=ip_hash)
         requests.append({"event_id": event_id, "label": label})
     review = {"site_id": site, "requests": requests}
 
     result = measure_review.measure(site, review)
-    assert result["counts"] == {"true_positive": 1, "false_positive": 1, "true_negative": 2, "false_negative": 1}
-    assert result["observed_request_false_positive_rate"] == pytest.approx(1 / 3)
+    assert result["counts"] == {"true_positive": 1, "false_positive": 1, "true_negative": 3, "false_negative": 1}
+    assert result["observed_request_false_positive_rate"] == pytest.approx(1 / 4)
+    assert result["benign_client_groups"] == {
+        "reviewed": 2, "with_false_positive": 1, "observed_false_positive_rate": 0.5,
+        "benign_requests_without_client_hash": 1,
+    }
     assert result["observed_request_recall"] == pytest.approx(1 / 2)
     assert result["detectors"] == [
         {"id": "noisy", "reviewed_benign_matches": 1, "reviewed_malicious_matches": 1},
@@ -152,15 +157,17 @@ def test_measurement_counts_recorded_findings_without_assuming_every_event_was_p
     assert result["reviewed_requests_with_unattributed_findings"] == 1
     assert result["reviewed_unprocessed_requests"] == 1
     assert result["unreviewed_requests"] == 1
-    assert result["sample_requests"] == 7
+    assert result["sample_requests"] == 8
     rendered = json.dumps(result)
     assert "/private-path" not in rendered
     assert "private-finding-reason" not in rendered
     assert "/private-invalid-id" not in rendered
     assert requests[0]["event_id"] not in rendered
+    assert "a" * 64 not in rendered
     only_pending = measure_review.measure(site, {"site_id": site, "requests": [requests[-2]]})
     assert only_pending["observed_request_false_positive_rate"] is None
     assert only_pending["observed_request_recall"] is None
+    assert only_pending["benign_client_groups"]["observed_false_positive_rate"] is None
     assert only_pending["detectors"] == []
     with pytest.raises(ValueError, match="does not belong"):
         measure_review.measure(foreign, review)

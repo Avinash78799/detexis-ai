@@ -14,6 +14,7 @@ from .models import Event
 
 
 DETECTOR_ID = re.compile(r"[a-z][a-z0-9_-]{0,63}")
+CLIENT_HASH = re.compile(r"[0-9a-f]{64}")
 
 
 def measure(site_id, review):
@@ -22,6 +23,9 @@ def measure(site_id, review):
 
     counts = {"true_positive": 0, "false_positive": 0, "true_negative": 0, "false_negative": 0}
     detector_hits = defaultdict(lambda: {"reviewed_benign_matches": 0, "reviewed_malicious_matches": 0})
+    benign_client_groups = set()
+    flagged_client_groups = set()
+    benign_requests_without_client_hash = 0
     requests_with_unattributed_findings = 0
     pending = 0
     seen = 0
@@ -29,7 +33,7 @@ def measure(site_id, review):
     with SessionLocal() as db:
         for offset in range(0, len(event_ids), EXPORT_BATCH_SIZE):
             batch = event_ids[offset:offset + EXPORT_BATCH_SIZE]
-            query = select(Event.event_id, Event.processed_at, Event.findings).where(
+            query = select(Event.event_id, Event.processed_at, Event.findings, Event.ip_hash).where(
                 Event.site_id == site_id, Event.event_id.in_(batch)
             )
             for row in db.execute(query):
@@ -40,9 +44,17 @@ def measure(site_id, review):
                 if not isinstance(row.findings, list):
                     raise ValueError("a processed request has no valid findings record")
                 positive = bool(row.findings)
-                correct = positive == bool(labels[row.event_id])
+                malicious_label = bool(labels[row.event_id])
+                correct = positive == malicious_label
                 key = ("true_" if correct else "false_") + ("positive" if positive else "negative")
                 counts[key] += 1
+                if not malicious_label:
+                    if CLIENT_HASH.fullmatch(row.ip_hash or ""):
+                        benign_client_groups.add(row.ip_hash)
+                        if positive:
+                            flagged_client_groups.add(row.ip_hash)
+                    else:
+                        benign_requests_without_client_hash += 1
                 detector_ids = set()
                 unattributed = False
                 for finding in row.findings:
@@ -52,7 +64,7 @@ def measure(site_id, review):
                     else:
                         unattributed = True
                 requests_with_unattributed_findings += unattributed
-                match_key = "reviewed_malicious_matches" if labels[row.event_id] else "reviewed_benign_matches"
+                match_key = "reviewed_malicious_matches" if malicious_label else "reviewed_benign_matches"
                 for detector_id in detector_ids:
                     detector_hits[detector_id][match_key] += 1
     if seen != len(labels):
@@ -63,7 +75,7 @@ def measure(site_id, review):
     ordered_detectors = sorted(detector_hits.items(), key=lambda item: (-item[1]["reviewed_benign_matches"], item[0]))
     return {
         "site_id": site_id,
-        "scope": "Request-level findings recorded for one reviewed sample",
+        "scope": "Findings recorded for one reviewed request sample",
         "sample_requests": len(review["requests"]),
         "unreviewed_requests": len(review["requests"]) - len(labels),
         "reviewed_unprocessed_requests": pending,
@@ -74,6 +86,12 @@ def measure(site_id, review):
         "reviewed_requests_with_unattributed_findings": requests_with_unattributed_findings,
         "observed_request_false_positive_rate": counts["false_positive"] / benign if benign else None,
         "observed_request_recall": counts["true_positive"] / malicious if malicious else None,
+        "benign_client_groups": {
+            "reviewed": len(benign_client_groups),
+            "with_false_positive": len(flagged_client_groups),
+            "observed_false_positive_rate": len(flagged_client_groups) / len(benign_client_groups) if benign_client_groups else None,
+            "benign_requests_without_client_hash": benign_requests_without_client_hash,
+        },
     }
 
 
