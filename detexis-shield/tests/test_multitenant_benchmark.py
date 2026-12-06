@@ -1,6 +1,7 @@
 import importlib.util
 from pathlib import Path
 import sys
+from threading import Event
 
 import pytest
 
@@ -56,3 +57,14 @@ def test_benchmark_refuses_to_replace_an_existing_report(monkeypatch, tmp_path):
         tool.main()
     assert error.value.code == 2
     assert output.read_bytes() == b'{"passed": false}'
+
+
+def test_ingest_stops_instead_of_sending_a_catch_up_burst_after_a_host_pause(monkeypatch):
+    tool = load(monkeypatch)
+    stop = Event()
+    monkeypatch.setattr(tool.time, "monotonic", lambda: 1000)
+    assert tool.pace_ingest(999, stop) is True
+    with pytest.raises(RuntimeError, match="Ingest schedule interrupted"):
+        tool.pace_ingest(100, stop)
+    assert stop.is_set()
+    assert tool.pace_ingest(1000, stop) is False

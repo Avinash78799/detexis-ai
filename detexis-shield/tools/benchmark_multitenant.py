@@ -24,6 +24,16 @@ import httpx
 from load_test import event
 
 ORIGIN = "https://localhost:18443"
+MAX_SCHEDULE_LAG_SECONDS = 15
+
+
+def pace_ingest(due, stop):
+    if stop.wait(max(0, due - time.monotonic())):
+        return False
+    if time.monotonic() - due > MAX_SCHEDULE_LAG_SECONDS:
+        stop.set()
+        raise RuntimeError("Ingest schedule interrupted by more than 15 seconds. Rerun the benchmark on an awake host.")
+    return True
 
 
 def docker(*args):
@@ -154,7 +164,8 @@ def main():
             per_rate=args.rate//4;target=per_rate*args.seconds;offset=0;last_heartbeat=started
             with httpx.Client(base_url=ORIGIN,verify=context,timeout=10,trust_env=False) as client:
                 while offset < target and not stop.is_set():
-                    time.sleep(max(0,started+offset/per_rate-time.monotonic()))
+                    if not pace_ingest(started + offset / per_rate, stop):
+                        break
                     count=min(50, per_rate, target-offset);begin=time.perf_counter()
                     try:
                         response=checked(client.post("/v1/events",headers={"X-API-Key":t["key"]},json={"events":[event(offset+j,"mixed_comments") for j in range(count)]}),202)
