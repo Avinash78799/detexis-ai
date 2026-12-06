@@ -92,6 +92,8 @@ def main():
     import re
     if not re.fullmatch(r"shield-perf-[a-z0-9-]+", args.project) or not 10 <= args.seconds <= 3600 or not 4 <= args.rate <= 1000 or args.rate % 4:
         parser.error("Use a shield-perf-* project, 10–3600 seconds and a rate divisible by four (4–1000)")
+    if args.output.exists():
+        parser.error("Choose a new report path to preserve the previous benchmark")
     info = json.loads(docker("inspect", args.project+"-localproxy-1"))[0]
     assert info["Config"]["Labels"]["com.docker.compose.project"] == args.project
     validate_proxy_ports(info)
@@ -117,7 +119,11 @@ def main():
         temporary.write_text(json.dumps(report,indent=2)+"\n",encoding="utf-8")
         temporary.replace(args.output)
     args.output.parent.mkdir(parents=True,exist_ok=True)
-    save()
+    try:
+        with args.output.open("x", encoding="utf-8") as stream:
+            stream.write(json.dumps(report, indent=2) + "\n")
+    except FileExistsError:
+        parser.error("Choose a new report path to preserve the previous benchmark")
     tenants = []
     try:
         for i in range(4):

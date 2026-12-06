@@ -42,3 +42,17 @@ def test_unsafe_target_or_rate_refused_before_docker_and_fixture_creation(monkey
     with pytest.raises(SystemExit) as error:tool.main()
     assert error.value.code==2
     assert not output.exists()
+
+
+def test_benchmark_refuses_to_replace_an_existing_report(monkeypatch, tmp_path):
+    tool = load(monkeypatch)
+    output = tmp_path / "prior-result.json"
+    output.write_bytes(b'{"passed": false}')
+    monkeypatch.setattr(tool, "docker", lambda *args: pytest.fail("Docker must not run for an existing report"))
+    monkeypatch.setattr(sys, "argv", ["benchmark_multitenant.py", "--project", "shield-perf-test",
+                                    "--ca", str(tmp_path / "absent.crt"), "--output", str(output),
+                                    "--confirm-disposable"])
+    with pytest.raises(SystemExit) as error:
+        tool.main()
+    assert error.value.code == 2
+    assert output.read_bytes() == b'{"passed": false}'
