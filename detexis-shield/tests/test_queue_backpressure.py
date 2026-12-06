@@ -93,7 +93,14 @@ def test_saturated_queue_keeps_requests_for_later_recovery(isolated_redis, monke
         engine.dispose()
 
 
-def test_recovery_skips_jobs_already_in_flight_and_retries_expired_jobs(isolated_redis):
+def test_recovery_skips_jobs_already_in_flight_and_retries_expired_jobs(isolated_redis, monkeypatch, tmp_path, request):
+    engine = create_engine("sqlite:///" + (tmp_path / "recovery.db").as_posix())
+    request.addfinalizer(engine.dispose)
+    Base.metadata.create_all(engine)
+    sessions = sessionmaker(bind=engine)
+    monkeypatch.setattr(worker, "SessionLocal", sessions)
+    monkeypatch.setattr("test_pipeline.SessionLocal", sessions)
+    monkeypatch.setattr("test_smoke.SessionLocal", sessions)
     site, _ = make_site("queue-in-flight.example")
     other, _ = make_site("queue-other.example")
     queue = Queue("shield", connection=isolated_redis)
