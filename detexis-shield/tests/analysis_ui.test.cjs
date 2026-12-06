@@ -108,3 +108,23 @@ test('file analysis validates size before upload and sends exact bytes, not its 
   assert.match(content(ui.get('file-result')), /No signature detected/);
   assert.match(content(ui.get('file-result')), /not safe/);
 });
+
+test('incomplete file inspection explains the engine signal and reports only submitted bytes', async () => {
+  let reason = 'scan_limit';
+  const ui = await screen(async () => ({verdict:'needs_review', review_reason:reason, signature:'Heuristics.Fixture',
+    bytes:3, sha256:'abc', engine:'fixture', limitations:'No safety guarantee'}));
+  const file = {size:3, arrayBuffer:async()=>new Uint8Array([65,66,67]).buffer};
+  await ui.submit('file-form', {file});
+  let output = content(ui.get('file-result'));
+  assert.match(output, /Some content could not be checked/);
+  assert.match(output, /Engine signal: Heuristics.Fixture/);
+  assert.match(output, /Bytes submitted: 3/);
+  assert.doesNotMatch(output, /Bytes scanned/);
+  reason = 'encrypted_content';
+  await ui.submit('file-form', {file});
+  output = content(ui.get('file-result'));
+  assert.match(output, /reported encrypted content/);
+  assert.doesNotMatch(output, /Some content could not be checked/);
+  ui.get('file-form').handlers.change({target:{name:'file'}});
+  assert.equal(ui.get('file-result').hidden, true);
+});

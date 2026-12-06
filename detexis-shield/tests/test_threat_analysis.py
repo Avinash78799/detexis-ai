@@ -56,14 +56,16 @@ def test_file_scan_size_invalid_input_unavailable_and_bounded_concurrency(monkey
         assert client.post("/app/api/analyze/file", headers=headers, content=b"x" * 1500001).status_code == 413
 
 
-@pytest.mark.parametrize("answer,expected", [
-    ("stream: OK", "no_signature_detected"),
-    ("stream: Win.Test.Signature FOUND", "signature_detected"),
-    ("stream: Heuristics.Limits.Exceeded.MaxScanSize FOUND", "needs_review"),
-    ("stream: Heuristics.Encrypted.Zip FOUND", "needs_review"),
-    ("stream: scanner ERROR", None), ("unexpected", None),
+@pytest.mark.parametrize("answer,expected,reason", [
+    ("stream: OK", "no_signature_detected", None),
+    ("stream: Win.Test.Signature FOUND", "signature_detected", None),
+    ("stream: Heuristics.Limits.Exceeded.MaxScanSize FOUND", "needs_review", "scan_limit"),
+    ("stream: Heuristics.Encrypted.Zip FOUND", "needs_review", "encrypted_content"),
+    ("stream: Heuristics.Test FOUND", "needs_review", "heuristic_signal"),
+    ("stream:  FOUND", None, None), ("stream: invalid\nname FOUND", None, None),
+    ("stream: scanner ERROR", None, None), ("unexpected", None, None),
 ])
-def test_engine_verdicts_never_turn_errors_into_clean(monkeypatch, answer, expected):
+def test_engine_verdicts_never_turn_errors_into_clean(monkeypatch, answer, expected, reason):
     monkeypatch.setenv("CLAMAV_HOST", "test-engine")
     date = datetime.now(timezone.utc).strftime("%a %b %d %H:%M:%S %Y")
     monkeypatch.setattr(malware, "exchange", lambda host, command, content=None:
@@ -72,7 +74,9 @@ def test_engine_verdicts_never_turn_errors_into_clean(monkeypatch, answer, expec
         with pytest.raises(malware.ScanUnavailable):
             malware.scan(b"test")
     else:
-        assert malware.scan(b"test")["verdict"] == expected
+        result = malware.scan(b"test")
+        assert result["verdict"] == expected
+        assert result["review_reason"] == reason
 
 
 @pytest.mark.parametrize("version", ["ClamAV 1.4.6", "ERROR", "ClamAV 1.4.6/12345/invalid", "stale"])

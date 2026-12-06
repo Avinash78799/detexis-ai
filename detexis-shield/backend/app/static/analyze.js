@@ -46,8 +46,19 @@ wire('file-form', 'file-result', async data => {
   const value = await window.shieldApi('analyze/file', {content_base64:btoa(binary)}, csrf);
   const titles = {signature_detected:'Signature detected', no_signature_detected:'No signature detected', needs_review:'Inspection needs review'};
   const box = result('file-result', titles[value.verdict] || 'No verdict available', value.verdict !== 'no_signature_detected');
-  if (value.signature) box.append(node('p', 'Signature: ' + value.signature));
-  box.append(node('p', 'Engine: ' + value.engine), node('p', 'Bytes scanned: ' + value.bytes), node('p', 'SHA-256'), node('code', value.sha256), node('p', value.limitations));
+  if (value.verdict === 'needs_review') {
+    const explanations = {
+      scan_limit:'The engine reported an inspection limit. Some content could not be checked. Ask the deployment operator how to review the file safely.',
+      encrypted_content:'The engine reported encrypted content. Verify the sender and use your organization’s approved process for reviewing encrypted files.',
+      heuristic_signal:'The engine flagged this file for review. Keep it closed while you confirm its source and investigate the signal.',
+    };
+    box.append(node('p', explanations[value.review_reason] || explanations.heuristic_signal));
+  }
+  if (value.signature) box.append(node('p', (value.verdict === 'needs_review' ? 'Engine signal: ' : 'Signature: ') + value.signature));
+  box.append(node('p', 'Engine: ' + value.engine), node('p', 'Bytes submitted: ' + value.bytes), node('p', 'SHA-256'), node('code', value.sha256), node('p', value.limitations));
+});
+el('file-form').addEventListener('change', event => {
+  if (event.target.name === 'file') el('file-result').hidden = true;
 });
 async function checkScanner() {
   el('scanner-refresh').disabled = true;
