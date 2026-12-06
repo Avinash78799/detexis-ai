@@ -5,6 +5,7 @@ from uuid import uuid4
 
 from redis.exceptions import WatchError
 from rq import Queue
+from rq.exceptions import DeserializationError
 from sqlalchemy import select, literal, bindparam, tuple_
 
 from detexis_shield.features import extract_features
@@ -24,6 +25,7 @@ SEVERITY = {"low": 0, "medium": 1, "high": 2, "critical": 3}
 RECON_RULES = {"sensitive_path", "scanner_ua", "honeytoken"}
 EXPLOIT_RULES = {"sqli_boolean", "sqli_union", "sqli_time", "xss", "command_injection"}
 EVENT_QUEUE_HIGH_WATER = 256
+EVENT_JOB = "app.worker.process_batch"
 
 
 def utc(value):
@@ -40,7 +42,7 @@ def enqueue_batch(site_id, event_ids, redis=None):
                 pipe.watch(queue.key)
                 if pipe.llen(queue.key) >= EVENT_QUEUE_HIGH_WATER:
                     return None
-                job = queue.enqueue_call("app.worker.process_batch", args=(site_id, event_ids),
+                job = queue.enqueue_call(EVENT_JOB, args=(site_id, event_ids),
                                          timeout=120, result_ttl=0, failure_ttl=86400, pipeline=pipe)
                 pipe.execute()
                 return job
@@ -209,18 +211,42 @@ def process_batch(site_id, event_ids, redis=None):
         return len(rows)
 
 
+def published_events(queue):
+    # A job can move from the queue to the intermediate list and then to the
+    # started registry during this read. Snapshot in that order. Duplicate
+    # jobs remain safe if workers complete or another publisher races us.
+    job_ids = set(queue.get_job_ids())
+    job_ids.update(queue.intermediate_queue.get_job_ids())
+    started = queue.started_job_registry
+    job_ids.update(set(started.get_job_ids(cleanup=False)) - set(started.get_expired_job_ids()))
+    reserved = set()
+    for job in queue.job_class.fetch_many(job_ids, connection=queue.connection, serializer=queue.serializer):
+        try:
+            if job is not None and job.func_name == EVENT_JOB:
+                site_id, event_ids = job.args
+                reserved.update((site_id, event_id) for event_id in event_ids)
+        except (DeserializationError, TypeError, ValueError):
+            continue  # A corrupt job cannot reserve database rows from recovery.
+    return reserved
+
+
 def recover_pending(limit=1000, redis=None, *, received_before=None):
     redis = redis if redis is not None else get_redis()
-    if Queue("shield", connection=redis).count >= EVENT_QUEUE_HIGH_WATER:
+    queue = Queue("shield", connection=redis)
+    if queue.count >= EVENT_QUEUE_HIGH_WATER:
         return 0
     query = select(Event.site_id, Event.event_id).where(Event.processed_at.is_(None))
     if received_before is not None:
         query = query.where(Event.received_at < received_before)
     with SessionLocal() as db:
         rows = db.execute(query.order_by(Event.received_at).limit(limit)).all()
+    if not rows:
+        return 0
+    reserved = published_events(queue)
     groups = {}
     for site_id, event_id in rows:
-        groups.setdefault(site_id, []).append(event_id)
+        if (site_id, event_id) not in reserved:
+            groups.setdefault(site_id, []).append(event_id)
     published = 0
     for site_id, ids in groups.items():
         for start in range(0, len(ids), 100):

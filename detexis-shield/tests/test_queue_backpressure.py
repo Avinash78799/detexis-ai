@@ -11,7 +11,8 @@ from app.auth import new_api_key
 from app.db import Base, get_db
 from app.main import app
 from app.models import ApiKey, Event, HourBucket, Site
-from test_smoke import event
+from test_pipeline import seed
+from test_smoke import event, make_site
 
 
 def test_concurrent_publishers_cannot_overfill_the_event_queue(isolated_redis, monkeypatch):
@@ -90,3 +91,27 @@ def test_saturated_queue_keeps_requests_for_later_recovery(isolated_redis, monke
             assert sorted(db.scalars(select(func.sum(HourBucket.count)).group_by(HourBucket.site_id))) == [3, 3]
     finally:
         engine.dispose()
+
+
+def test_recovery_skips_jobs_already_in_flight_and_retries_expired_jobs(isolated_redis):
+    site, _ = make_site("queue-in-flight.example")
+    other, _ = make_site("queue-other.example")
+    queue = Queue("shield", connection=isolated_redis)
+    ids = [seed(site, f"/fixture-{index}") for index in range(5)]
+    foreign_event = seed(other, "/foreign-fixture", event_id=ids[0])
+    queued, handoff, running, expired = [
+        worker.enqueue_batch(site, [event_id], isolated_redis) for event_id in ids[:4]
+    ]
+    isolated_redis.lrem(queue.key, 1, handoff.id)
+    isolated_redis.rpush(queue.intermediate_queue_key, handoff.id)
+    for job, seconds in ((running, 60), (expired, -1)):
+        isolated_redis.lrem(queue.key, 1, job.id)
+        isolated_redis.zadd(queue.started_job_registry.key,
+                            {job.id + ":fixture-execution": datetime.now(timezone.utc).timestamp() + seconds})
+
+    cutoff = datetime.now(timezone.utc)
+    assert worker.recover_pending(redis=isolated_redis, received_before=cutoff) == 3
+    assert queue.get_job_ids()[0] == queued.id
+    recovered = {job.args[0]: set(job.args[1]) for job in queue.jobs if job.id != queued.id}
+    assert recovered == {site: set(ids[3:]), other: {foreign_event}}
+    assert worker.recover_pending(redis=isolated_redis, received_before=cutoff) == 0
