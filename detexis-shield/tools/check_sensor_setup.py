@@ -33,7 +33,7 @@ def response_object(response):
     return {}
 
 
-def check_setup(environment, readiness_only=False, transport=None):
+def check_setup(environment, readiness_only=False, transport=None, *, expected_site=None):
     origin = collector_origin(environment.get("SHIELD_URL", ""))
     key = environment.get("SHIELD_API_KEY", "")
     if not readiness_only:
@@ -60,23 +60,32 @@ def check_setup(environment, readiness_only=False, transport=None):
             config = client.get("/v1/config", headers={"X-API-Key": key})
             if config.status_code in (401, 403):
                 raise ValueError("Shield refused the sensor key. Confirm the website and replace a revoked key")
-            if response_object(config).get("mode") != "monitor":
+            settings = response_object(config)
+            if settings.get("mode") != "monitor":
                 raise ValueError("Shield did not return a valid sensor configuration")
+            if expected_site is not None:
+                if not settings.get("site_id"):
+                    raise ValueError("Shield did not identify the website. Check the collector version")
+                if settings["site_id"] != expected_site:
+                    raise ValueError("The key belongs to a different website. Use the key issued for this website")
     except httpx.ConnectError as error:
         if isinstance(error.__cause__, ssl.SSLError) or "CERTIFICATE_VERIFY_FAILED" in str(error):
             raise ValueError("HTTPS verification failed. Check the collector hostname and its reviewed CA") from None
         raise ValueError("The collector could not be reached. Check SHIELD_URL and network access") from None
     except (httpx.HTTPError, httpx.InvalidURL):
         raise ValueError("The collector request failed. Check network access and service status") from None
-    return "Shield accepted the sensor key over verified HTTPS."
+    return ("Shield accepted the sensor key for the expected website over verified HTTPS." if expected_site is not None
+            else "Shield accepted the sensor key over verified HTTPS.")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--readiness-only", action="store_true", help="Check HTTPS without using credentials")
+    options = parser.add_mutually_exclusive_group()
+    options.add_argument("--readiness-only", action="store_true", help="Check HTTPS without using credentials")
+    options.add_argument("--expected-site", help="Verify site.id from the website's downloaded monitoring summary")
     args = parser.parse_args()
     try:
-        print(check_setup(os.environ, args.readiness_only))
+        print(check_setup(os.environ, args.readiness_only, expected_site=args.expected_site))
     except ValueError as error:
         parser.exit(2, f"{error}\n")
 
