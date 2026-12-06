@@ -86,8 +86,12 @@ def test_owner_canary_paths_feed_sensor_config_and_site_scoped_detection(isolate
         assert a.post(path, headers=a_headers, json={"canary_paths":["/over-limit"] * 21}).status_code == 422
         assert a.post(path, headers=a_headers, json=wanted).json() == {"canary_paths":["/Preview-Notes"]}
         assert a.get("/app/api/sites").json()[0]["canary_paths"] == ["/Preview-Notes"]
-        config = sensor.get("/v1/config", headers=sensor_headers).json()
+        config_response = sensor.get("/v1/config", params={"site_id": second["id"]}, headers=sensor_headers)
+        assert config_response.headers["cache-control"] == "no-store"
+        config = config_response.json()
         assert config["honeytokens"] == ["/Preview-Notes"]
+        assert config["site_id"] == site_id
+        assert sensor.get("/v1/config", headers={"X-API-Key": second["api_key"]}).json()["site_id"] == second["id"]
         with SessionLocal() as db:
             assert "/.env" in db.get(Site, second["id"]).honeytokens
 

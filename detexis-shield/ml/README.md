@@ -26,9 +26,10 @@ database configuration. The sampler draws from received requests with equal
 probability without revealing detector results to reviewers.
 
 For the computer-hosted installation, run these commands from the Shield
-checkout. The API service must be running. Use the site's ID and place the
-outputs in a private directory outside the repository. The helper runs the
-commands in the installed API image through Docker Compose.
+checkout. The API service must be running. Open the site's dashboard and
+download the site summary to find `site.id`, even before the first incident.
+Place the outputs in a private directory outside the repository. The helper
+runs the commands in the installed API image through Docker Compose.
 
 ```powershell
 python tools/computer_review.py sample SITE_ID 2026-11-26T00:00:00+00:00 2026-11-27T00:00:00+00:00 C:\PRIVATE\review.json --size 500 --seed 17

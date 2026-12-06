@@ -78,6 +78,7 @@ def test_site_summary_download_is_bounded_private_and_owner_scoped():
         assert response.headers["content-disposition"] == 'attachment; filename="shield-site-summary.json"'
         result = response.json()
         assert result["site"]["domain"] == "summary.example"
+        assert result["site"]["id"] == site["id"]
         assert len(result["incidents"]) == 100 and result["more_incidents"]
         assert [item["event_count"] for item in result["incidents"]] == list(range(1, 101))
         assert len(result["domain_scans"]) == 20 and result["more_domain_scans"]

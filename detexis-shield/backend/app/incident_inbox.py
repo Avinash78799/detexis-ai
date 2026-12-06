@@ -39,7 +39,8 @@ def download_site_summary(site_id: str, user=Depends(owner), db=Depends(get_db))
     report = {
         "schema_version": 1,
         "generated_at": datetime.now(timezone.utc),
-        "site": {"domain": site.domain, "last_heartbeat": aware(site.last_heartbeat) if site.last_heartbeat else None},
+        "site": {"id": site.id, "domain": site.domain,
+                 "last_heartbeat": aware(site.last_heartbeat) if site.last_heartbeat else None},
         "incidents": [incident_summary(row, site.domain) for row in incidents[:incident_limit]],
         "domain_scans": [{"requested_at": aware(row.created_at), "status": row.status,
                           "configuration_score": row.result.get("score") if row.status == "complete" else None}

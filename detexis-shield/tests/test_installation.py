@@ -33,6 +33,9 @@ def test_published_installation_examples_run_and_emit_redacted_events(monkeypatc
     assert page.status_code == 200
     assert page.headers["cache-control"] == "no-store"
     assert "SDK 0.1.4" in page.text
+    assert "optional connection checker" in page.text
+    assert '<a href="/app/data">data handling and current retention</a>' in page.text
+    assert "Default event retention is 30 days" not in page.text
     assert "@6e75bcb0a0025e5480ae506545310944f9c6d6d6#subdirectory=" in page.text
 
     examples = Examples()

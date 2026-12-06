@@ -136,7 +136,7 @@ def ingest(batch: BatchIn, site: Site = Depends(current_site), db: Session = Dep
 @app.get("/v1/config")
 def config(site: Site = Depends(current_site)):
     # Blocking stays disabled in v1 regardless of the stored mode.
-    return {"mode": "monitor", "rules_version": RULESET_VERSION, "rules_release":RULESET_RELEASE,
+    return {"site_id": site.id, "mode": "monitor", "rules_version": RULESET_VERSION, "rules_release":RULESET_RELEASE,
             "rules_source_sha256":RULES_SHA256, "honeytokens": site.honeytokens}
 
 
