@@ -1,5 +1,32 @@
 # Concurrent tenant HTTPS benchmark
 
+## Recovery change passed the 6 December repeat
+
+Maintenance now skips pending database rows when their jobs are still queued,
+between dequeue and registration, or actively running. Expired jobs remain
+eligible for recovery. The repeat changed only the maintenance image, with
+the same API, proxy, PostgreSQL, Redis and three rules-only worker images.
+
+| Measure | Observed |
+| --- | ---: |
+| Load events accepted | 300,000 |
+| Load duration | 599.766 s |
+| Accepted throughput | 500.195 events/s |
+| Concurrent owner HTTP reads | 3,975 |
+| Worst per-tenant owner-read p95 | 275.354 ms |
+| Worst per-tenant ingest-batch p95 | 401.154 ms |
+| Worst per-tenant processing p95 | 3.643 s |
+| Largest queue observed across 23 samples | 51 jobs |
+| Final pending events, failed jobs and worker restarts | 0 |
+
+This repeat passed the unchanged 10-second processing gate. Host workload
+was not controlled across runs. The workload used synthetic requests,
+loopback HTTPS and separate PostgreSQL and Redis state.
+
+Report, resource samples and cleanup evidence:
+`outputs/shield-perf-current-release-1bb649e880/`.
+Benchmark SHA-256: `637d4fc805ee31976716d32ddb084fd29c1805e62b44ce41ffa5411a1a333e29`.
+
 ## Host sleep interrupted the 6 December release rehearsal
 
 The latest local images accepted 181,600 requests in the first 363 seconds.
