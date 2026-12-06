@@ -10,10 +10,11 @@ from uuid import uuid4
 
 
 POSTGRES_IMAGE = "postgres:16-alpine"
-REQUIRED_TABLES = {"alembic_version", "users", "sites", "api_keys", "events", "incidents", "scans", "alerts"}
+REQUIRED_TABLES = {"alembic_version", "users", "browser_sessions", "sites", "api_keys", "events", "incidents", "scans", "alerts"}
 SCHEMA_CHECK = """
 SELECT json_build_object(
     'revision', (SELECT version_num FROM alembic_version),
+    'browser_sessions', (SELECT count(*) FROM public.browser_sessions),
     'tables', (SELECT json_agg(tablename ORDER BY tablename) FROM pg_tables WHERE schemaname = 'public'),
     'invalid_constraints', (SELECT count(*) FROM pg_constraint
         WHERE connamespace = 'public'::regnamespace AND NOT convalidated),
@@ -95,6 +96,7 @@ def verify_backup(path, expected_sha256=None):
 
     return {"restored": True, "sha256": digest, "compared_with_recorded_sha256": recorded is not None,
             "migration": schema["revision"], "tables": len(schema["tables"]),
+            "browser_sessions_restored": schema["browser_sessions"],
             "invalid_constraints": schema["invalid_constraints"], "invalid_indexes": schema["invalid_indexes"]}
 
 

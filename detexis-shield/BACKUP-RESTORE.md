@@ -2,7 +2,13 @@
 
 The database is the durable record of sites, accounts, sensor-key verifiers,
 events, incidents, scans and alert delivery state. Keep backups private: they
-contain password/session/key verifiers and request telemetry. Never commit them.
+contain password and key verifiers and request telemetry. Never commit them.
+New computer-hosted backups retain the browser session table definition and
+omit its rows, so owners sign in again after recovery. The verifier reports
+`browser_sessions_restored`. If an older archive restores session rows, clear
+`public.browser_sessions` in the isolated replacement database before exposing
+the restored application. Passwords, recovery codes and sensor keys keep their
+backed-up state.
 
 ## Computer instance rehearsal, 25 November 2026
 

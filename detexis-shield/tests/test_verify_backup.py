@@ -33,7 +33,8 @@ def test_adjacent_checksum_refuses_invalid_transfer_before_docker(monkeypatch, t
         tool.verify_backup(source, supplied)
 
 
-def test_valid_sidecar_is_used_for_restore(monkeypatch, tmp_path):
+@pytest.mark.parametrize("browser_sessions", [0, 2])
+def test_valid_sidecar_is_used_for_restore(monkeypatch, tmp_path, browser_sessions):
     source = tmp_path / "backup.dump"
     source.write_bytes(b"PGDMPtest archive")
     digest = hashlib.sha256(source.read_bytes()).hexdigest()
@@ -44,13 +45,15 @@ def test_valid_sidecar_is_used_for_restore(monkeypatch, tmp_path):
             return 0, "b" * 64
         if "psql" in args:
             return 0, tool.json.dumps({"revision": "0011", "tables": sorted(tool.REQUIRED_TABLES),
-                                       "invalid_constraints": 0, "invalid_indexes": 0})
+                                       "invalid_constraints": 0, "invalid_indexes": 0,
+                                       "browser_sessions": browser_sessions})
         return 0, ""
 
     monkeypatch.setattr(tool, "docker", docker)
     result = tool.verify_backup(source)
     assert result["restored"] and result["compared_with_recorded_sha256"]
     assert result["sha256"] == digest
+    assert result["browser_sessions_restored"] == browser_sessions
 
 def test_restore_failure_stops_only_the_temporary_database(monkeypatch, tmp_path):
     payload = b"PGDMPtest archive"

@@ -19,7 +19,9 @@ def test_backup_only_publishes_a_complete_matching_archive(monkeypatch, tmp_path
     removed = []
 
     def compose(*args, capture=False):
-        if args[0] == 'cp':
+        if 'pg_dump' in args:
+            assert '--exclude-table-data=public.browser_sessions' in args
+        elif args[0] == 'cp':
             staged = Path(args[-1])
             assert staged.suffix == '.partial'
             content = {'complete': archive, 'empty': b'', 'corrupt': bytes(len(archive)), 'interrupted': archive[:4]}

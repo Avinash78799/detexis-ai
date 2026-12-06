@@ -156,7 +156,8 @@ def create_backup(folder):
     destination = folder / name
     checksum_file = destination.with_name(name + '.sha256')
     temporary = '/tmp/' + name
-    compose('exec', '-T', 'db', 'pg_dump', '-U', 'detexis', '-d', 'detexis', '-Fc', '-f', temporary)
+    compose('exec', '-T', 'db', 'pg_dump', '-U', 'detexis', '-d', 'detexis', '-Fc',
+            '--exclude-table-data=public.browser_sessions', '-f', temporary)
     checksum = compose('exec', '-T', 'db', 'sha256sum', temporary, capture=True).partition(' ')[0]
     if not re.fullmatch(r'[0-9a-f]{64}', checksum):
         raise RuntimeError('Could not read the source dump checksum. Container dump retained at ' + temporary)
