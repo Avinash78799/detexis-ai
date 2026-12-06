@@ -24,6 +24,19 @@ def support_contact():
 
 
 templates.env.globals["support_contact"] = support_contact
+templates.env.globals["scan_actions"] = {
+    "exposed_files": "Remove the listed files from public hosting. If a file contained credentials, rotate them and review access logs.",
+    "tls": "Check that your host serves a trusted certificate for this hostname and renew or replace it if needed.",
+    "strict-transport-security": "Enable HSTS on HTTPS responses after confirming that the site can consistently serve HTTPS.",
+    "content-security-policy": "Add a Content Security Policy for the resources your site uses. Check for broken pages before enforcing it.",
+    "x-content-type-options": "Set X-Content-Type-Options to nosniff on your site's responses.",
+    "referrer-policy": "Set a Referrer-Policy that matches your site's privacy and integration needs.",
+    "frame_policy": "Set a frame-ancestors policy that limits which sites can embed these pages.",
+    "session_cookie_flags": "Set Secure and HttpOnly on authentication cookies. Choose a SameSite setting that supports your sign-in flow.",
+    "spf": "Check the domain's SPF record against the approved senders listed by your mail provider.",
+    "dmarc": "Review DMARC reports and coordinate enforcement with your mail provider before changing the policy.",
+    "dkim": "Ask your mail provider for the active DKIM selectors and verify the corresponding DNS records.",
+}
 templates.env.globals["asset_versions"] = {
     name: hashlib.sha256((Path(__file__).parent / "static" / name).read_bytes()).hexdigest()[:12]
     for name in ("dashboard.css", "dashboard.js", "account.css", "api.js", "account.js", "htmx.min.js", "inbox.js", "analyze.js", "analyze.css")

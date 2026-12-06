@@ -8,3 +8,6 @@
 .scan-checks { list-style: none; margin: 0; padding: 0; }
 .scan-checks li { padding: 12px 0; border-top: 1px solid #293244; overflow-wrap: anywhere; }
 .scan-checks .badge { margin-inline-start: 6px; }
+.scan-result .scan-priority { color: #f0cca0; }
+.scan-result .scan-action { margin-top: 8px; line-height: 1.6; }
+.scan-action strong { color: #dce9f9; margin-inline-end: 5px; }

@@ -100,6 +100,7 @@ def test_dashboard_scan_results_explain_status_and_coverage_to_the_owner():
                 {"check":"tls", "passed":True, "detail":"Certificate validated"},
                 {"check":"session_cookie_flags", "passed":False, "detail":"Review <cookie> attributes"},
                 {"check":"dkim", "passed":None, "detail":"No selector configured"},
+                {"check":"exposed_files", "passed":False, "detail":"Fixture exposure"},
             ]})
             db.add_all([completed, Scan(site_id=site_id, status="complete", result={"score":None}),
                         Scan(site_id=site_id, status="pending"), Scan(site_id=site_id, status="failed")])
@@ -110,8 +111,13 @@ def test_dashboard_scan_results_explain_status_and_coverage_to_the_owner():
         html = owner.get(route).text
         assert other.get(route).status_code == 404
         assert f'id="scan-{result_id}"' in html
-        assert "Configuration score 50/100" in html and "2 of 3 checks assessed" in html
-        assert "1 need review, 1 not assessed" in html
+        assert "Configuration score 50/100" in html and "3 of 4 checks assessed" in html
+        assert "2 need review, 1 not assessed" in html
+        assert '<p class="scan-priority">Review first: Exposed files.</p>' in html
+        assert html.index("Remove the listed files") < html.index("Session cookie attributes")
+        assert "Set Secure and HttpOnly on authentication cookies" in html
+        assert "Confirm your mail provider's active selectors" in html
+        assert "Check that your host serves a trusted certificate" not in html
         assert html.index("Session cookie attributes") < html.index("TLS certificate and connection")
         assert "Review &lt;cookie&gt; attributes" in html and "Review <cookie> attributes" not in html
         assert "Configuration score unavailable." in html and "None/100" not in html

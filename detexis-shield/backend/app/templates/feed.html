@@ -48,14 +48,23 @@ Shield analyzed all requests shown. Review any findings in the feed below.
     <p>Configuration score unavailable.</p>
     {% endif %}
     {% if findings %}
+    {% set priority = ['exposed_files', 'tls'] %}
+    {% set urgent = review | selectattr('check', 'in', priority) | list %}
+    {% set other_review = review | rejectattr('check', 'in', priority) | list %}
+    {% if urgent %}<p class="scan-priority">Review first: {% for finding in urgent %}{{ names[finding.check] }}{{ ', ' if not loop.last }}{% endfor %}.</p>{% endif %}
     <details>
       <summary>Review configuration checks ({{ review | length }} need review, {{ unassessed | length }} not assessed)</summary>
       <ul class="scan-checks">
-        {% for finding in review + unassessed + passed %}
+        {% for finding in urgent + other_review + unassessed + passed %}
         <li>
           <strong>{{ names.get(finding.check, finding.check) }}</strong>
           <span class="badge">{{ 'Passed' if finding.passed is sameas true else 'Needs review' if finding.passed is sameas false else 'Not assessed' }}</span>
           <p>{{ finding.detail }}</p>
+          {% if finding.passed is sameas false and finding.check in scan_actions %}
+          <p class="scan-action"><strong>Next step</strong> {{ scan_actions[finding.check] }}</p>
+          {% elif finding.passed is none and finding.check == 'dkim' %}
+          <p class="scan-action"><strong>To assess</strong> Confirm your mail provider's active selectors in the website's scan settings and try again.</p>
+          {% endif %}
         </li>
         {% endfor %}
       </ul>
