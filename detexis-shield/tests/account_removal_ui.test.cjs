@@ -8,10 +8,12 @@ async function runDeletion(failure, pendingRefresh = false) {
   let rejectSites;
   const sitesPromise = pendingRefresh ? new Promise((resolve, reject) => {rejectSites = reject;}) : null;
   const nodes = new Map(), fields = [{disabled:false}, {disabled:true}], calls = [];
+  let focused;
   const get = id => {
     if (!nodes.has(id)) nodes.set(id, {hidden:false, textContent:'private fixture', handlers:{},
       addEventListener(name, handler) {this.handlers[name] = handler;},
-      querySelectorAll:()=>fields, querySelector:()=>({focus(){}}),
+      querySelectorAll:()=>fields, querySelector:selector=>get(id + ' ' + selector),
+      focus(){focused = this;},
       reset(){this.resetCalled = true;}, replaceChildren(){this.cleared = true;},
       classList:{remove(){}}});
     return nodes.get(id);
@@ -35,7 +37,7 @@ async function runDeletion(failure, pendingRefresh = false) {
   const refresh = pendingRefresh ? runInNewContext('refreshSites()', context) : null;
   await get('delete-account-form').handlers.submit({preventDefault(){}, target:get('delete-account-form')});
   if (pendingRefresh) {rejectSites(new Error('Obsolete request failure')); await refresh;}
-  return {get, fields, calls};
+  return {get, fields, calls, focused};
 }
 
 test('a late website refresh cannot restore status after confirmed account removal', async () => {
@@ -45,7 +47,7 @@ test('a late website refresh cannot restore status after confirmed account remov
 });
 
 test('confirmed removal clears secrets and workspace only after server success', async () => {
-  const {get, fields, calls} = await runDeletion(false);
+  const {get, fields, calls, focused} = await runDeletion(false);
   assert.equal(calls.length, 1); assert.equal(calls[0].path, 'account/delete');
   assert.equal(calls[0].body.password, 'synthetic-current-password');
   assert.equal(calls[0].body.confirmation, 'DELETE');
@@ -58,15 +60,17 @@ test('confirmed removal clears secrets and workspace only after server success',
   assert.equal(get('issued-keys').hidden, true);
   for (const id of ['auth-form','site-form','recovery-form','password-form','recover-form']) assert.equal(get(id).resetCalled, true);
   assert.equal(get('delete-account-form').resetCalled, true);
+  assert.equal(focused, get('.account-shell > h1'));
   assert.deepEqual(fields.map(x=>x.disabled), [false,true]);
 });
 
 test('rejected removal preserves workspace and explains password error', async () => {
-  const {get, fields} = await runDeletion(true);
+  const {get, fields, focused} = await runDeletion(true);
   assert.equal(get('workspace').hidden, false);
   assert.notEqual(get('installation-list').cleared, true);
   assert.notEqual(get('issued-keys-list').cleared, true);
   assert.equal(get('delete-status').textContent, 'Password is incorrect');
   assert.equal(get('delete-account-form').resetCalled, true);
+  assert.equal(focused, get('delete-account-form [name=password]'));
   assert.deepEqual(fields.map(x=>x.disabled), [false,true]);
 });

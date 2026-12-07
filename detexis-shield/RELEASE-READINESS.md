@@ -57,6 +57,15 @@ full-day packet downloads are required from the owner.
 
 ## Release gates
 
+On 7 December, an isolated Chrome session at a 390 px viewport exercised
+account recovery and permanent account deletion over loopback HTTPS.
+Recovery masked the saved code, issued a replacement and let the owner
+dismiss it while the website list loaded. A rejected deletion preserved
+the workspace, cleared the submitted fields and returned keyboard focus
+to the password field. A successful deletion moved focus to its
+confirmation heading and cleared the displayed recovery code. The test
+used SQLite and fakeredis. All 57 JavaScript tests passed.
+
 On 30 November, the local API was updated to serve the workspace alert refresh
 fix. The previous image was retained for rollback and the database backup was
 verified before the update. The served JavaScript matched the candidate image.

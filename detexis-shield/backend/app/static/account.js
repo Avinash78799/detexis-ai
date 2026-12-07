@@ -605,13 +605,18 @@ node('delete-account-form').addEventListener('submit', async event => {
   try {
     await api('account/delete', body);
     clearWorkspace();
-    document.querySelector('.account-shell > h1').textContent = 'Your account was deleted.';
+    const heading = document.querySelector('.account-shell > h1');
+    heading.textContent = 'Your account was deleted.';
     document.querySelector('.account-shell > .subtitle').textContent = 'Your sensor keys and saved workspace history were removed from the live database.';
     node('message').textContent = 'All sessions were signed out. Backup copies follow the operator’s retention policy.';
-  } catch (error) {node('delete-status').textContent = error.message;}
+    heading.focus();
+  } catch (error) {
+    node('delete-status').textContent = error.message;
+  }
   finally {
     fields.forEach((field, index) => field.disabled = states[index]);
     event.target.reset();
+    if (!node('workspace').hidden) event.target.querySelector('[name=password]').focus();
   }
 });
 if (location.protocol !== 'https:') {
