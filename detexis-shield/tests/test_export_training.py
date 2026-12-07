@@ -137,8 +137,11 @@ def test_measurement_counts_recorded_findings_without_assuming_every_event_was_p
                  (0, [], stamp, "legacy"), (1, [noisy], stamp, "c" * 64), (1, [], stamp, "d" * 64),
                  (0, [noisy], None, "e" * 64), (None, [noisy], stamp, "f" * 64)]
     requests = []
-    for label, findings, processed, ip_hash in decisions:
-        event_id = seed(site, "/private-path", processed_at=processed, findings=findings, ip_hash=ip_hash)
+    fingerprints = ["1" * 64, "2" * 64, "2" * 64, int("3" * 64),
+                    "1" * 64, "private-malformed-fingerprint", "4" * 64, "4" * 64]
+    for (label, findings, processed, ip_hash), fingerprint in zip(decisions, fingerprints):
+        event_id = seed(site, "/private-path", processed_at=processed, findings=findings,
+                        ip_hash=ip_hash, features={"rules_source_sha256": fingerprint})
         requests.append({"event_id": event_id, "label": label})
     review = {"site_id": site, "requests": requests}
 
@@ -150,6 +153,12 @@ def test_measurement_counts_recorded_findings_without_assuming_every_event_was_p
         "benign_requests_without_client_hash": 1,
     }
     assert result["observed_request_recall"] == pytest.approx(1 / 2)
+    first, second, unknown = result["by_rules_fingerprint"]
+    assert first["rules_source_sha256"] == "1" * 64 and first["observed_request_false_positive_rate"] == 1
+    assert second["rules_source_sha256"] == "2" * 64 and second["observed_request_false_positive_rate"] == 0
+    assert unknown["rules_source_sha256"] is None and unknown["observed_request_recall"] == 0
+    for name, count in result["counts"].items():
+        assert sum(group["counts"][name] for group in (first, second, unknown)) == count
     assert result["detectors"] == [
         {"id": "noisy", "reviewed_benign_matches": 1, "reviewed_malicious_matches": 1},
         {"id": "secondary", "reviewed_benign_matches": 1, "reviewed_malicious_matches": 0},
@@ -162,6 +171,7 @@ def test_measurement_counts_recorded_findings_without_assuming_every_event_was_p
     assert "/private-path" not in rendered
     assert "private-finding-reason" not in rendered
     assert "/private-invalid-id" not in rendered
+    assert "private-malformed-fingerprint" not in rendered
     assert requests[0]["event_id"] not in rendered
     assert "a" * 64 not in rendered
     only_pending = measure_review.measure(site, {"site_id": site, "requests": [requests[-2]]})
@@ -169,6 +179,7 @@ def test_measurement_counts_recorded_findings_without_assuming_every_event_was_p
     assert only_pending["observed_request_recall"] is None
     assert only_pending["benign_client_groups"]["observed_false_positive_rate"] is None
     assert only_pending["detectors"] == []
+    assert only_pending["by_rules_fingerprint"] == []
     with pytest.raises(ValueError, match="does not belong"):
         measure_review.measure(foreign, review)
     requests.append({"event_id": seed(foreign, "/other-site"), "label": 0})

@@ -14,14 +14,27 @@ from .models import Event
 
 
 DETECTOR_ID = re.compile(r"[a-z][a-z0-9_-]{0,63}")
-CLIENT_HASH = re.compile(r"[0-9a-f]{64}")
+SHA256_HEX = re.compile(r"[0-9a-f]{64}")
+EMPTY_COUNTS = {"true_positive": 0, "false_positive": 0, "true_negative": 0, "false_negative": 0}
+
+
+def rates(counts):
+    benign = counts["false_positive"] + counts["true_negative"]
+    malicious = counts["true_positive"] + counts["false_negative"]
+    return {
+        "processed_reviewed_benign": benign,
+        "processed_reviewed_malicious": malicious,
+        "observed_request_false_positive_rate": counts["false_positive"] / benign if benign else None,
+        "observed_request_recall": counts["true_positive"] / malicious if malicious else None,
+    }
 
 
 def measure(site_id, review):
     labels = sample_labels(review, site_id)
     check_labels(labels)
 
-    counts = {"true_positive": 0, "false_positive": 0, "true_negative": 0, "false_negative": 0}
+    counts = EMPTY_COUNTS.copy()
+    counts_by_fingerprint = defaultdict(EMPTY_COUNTS.copy)
     detector_hits = defaultdict(lambda: {"reviewed_benign_matches": 0, "reviewed_malicious_matches": 0})
     benign_client_groups = set()
     flagged_client_groups = set()
@@ -33,7 +46,8 @@ def measure(site_id, review):
     with SessionLocal() as db:
         for offset in range(0, len(event_ids), EXPORT_BATCH_SIZE):
             batch = event_ids[offset:offset + EXPORT_BATCH_SIZE]
-            query = select(Event.event_id, Event.processed_at, Event.findings, Event.ip_hash).where(
+            query = select(Event.event_id, Event.processed_at, Event.findings, Event.ip_hash,
+                           Event.features["rules_source_sha256"].label("rules_source_sha256")).where(
                 Event.site_id == site_id, Event.event_id.in_(batch)
             )
             for row in db.execute(query):
@@ -48,8 +62,11 @@ def measure(site_id, review):
                 correct = positive == malicious_label
                 key = ("true_" if correct else "false_") + ("positive" if positive else "negative")
                 counts[key] += 1
+                source = row.rules_source_sha256
+                fingerprint = source if isinstance(source, str) and SHA256_HEX.fullmatch(source) else None
+                counts_by_fingerprint[fingerprint][key] += 1
                 if not malicious_label:
-                    if CLIENT_HASH.fullmatch(row.ip_hash or ""):
+                    if SHA256_HEX.fullmatch(row.ip_hash or ""):
                         benign_client_groups.add(row.ip_hash)
                         if positive:
                             flagged_client_groups.add(row.ip_hash)
@@ -70,8 +87,6 @@ def measure(site_id, review):
     if seen != len(labels):
         raise ValueError("some reviewed requests are missing from the selected site")
 
-    benign = counts["false_positive"] + counts["true_negative"]
-    malicious = counts["true_positive"] + counts["false_negative"]
     ordered_detectors = sorted(detector_hits.items(), key=lambda item: (-item[1]["reviewed_benign_matches"], item[0]))
     return {
         "site_id": site_id,
@@ -79,13 +94,14 @@ def measure(site_id, review):
         "sample_requests": len(review["requests"]),
         "unreviewed_requests": len(review["requests"]) - len(labels),
         "reviewed_unprocessed_requests": pending,
-        "processed_reviewed_benign": benign,
-        "processed_reviewed_malicious": malicious,
+        **rates(counts),
         "counts": counts,
+        "by_rules_fingerprint": [
+            {"rules_source_sha256": fingerprint, "counts": group, **rates(group)}
+            for fingerprint, group in sorted(counts_by_fingerprint.items(), key=lambda item: (item[0] is None, item[0]))
+        ],
         "detectors": [{"id": detector_id, **matches} for detector_id, matches in ordered_detectors],
         "reviewed_requests_with_unattributed_findings": requests_with_unattributed_findings,
-        "observed_request_false_positive_rate": counts["false_positive"] / benign if benign else None,
-        "observed_request_recall": counts["true_positive"] / malicious if malicious else None,
         "benign_client_groups": {
             "reviewed": len(benign_client_groups),
             "with_false_positive": len(flagged_client_groups),

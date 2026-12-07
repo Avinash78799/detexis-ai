@@ -70,9 +70,12 @@ false-positive rate is the fraction of reviewed, processed benign requests
 with a finding. Recall uses reviewed, processed malicious requests as its
 denominator. A missing denominator produces `null`. The report counts
 unreviewed requests and reviewed requests still awaiting processing
-separately. Run it before the reviewed IDs expire. Compare samples from known
-deployment periods, since the findings may include several detection layers
-or rule versions. The report also groups reviewed benign requests by their
+separately. Run it before the reviewed IDs expire. The
+`by_rules_fingerprint` breakdown separates rates by the source SHA-256
+recorded at processing time. Historical or malformed fingerprints appear
+under `null`. Each group's rates still describe all findings recorded with
+that rule source, including other enabled detection layers. Compare results
+from known deployments and equivalent traffic. The report also groups reviewed benign requests by their
 site-salted daily IP hash. A group is counted once and is flagged if any of
 its reviewed benign requests had a finding. This helps reveal repeated
 traffic from the same client group. Shared networks can merge clients, and
