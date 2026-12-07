@@ -57,6 +57,16 @@ full-day packet downloads are required from the owner.
 
 ## Release gates
 
+On 8 December, the local API, three workers and maintenance were aligned
+to the same backend image from commit `9b2757c`. The exact image passed a
+ten-minute HTTPS test with four synthetic sites and 300,000 workload events
+at 500.169 events/s. Worst-site processing p95 was 0.449 s, with zero final
+pending events, failed jobs or worker restarts. The rollout started from an
+idle queue after restoring a fresh backup offline at migration `0012`.
+Data digests, other containers and trusted HTTPS readiness passed after
+deployment. The backend image bundles SDK 0.1.3. The website installation
+guide separately pins the customer sensor to SDK 0.1.4.
+
 The sensor connection check shows whether the current UTC hour has enough
 history for a site-specific traffic baseline. It counts only the same UTC
 hour on each of the previous seven days. A mobile Chrome fixture verified
