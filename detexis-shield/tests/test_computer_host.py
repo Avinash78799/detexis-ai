@@ -160,6 +160,25 @@ def test_compose_lifecycle_loads_the_local_proxy_definition(monkeypatch):
     assert "docker-compose.local-tls.yml" in calls[0]
 
 
+def test_queue_status_reports_pending_age_and_registry_counts(monkeypatch):
+    def compose(*args, capture):
+        assert capture and args[:2] == ("exec", "-T")
+        if "psql" in args:
+            assert "WHERE processed_at IS NULL" in args[-1]
+            return '{"pending_events": 240, "oldest_pending_seconds": 61}'
+        assert "EVAL_RO" in args
+        return "[3, 1, 2]"
+
+    monkeypatch.setattr(computer, "compose", compose)
+    assert computer.queue_status() == {
+        "pending_events": 240,
+        "oldest_pending_seconds": 61,
+        "waiting_jobs": 3,
+        "started_registry_entries": 1,
+        "failed_registry_entries": 2,
+    }
+
+
 def test_local_https_flag_rejected_before_operations_for_other_actions(monkeypatch):
     monkeypatch.setattr(computer, "command", lambda *args, **kwargs: pytest.fail("No operation should run"))
     monkeypatch.setattr("sys.argv", ["computer.py", "backup", "--local-https"])

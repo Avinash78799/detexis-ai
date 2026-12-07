@@ -146,6 +146,7 @@ or enable email alerts/recovery. Keep the saved database password unchanged.
 
 ```powershell
 python tools/computer.py status
+python tools/computer.py queue-status
 python tools/computer.py logs
 python tools/computer.py backup --backup-dir C:\PRIVATE\ShieldBackups
 python tools/computer.py stop
@@ -166,6 +167,14 @@ Seven-day telemetry retention and a 256 MB Redis cap apply. Retention is not a
 disk quota: monitor Docker disk usage. API health checks test dependencies;
 worker and maintenance probes test their documented liveness/progress limits.
 An unhealthy status does not automatically repair a running unhealthy process.
+
+`queue-status` reads PostgreSQL and Redis directly. It shows the number of
+accepted events still pending, their oldest age in seconds, and the waiting,
+started and failed RQ job counts. The oldest age is `null` when no events
+are pending. The two services are sampled separately, and each job can cover
+multiple events. If pending age grows across samples, check the workers and
+maintenance logs. The command reads counts without printing request data.
+
 Keep operator contact and outage/recovery instructions available to site owners.
 
 Hourly aggregate counts retain the complete boundary hour (up to one extra hour)

@@ -182,9 +182,34 @@ def create_backup(folder):
             'note': 'Local copy only. Keep private; copy off this computer and rehearse restoration.'}
 
 
+def queue_status():
+    # Read the database and Redis directly, even when the API or workers are down.
+    pending = compose(
+        "exec", "-T", "-e", "PGOPTIONS=-c statement_timeout=5000", "db",
+        "psql", "-X", "-qAt", "-v", "ON_ERROR_STOP=1", "-U", "detexis", "-d", "detexis",
+        "-c", """SELECT json_build_object(
+            'pending_events', count(*),
+            'oldest_pending_seconds', floor(extract(epoch FROM now() - min(received_at)))
+        ) FROM events WHERE processed_at IS NULL""",
+        capture=True,
+    )
+    waiting, started, failed = json.loads(compose(
+        "exec", "-T", "redis", "redis-cli", "-e", "--json", "EVAL_RO",
+        "return {redis.call('LLEN', KEYS[1]), redis.call('ZCARD', KEYS[2]), redis.call('ZCARD', KEYS[3])}",
+        "3", "rq:queue:shield", "rq:wip:shield", "rq:failed:shield", capture=True,
+    ))
+    return {
+        **json.loads(pending),
+        "waiting_jobs": waiting,
+        "started_registry_entries": started,
+        "failed_registry_entries": failed,
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["start", "resume", "verify", "status", "logs", "stop", "backup", "malware-start", "malware-stop"])
+    parser.add_argument("action", choices=["start", "resume", "verify", "status", "queue-status",
+                                           "logs", "stop", "backup", "malware-start", "malware-stop"])
     parser.add_argument("--backup-dir", type=Path)
     parser.add_argument("--local-https", action="store_true", help="Include the optional loopback HTTPS proxy")
     parser.add_argument("--with-malware", action="store_true", help="Include the existing optional ClamAV container")
@@ -226,6 +251,8 @@ def main():
         print(f"Shield is ready. API and scanner reachable, {worker_replicas} required workers healthy.")
     elif args.action == "status":
         compose("--profile", "malware", "--profile", "localtls", "ps", "--all")
+    elif args.action == "queue-status":
+        print(json.dumps(queue_status(), indent=2))
     elif args.action == "logs":
         compose("--profile", "localtls", "logs", "--tail", "100", "api", "worker", "maintenance", "scanner", "localproxy")
     elif args.action == "stop":
