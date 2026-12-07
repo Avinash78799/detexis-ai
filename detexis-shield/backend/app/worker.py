@@ -52,16 +52,20 @@ def enqueue_batch(site_id, event_ids, redis=None):
     return None
 
 
+def baseline_history(db, site, hour):
+    # Compare the same UTC hour on the previous seven days.
+    expected = [hour - timedelta(days=day) for day in range(1, 8)]
+    samples = list(db.scalars(select(HourBucket.count).where(
+        HourBucket.site_id == site.id, HourBucket.hour.in_(expected))))
+    return samples, len(samples) == len(expected) and utc(site.created_at) <= expected[-1]
+
+
 def baseline_threshold(db, site, hour):
     if utc(site.created_at) > hour - timedelta(days=7):
         return None
-    history = {utc(row.hour): row.count for row in db.scalars(select(HourBucket).where(
-        HourBucket.site_id == site.id, HourBucket.hour >= hour - timedelta(days=7), HourBucket.hour < hour))}
-    # Compare with the same UTC hour on the previous seven days, not unrelated hours.
-    expected = [hour - timedelta(days=day) for day in range(1, 8)]
-    if any(previous not in history for previous in expected):
+    samples, ready = baseline_history(db, site, hour)
+    if not ready:
         return None  # Missing telemetry is not evidence of zero normal traffic.
-    samples = [history[previous] for previous in expected]
     return max(100, mean(samples) + 3 * pstdev(samples))
 
 

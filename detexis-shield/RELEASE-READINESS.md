@@ -57,6 +57,12 @@ full-day packet downloads are required from the owner.
 
 ## Release gates
 
+The sensor connection check shows whether the current UTC hour has enough
+history for a site-specific traffic baseline. It counts only the same UTC
+hour on each of the previous seven days. A mobile Chrome fixture verified
+the learning and ready messages using the keyboard. Backend checks covered
+missing hours and exclusion of another site's data.
+
 On 8 December, the site connection check was updated to report older
 unprocessed events even when the newest request already passed analysis.
 An isolated PostgreSQL rehearsal upgraded a populated archive from

@@ -5,7 +5,7 @@ from sqlalchemy import select
 
 from app.main import app
 from app.db import SessionLocal
-from app.models import Site, Event, ApiKey
+from app.models import Site, Event, ApiKey, HourBucket
 from test_accounts import register
 from test_smoke import event
 
@@ -90,3 +90,24 @@ def test_connection_uses_receipt_time_and_excludes_other_sites():
         empty = owner.get(f'/app/api/sites/{b["id"]}/connection').json()
         assert empty["latest_event_processing"] == "waiting" and empty["heartbeat"] == "waiting"
         assert empty["oldest_pending_at"] is None and empty["processing_delayed"] is False
+
+
+def test_connection_baseline_requires_seven_matching_hours_from_its_own_site():
+    with TestClient(app, base_url="https://testserver") as owner:
+        headers = register(owner, "connection-baseline")
+        a = owner.post("/app/api/sites", headers=headers, json={"domain": "baseline-a.example"}).json()["id"]
+        b = owner.post("/app/api/sites", headers=headers, json={"domain": "baseline-b.example"}).json()["id"]
+        hour = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
+        missing = hour - timedelta(days=7)
+        with SessionLocal() as db:
+            db.get(Site, a).created_at = hour - timedelta(days=8)
+            db.add_all(HourBucket(site_id=a, hour=hour-timedelta(days=day), count=200) for day in range(1, 7))
+            db.add_all([HourBucket(site_id=b, hour=missing, count=150),
+                        HourBucket(site_id=a, hour=missing-timedelta(hours=1), count=150)])
+            db.commit()
+        path = f"/app/api/sites/{a}/connection"
+        assert owner.get(path).json()["current_hour_baseline"] == {"observed_days": 6, "ready": False}
+        with SessionLocal() as db:
+            db.add(HourBucket(site_id=a, hour=missing, count=200))
+            db.commit()
+        assert owner.get(path).json()["current_hour_baseline"] == {"observed_days": 7, "ready": True}

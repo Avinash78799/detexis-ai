@@ -363,6 +363,8 @@ def delete_site(site_id: str, body: SiteRemoval, request: Request, user=Depends(
 
 @router.get("/sites/{site_id}/connection")
 def connection_status(site_id: str, user=Depends(owner), db=Depends(get_db)):
+    from .worker import baseline_history
+
     # Read-only diagnostics must not lock the site against ingest/worker writes.
     site = db.scalar(select(Site).where(Site.id == site_id, Site.owner_id == user.id))
     if site is None:
@@ -387,12 +389,14 @@ def connection_status(site_id: str, user=Depends(owner), db=Depends(get_db)):
                  "reporting" if age(site.last_heartbeat) <= 180 else "overdue")
     processing = ("waiting" if latest is None else "processed" if latest.processed_at is not None
                   else "pending" if age(latest.received_at) <= 60 else "delayed")
+    samples, baseline_ready = baseline_history(db, site, now.replace(minute=0, second=0, microsecond=0))
     return {"checked_at": now, "active_key": active_key, "heartbeat": heartbeat,
             "last_heartbeat": site.last_heartbeat,
             "last_event_received_at": latest.received_at if latest else None,
             "recent_event_received": latest is not None and age(latest.received_at) <= 180,
             "oldest_pending_at": pending_at,
             "processing_delayed": pending_at is not None and age(pending_at) > 60,
+            "current_hour_baseline": {"observed_days": len(samples), "ready": baseline_ready},
             "latest_event_processing": processing}
 
 

@@ -152,18 +152,23 @@ test('recent telemetry confirms arrival before the first heartbeat without hidin
 
 test('connection diagnoses older pending events after the latest event is processed', async () => {
   let delayed = true;
+  let baseline = {observed_days:6, ready:false};
   const app = await workspace(() => ({
     active_key:true, heartbeat:'reporting', recent_event_received:true,
     latest_event_processing:'processed', checked_at:'2026-11-26T00:00:00Z',
     oldest_pending_at:'2026-11-25T23:58:00Z', processing_delayed:delayed,
+    current_hour_baseline:baseline,
   }));
   const button = app.named('Check sensor connection for first.example');
   const panel = app.named('Sensor connection for first.example');
   await button.handlers.click();
   assert.match(panel.children[1].children[2].textContent, /accepted event has waited over one minute.*check workers/);
+  assert.match(panel.children[1].children[3].textContent, /baseline is still learning.*6 of 7/);
   delayed = false;
+  baseline = {observed_days:7, ready:true};
   await button.handlers.click();
   assert.match(panel.children[1].children[2].textContent, /earlier event is still waiting/);
+  assert.match(panel.children[1].children[3].textContent, /baseline ready.*all seven/);
 });
 
 test('connection refresh updates the card and directs revoked sensors to replacement', async () => {

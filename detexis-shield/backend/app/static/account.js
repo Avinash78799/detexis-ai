@@ -377,7 +377,14 @@ async function refreshSites() {
         } else if (status.oldest_pending_at && status.latest_event_processing === 'processed') {
           processingMessage = 'The latest event was processed. An earlier event is still waiting for processing.';
         }
-        for (const message of [status.active_key ? 'An active sensor key is available. Use the key assigned to this website.' : 'All sensor keys are revoked. Create a replacement key and update your application.', heartbeat[status.heartbeat], processingMessage]) {
+        const messages = [status.active_key ? 'An active sensor key is available. Use the key assigned to this website.' : 'All sensor keys are revoked. Create a replacement key and update your application.', heartbeat[status.heartbeat], processingMessage];
+        const baseline = status.current_hour_baseline;
+        if (baseline) {
+          messages.push(baseline.ready
+            ? 'Traffic baseline ready for the current UTC hour. Shield has data from all seven matching hours.'
+            : 'Traffic baseline is still learning for the current UTC hour. ' + baseline.observed_days + ' of 7 matching hours have data.');
+        }
+        for (const message of messages) {
           const step = document.createElement('li'); step.textContent = message; steps.append(step);
         }
         const stamp = document.createElement('p'); stamp.textContent = 'Checked ' + new Date(status.checked_at).toLocaleString() + '. Latest heartbeat: ' + (status.last_heartbeat ? new Date(status.last_heartbeat).toLocaleString() : 'none') + '. Latest event received: ' + (status.last_event_received_at ? new Date(status.last_event_received_at).toLocaleString() : 'none') + '.';
