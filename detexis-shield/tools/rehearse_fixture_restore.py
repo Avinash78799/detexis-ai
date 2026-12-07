@@ -1,8 +1,8 @@
 """Restore a stopped synthetic shield-perf-* database without changing its rows.
 
 Uses new database names and private host-copy dumps. Never attaches an API,
-worker or delivery process. A second round trip tests seeded heartbeat history
-in the isolated copy. This is not off-device disaster recovery or failover.
+worker or delivery process. A second round trip checks heartbeat, scan and
+incident review history in the isolated copy.
 """
 import argparse
 from datetime import datetime, timezone
@@ -91,7 +91,8 @@ SELECT json_build_object(
    (SELECT sequencename,last_value FROM pg_sequences WHERE schemaname='public') x));
 """
     metadata = sql(container, source, metadata_query)
-    docker("exec", container, "pg_dump", "-U", "detexis", "-d", source, "-Fc", "-f", remote_dump)
+    docker("exec", container, "pg_dump", "-U", "detexis", "-d", source, "-Fc",
+           "--exclude-table-data=public.browser_sessions", "-f", remote_dump)
     docker("cp", container + ":" + remote_dump, str(host_dump))
     if not host_dump.is_file() or not host_dump.stat().st_size:
         raise RuntimeError("Host dump copy is missing or empty")
@@ -99,10 +100,12 @@ SELECT json_build_object(
     docker("cp", str(host_dump), container + ":" + imported)
     docker("exec", container, "createdb", "-U", "detexis", target)
     started = time.monotonic()
-    docker("exec", container, "pg_restore", "-U", "detexis", "-d", target, "--exit-on-error", imported)
+    docker("exec", container, "pg_restore", "-U", "detexis", "-d", target,
+           "--exit-on-error", "--single-transaction", imported)
     elapsed = time.monotonic() - started
     after = fingerprint(container, target)
-    if before != after or fingerprint(container, source) != before:
+    expected = before | {"browser_sessions": {"rows": 0, "sha256": hashlib.sha256(b"").hexdigest()}}
+    if expected != after or fingerprint(container, source) != before:
         raise RuntimeError("Restored rows differ, or source changed during rehearsal")
     if sql(container, target, metadata_query) != metadata:
         raise RuntimeError("Restored constraints, indexes or sequence positions differ")
@@ -113,6 +116,7 @@ SELECT json_build_object(
     return {"source": source, "restored": target, "tables": after,
             "schema_and_sequences_sha256": hashlib.sha256(metadata.encode()).hexdigest(),
             "dump_bytes": host_dump.stat().st_size, "restore_seconds": elapsed,
+            "browser_sessions_excluded": before["browser_sessions"]["rows"],
             "invalid_constraints": 0, "invalid_indexes": 0}
 
 
@@ -157,16 +161,45 @@ SELECT md5('restore-closed-'||id)::uuid::text,id,now()-interval '2 hours',now()-
 INSERT INTO sensor_health_alerts(id,site_id,opened_at,heartbeat_at)
 SELECT md5('restore-open-'||id)::uuid::text,id,now(),now()-interval '10 minutes' FROM sites
 WHERE NOT EXISTS (SELECT 1 FROM sensor_health_alerts h WHERE h.site_id=sites.id AND h.resolved_at IS NULL);
+INSERT INTO scans(id,site_id,created_at,status,result)
+SELECT md5('restore-scan-'||id)::uuid::text,id,now(),'complete',
+       '{"score":75,"assessed_weight":4,"fixture":"restore rehearsal"}'::json FROM sites;
+WITH review_candidates AS (
+    SELECT DISTINCT ON (i.site_id) i.id, i.status, s.owner_id
+    FROM incidents i JOIN sites s ON s.id = i.site_id
+    WHERE s.owner_id IS NOT NULL AND i.status = 'open'
+    ORDER BY i.site_id, i.last_seen DESC, i.id
+), acknowledged AS (
+    UPDATE incidents i SET status = 'acknowledged'
+    FROM review_candidates c WHERE i.id = c.id
+    RETURNING i.id, c.owner_id, c.status
+)
+INSERT INTO incident_actions(incident_id,actor_id,previous_status,status,note,created_at)
+SELECT id,owner_id,status,'acknowledged','Synthetic restore rehearsal review',now() FROM acknowledged;
 COMMIT;
 """)
-        report["health_history_restore"] = backup_restore(container, restored, restored + "_health", folder)
-        health = sql(container, restored + "_health", "SELECT count(*),count(*) FILTER (WHERE resolved_at IS NULL),count(*) FILTER (WHERE resolution='heartbeat_resumed') FROM sensor_health_alerts;")
+        history_db = restored + "_history"
+        report["monitoring_history_restore"] = backup_restore(container, restored, history_db, folder)
+        history = sql(container, history_db, """
+SELECT
+ (SELECT count(*) FROM sensor_health_alerts WHERE resolved_at IS NULL),
+ (SELECT count(*) FROM sensor_health_alerts WHERE resolution='heartbeat_resumed'),
+ (SELECT count(*) FROM scans WHERE status='complete'
+  AND result->>'fixture'='restore rehearsal' AND result->>'score'='75'),
+ (SELECT count(*) FROM incident_actions a
+  JOIN incidents i ON a.incident_id=i.id JOIN sites s ON i.site_id=s.id
+  WHERE a.actor_id=s.owner_id AND i.status='acknowledged'
+  AND a.previous_status='open' AND a.status='acknowledged'
+  AND a.note='Synthetic restore rehearsal review');
+""")
         sites = int(report["populated_restore"]["tables"]["sites"]["rows"])
         if sites < 1 or report["populated_restore"]["tables"]["events"]["rows"] < 1:
             raise RuntimeError("A populated fixture is required")
-        report["health_counts"] = health
-        if health.split("|")[1] != str(sites) or int(health.split("|")[2]) < sites:
-            raise RuntimeError("Expected open and resumed history for every site")
+        open_gaps, resumed_gaps, completed_scans, incident_reviews = map(int, history.split("|"))
+        report["history_counts"] = {"open_gaps": open_gaps, "resumed_gaps": resumed_gaps,
+                                    "completed_scans": completed_scans, "incident_reviews": incident_reviews}
+        if open_gaps != sites or resumed_gaps < sites or completed_scans != sites or incident_reviews != sites:
+            raise RuntimeError("Expected heartbeat, scan and incident review history for every site")
         report["passed"] = True
     except Exception as error:
         report["failure"] = type(error).__name__

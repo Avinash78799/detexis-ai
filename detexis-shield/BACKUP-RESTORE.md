@@ -10,6 +10,21 @@ omit its rows, so owners sign in again after recovery. The verifier reports
 the restored application. Passwords, recovery codes and sensor keys keep their
 backed-up state.
 
+## Monitoring history rehearsal, 7 December 2026
+
+Two local PostgreSQL restores of a disposable four-site fixture verified
+300,004 events, 1,536 incidents, and complete row digests, constraints,
+indexes and sequence positions. The second restore preserved four completed
+scans, four owner-attributed incident reviews, and eight heartbeat records.
+The first backup excluded all four browser sessions, and the original rows
+matched their pre-rehearsal digests. Both restores ran in transactions. The
+fixture database was stopped and the computer-hosted service passed HTTPS
+readiness during the rehearsal.
+
+The database import steps took 23.75 s and 14.98 s. These timings exclude
+backup creation, copying, validation and any application cutover. The report
+is `outputs/populated-monitoring-restore-20261207/shield_restore_20261207t181430z_6c8fab04.json`.
+
 ## Computer instance rehearsal, 25 November 2026
 
 A fresh custom-format backup at migration `0011` was restored into a disposable
@@ -132,18 +147,18 @@ The helper rejects computer hosting, arbitrary projects, missing/duplicate
 database containers and any running fixture container. It starts only the
 fixture database, copies a custom dump to the private host directory, copies it
 back under a different filename and restores into a newly named database.
-Every complete table row is compared through a deterministic SHA256 digest,
-alongside constraints, index definitions, sequence positions and validity checks.
-The original rows are checked again for changes. No row data or authentication
-verifiers are printed. Reports and dumps must remain private.
+The helper uses the computer backup's exclusion of browser session rows and
+requires the restored session table to be empty. It compares all other rows
+through deterministic SHA-256 digests and checks constraints, indexes and
+sequence positions. It checks all original rows again for changes. Reports and
+dumps must remain private.
 
-A second round trip seeds open and resumed heartbeat records **only in the
-isolated restored copy**, then backs up/restores that copy into another new
-database. Application/delivery processes never attach to either restore. The
-fixture database is stopped on exit; databases, dumps and reports are retained.
-Failures are recorded without deleting or replacing the source. This checks
-host-copy recovery, not off-device durability or application failover. Use the
-manual procedure below for real-service recovery planning.
+A second round trip adds open and resumed heartbeat records, a completed scan
+and an owner-attributed incident review per site in the isolated restored copy.
+Use a populated fixture with an owned open incident for every site. The helper
+restores this copy into another new database and checks the recovered histories.
+The fixture is stopped on exit. The databases, dumps and reports are retained.
+Use the manual procedure below to plan off-device recovery and application cutover.
 
 Use the actual database container name shown by `docker compose ps`. These commands
 show the validation project used in the rehearsal. Choose a fresh backup filename
