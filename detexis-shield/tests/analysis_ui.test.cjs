@@ -10,6 +10,8 @@ async function screen(analysis, capability = () => ({file_scan:'ready', signatur
     return {textContent:'', hidden:true, dataset:{}, children:[], handlers:{}, fieldset:{disabled:true},
       append(...items) {this.children.push(...items);},
       replaceChildren(...items) {this.children = items;},
+      get firstElementChild() {return this.children[0];},
+      contains() {return false;},
       querySelector() {return this.fieldset;},
       addEventListener(event, callback) {this.handlers[event] = callback;},
       set innerHTML(_) {throw new Error('Untrusted findings must render as text');}};
@@ -21,7 +23,8 @@ async function screen(analysis, capability = () => ({file_scan:'ready', signatur
     calls.push({path, body, csrf}); return analysis(path, body);
   };
   runInNewContext(readFileSync(join(__dirname, '../backend/app/static/analyze.js'), 'utf8'), {
-    document:{getElementById:get, createElement:node}, window:{shieldApi:api}, Uint8Array, btoa,
+    document:{getElementById:get, createElement:node, body:node(), activeElement:null},
+    window:{shieldApi:api}, Uint8Array, btoa,
     FormData: class {
       constructor(form) {
         assert.equal(form.fieldset.disabled, false, 'Read values before disabling controls');
@@ -93,7 +96,7 @@ test('request analysis submits values and CSRF, renders evidence as text and rem
   assert.equal(ui.get('request-result').hidden, false);
   await ui.submit('request-form', values);
   assert.equal(ui.get('request-result').hidden, true);
-  assert.match(ui.get('message').textContent, /unavailable/);
+  assert.match(ui.get('request-status').textContent, /unavailable/);
   assert.equal(ui.get('request-form').fieldset.disabled, false);
 });
 
@@ -101,7 +104,7 @@ test('file analysis validates size before upload and sends exact bytes, not its 
   const ui = await screen(async () => ({verdict:'no_signature_detected', bytes:3, sha256:'abc', engine:'fixture', limitations:'No signature is not safe'}));
   await ui.submit('file-form', {file:{size:1048577}});
   assert.equal(ui.calls.length, 0);
-  assert.match(ui.get('message').textContent, /1 MiB/);
+  assert.match(ui.get('file-status').textContent, /1 MiB/);
   await ui.submit('file-form', {file:{size:3, name:'private-filename.txt', arrayBuffer:async()=>new Uint8Array([65,66,67]).buffer}});
   assert.equal(ui.calls[0].body.content_base64, 'QUJD');
   assert.deepEqual(Object.keys(ui.calls[0].body), ['content_base64']);
@@ -127,4 +130,24 @@ test('incomplete file inspection explains the engine signal and reports only sub
   assert.doesNotMatch(output, /Some content could not be checked/);
   ui.get('file-form').handlers.change({target:{name:'file'}});
   assert.equal(ui.get('file-result').hidden, true);
+});
+
+test('a late file failure keeps the successful request verdict and its status', async () => {
+  let failFile;
+  const ui = await screen(path => path === 'analyze/file'
+    ? new Promise((_, reject) => {failFile = reject;})
+    : {engine:'fixture', severity:'none', findings:[], scope:'One request', limitations:'Fixture only'});
+  const file = {size:3, arrayBuffer:async()=>new Uint8Array([65,66,67]).buffer};
+  const pending = ui.submit('file-form', {file});
+  await new Promise(resolve=>setImmediate(resolve));
+  await ui.submit('request-form', {path:'/search', status:'200'});
+  failFile(Object.assign(new Error('Unavailable'), {status:503}));
+  await pending;
+  assert.match(ui.get('file-status').textContent, /did not return a verdict/);
+  assert.match(ui.get('request-status').textContent, /No pattern detected/);
+  assert.equal(ui.get('file-result').hidden, true);
+  assert.equal(ui.get('request-result').hidden, false);
+  ui.get('request-form').handlers.input();
+  assert.equal(ui.get('request-status').textContent, '');
+  assert.equal(ui.get('request-result').hidden, true);
 });

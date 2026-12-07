@@ -232,3 +232,12 @@ six harmless fixtures, including ZIP-wrapped EICAR and an archive beyond the
 scan budget; the API still accepts at most 1 MiB of input. The oversized archive
 returned `needs_review` with `Heuristics.Limits.Exceeded.MaxScanSize` after the fix.
 Other formats and all possible incomplete-inspection cases remain unproven.
+
+## Concurrent request and file checks, 8 December 2026
+
+The request inspector and file scanner now report progress and failures in
+their own panels. An isolated Chrome test at 390 px completed a request
+inspection while a synthetic file scan was pending. A simulated scanner
+503 left the request verdict and keyboard focus intact. When a subsequent
+file scan failed on its own, focus moved to the scanner status control.
+Changing the request also cleared its previous verdict.
