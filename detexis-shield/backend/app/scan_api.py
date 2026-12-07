@@ -15,6 +15,7 @@ from .models import Scan, Site
 from .redis_store import get_redis
 from .safe_fetch import domain_name, UnsafeTarget
 from .scanner import txt
+from .scan_jobs import verification_status
 from .worker import utc
 
 router = APIRouter()
@@ -76,8 +77,12 @@ def confirm_verification(site=Depends(legacy_site), db=Depends(get_db), redis=De
 @router.post("/v1/scans", status_code=202)
 def request_scan(site=Depends(legacy_site), db=Depends(get_db), redis=Depends(get_redis)):
     site = db.scalar(select(Site).where(Site.id == site.id).with_for_update().execution_options(populate_existing=True))
-    if site.verified_at is None or utc(site.verified_at) < datetime.now(timezone.utc) - timedelta(days=7):
-        raise HTTPException(403, "recent domain ownership verification required")
+    if site is None:
+        raise HTTPException(404, "Website not found")
+    state = verification_status(site, datetime.now(timezone.utc))
+    if state != "verified":
+        raise HTTPException(403, "recent domain ownership verification required",
+                            headers={"X-Shield-Verification-Required": state})
     scans = select(Scan).where(Scan.site_id == site.id)
     pending = db.scalar(scans.where(Scan.status == "pending", Scan.created_at >= site.verified_at))
     recent = db.scalar(scans.where(Scan.status.in_(("complete", "failed"))).order_by(Scan.created_at.desc()).limit(1))

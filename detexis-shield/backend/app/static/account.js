@@ -317,7 +317,8 @@ async function refreshSites() {
     const header = document.createElement('div'); header.className = 'site-card-header'; header.append(title, link);
     const state = document.createElement('p'); state.className = 'site-state';
     function updateSiteState() {
-      const verification = site.verified ? 'Domain verified for scans' : 'Domain verification needed for scans';
+      const verification = site.verified ? 'Domain verified for scans'
+        : site.verification_status === 'expired' ? 'Domain verification expired' : 'Domain verification needed for scans';
       const heartbeatSummary = site.last_heartbeat
         ? 'Heartbeat last received ' + new Date(site.last_heartbeat).toLocaleString()
         : 'Awaiting first sensor heartbeat';
@@ -447,6 +448,7 @@ async function refreshSites() {
     verificationPanel.append(status);
     const path = 'sites/' + encodeURIComponent(site.id);
     async function scan(initiator) {
+      const focused = document.activeElement === initiator;
       initiator.disabled = true;
       status.textContent = 'Requesting a security scan…';
       try {
@@ -458,9 +460,18 @@ async function refreshSites() {
         status.textContent = 'Scan queued. ';
         status.append(results);
       } catch (error) {
-        status.textContent = error.message;
+        if (error.verificationRequired === 'expired' || error.verificationRequired === 'unverified') {
+          site.verified = false;
+          site.verification_status = error.verificationRequired;
+          updateSiteState();
+          showVerification(true);
+          status.textContent = 'Confirm your published domain proof before requesting another scan.';
+        } else {
+          status.textContent = error.message;
+        }
       } finally {
         initiator.disabled = false;
+        if (focused && document.activeElement === document.body) initiator.focus();
       }
     }
     verify.addEventListener('click', async () => {
@@ -473,9 +484,12 @@ async function refreshSites() {
       verificationPanel.hidden = false;
       verify.setAttribute('aria-expanded', 'true');
     });
-    if (!site.verified) {
-      verificationPanel.hidden = true;
-      verify.setAttribute('aria-expanded', 'false');
+    function showVerification(expanded = false) {
+      verify.textContent = 'Verify domain & scan';
+      verify.setAttribute('aria-label', verify.textContent + ' for ' + site.domain);
+      verificationPanel.hidden = !expanded;
+      verify.setAttribute('aria-expanded', String(expanded));
+      verificationPanel.replaceChildren(status);
       const instructions = document.createElement('p');
       instructions.textContent = 'Already published a Shield proof? Confirm it here. Generate a new proof only if you need to replace it.';
       const proof = document.createElement('pre'); proof.hidden = true;
@@ -506,6 +520,7 @@ async function refreshSites() {
         status.textContent = 'Checking the published proof…';
         await api(path + '/verify', {});
         site.verified = true;
+        site.verification_status = 'verified';
         updateSiteState();
         verify.textContent = 'Run security scan';
         verify.setAttribute('aria-label', 'Run security scan for ' + site.domain);
@@ -516,6 +531,7 @@ async function refreshSites() {
       }));
       verificationPanel.append(instructions, generate, confirmOwnership, proof);
     }
+    if (!site.verified) showVerification();
     card.append(connection, manage, verify, connectionPanel, keyStatus, panel, verificationPanel,
       scanSettings(site, path), canarySettings(site, path), siteRemoval(site, card));
     node('sites').append(card);

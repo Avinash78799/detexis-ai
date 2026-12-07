@@ -12,14 +12,19 @@ VERIFICATION_MAX_AGE = timedelta(days=7)
 EXPIRED_SCAN_BATCH_SIZE = 200
 
 
+def verification_status(site, now):
+    if site.verified_at is None:
+        return "unverified"
+    return "verified" if utc(site.verified_at) > now - VERIFICATION_MAX_AGE else "expired"
+
+
 def run_scan(scan_id):
     with SessionLocal() as db:
         record = db.scalar(select(Scan).where(Scan.id == scan_id).with_for_update())
         if record is None or record.status != "pending":
             return
         site = db.get(Site, record.site_id)
-        cutoff = datetime.now(timezone.utc) - VERIFICATION_MAX_AGE
-        if (site is None or site.verified_at is None or utc(site.verified_at) < cutoff
+        if (site is None or verification_status(site, datetime.now(timezone.utc)) != "verified"
                 or utc(site.verified_at) > utc(record.created_at)):
             record.status = "unverified"
         else:
@@ -66,7 +71,7 @@ def expire_pending_scans(now):
         stale = (select(Scan.id).join(Site, Site.id == Scan.site_id)
                  .where(Scan.status == "pending", or_(
                      Site.verified_at.is_(None),
-                     Site.verified_at < now - VERIFICATION_MAX_AGE,
+                     Site.verified_at <= now - VERIFICATION_MAX_AGE,
                      Site.verified_at > Scan.created_at,
                  ))
                  .order_by(Scan.created_at, Scan.id).limit(EXPIRED_SCAN_BATCH_SIZE)
@@ -85,7 +90,7 @@ def schedule_rescans(redis):
         with SessionLocal() as db:
             site = db.scalar(select(Site).where(Site.id == site_id)
                              .with_for_update(key_share=True, skip_locked=True))
-            if site is None or site.verified_at is None or utc(site.verified_at) < now - VERIFICATION_MAX_AGE:
+            if site is None or verification_status(site, now) != "verified":
                 continue
             pending = db.scalar(select(Scan).where(Scan.site_id == site.id, Scan.status == "pending",
                                                   Scan.created_at >= site.verified_at)

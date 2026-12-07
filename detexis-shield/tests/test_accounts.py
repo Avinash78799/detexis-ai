@@ -17,6 +17,29 @@ def register(client, name):
     return {**ORIGIN, "X-CSRF-Token": response.json()["csrf_token"]}
 
 
+def test_expired_scan_proof_is_distinct_from_session_and_never_verified_state():
+    from datetime import datetime, timedelta, timezone
+    from app.models import Site
+
+    with TestClient(app, base_url="https://testserver") as client:
+        headers = register(client, "verification-expiry-owner")
+        site_id = client.post("/app/api/sites", headers=headers,
+                              json={"domain": "verification-expiry.example"}).json()["id"]
+        scan_url = f"/app/api/sites/{site_id}/scans"
+        initial = client.post(scan_url, headers=headers, json={})
+        assert initial.status_code == 403
+        assert initial.headers["X-Shield-Verification-Required"] == "unverified"
+        with SessionLocal() as db:
+            db.get(Site, site_id).verified_at = datetime.now(timezone.utc) - timedelta(days=8)
+            db.commit()
+        site = client.get("/app/api/sites").json()[0]
+        assert not site["verified"] and site["verification_status"] == "expired"
+        expired = client.post(scan_url, headers=headers, json={})
+        assert expired.status_code == 403
+        assert expired.headers["X-Shield-Verification-Required"] == "expired"
+        assert "X-Shield-Session-Invalid" not in expired.headers
+
+
 def test_scan_settings_are_scoped_to_the_owner_and_preserve_existing_site_settings(monkeypatch):
     from datetime import datetime, timezone
     from unittest.mock import MagicMock

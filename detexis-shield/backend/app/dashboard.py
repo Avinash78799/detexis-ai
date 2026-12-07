@@ -12,6 +12,7 @@ from sqlalchemy import select
 from .auth import current_site, legacy_site
 from .db import get_db
 from .models import Alert, Event, Incident, Scan
+from .scan_jobs import verification_status
 
 router = APIRouter()
 basic = HTTPBasic(auto_error=False)
@@ -61,8 +62,7 @@ def context(db, site):
         return now - value
     sensor_status = ("Awaiting first heartbeat" if site.last_heartbeat is None else
                      "Reporting" if age(site.last_heartbeat) <= timedelta(minutes=3) else "Heartbeat overdue")
-    verification_status = ("Not verified" if site.verified_at is None else
-                           "Verified" if age(site.verified_at) < timedelta(days=7) else "Verification expired")
+    verification = {"unverified": "Not verified", "verified": "Verified", "expired": "Verification expired"}
     latest_alert = db.scalar(select(Alert.status).where(Alert.site_id == site.id)
                              .order_by(Alert.created_at.desc(), Alert.id).limit(1))
     external_delivery = {
@@ -82,7 +82,7 @@ def context(db, site):
         # The feed is newest first. A newer completion can precede older pending work.
         traffic_status = "delayed" if age(pending_events[-1].received_at) > timedelta(minutes=1) else "pending"
     return {"site": site,
-            "sensor_status": sensor_status, "verification_status": verification_status,
+            "sensor_status": sensor_status, "verification_status": verification[verification_status(site, now)],
             "external_delivery": external_delivery,
             "traffic_status": traffic_status, "pending_count": len(pending_events), "events": events,
             "incidents": db.scalars(select(Incident).where(Incident.site_id == site.id).order_by(Incident.last_seen.desc()).limit(20)).all(),

@@ -256,16 +256,17 @@ class NewSite(BaseModel):
 
 @router.get("/sites")
 def sites(user=Depends(owner), db=Depends(get_db)):
-    def verified(site):
-        if site.verified_at is None:
-            return False
-        stamp = site.verified_at
-        if stamp.tzinfo is None:
-            stamp = stamp.replace(tzinfo=timezone.utc)
-        return stamp > datetime.now(timezone.utc) - timedelta(days=7)
-    return [{"id": site.id, "domain": site.domain, "last_heartbeat": site.last_heartbeat, "verified": verified(site),
-             "dkim_selectors": site.settings.get("dkim_selectors", []), "canary_paths": site.honeytokens}
-            for site in db.scalars(select(Site).where(Site.owner_id == user.id).order_by(Site.created_at.desc()).limit(10))]
+    from .scan_jobs import verification_status
+
+    now = datetime.now(timezone.utc)
+    rows = db.scalars(select(Site).where(Site.owner_id == user.id).order_by(Site.created_at.desc()).limit(10))
+    result = []
+    for site in rows:
+        state = verification_status(site, now)
+        result.append({"id": site.id, "domain": site.domain, "last_heartbeat": site.last_heartbeat,
+                       "verified": state == "verified", "verification_status": state,
+                       "dkim_selectors": site.settings.get("dkim_selectors", []), "canary_paths": site.honeytokens})
+    return result
 
 
 @router.post("/sites", status_code=201)

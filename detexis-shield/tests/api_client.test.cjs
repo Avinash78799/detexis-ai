@@ -50,6 +50,14 @@ test('session invalidation survives an unreadable response body', async () => {
   await assert.rejects(api.request('sites'), {status:403, sessionInvalid:true});
 });
 
+test('a scan refusal can signal proof expiry without invalidating the session', async () => {
+  const api = client(async () => ({
+    ...response(403, {detail:'Domain ownership required'}),
+    headers: new Headers({'X-Shield-Verification-Required':'expired'}),
+  }));
+  await assert.rejects(api.request('sites/fixture/scans', {}), {status:403, sessionInvalid:false, verificationRequired:'expired'});
+});
+
 test('deletion server failure reports uncertain completion without retry', async () => {
   let calls = 0;
   const api = client(async () => {calls++; return response(503);});

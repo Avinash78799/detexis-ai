@@ -5,7 +5,8 @@ const {runInNewContext} = require('node:vm');
 const {join} = require('node:path');
 const settled = () => new Promise(resolve => setImmediate(resolve));
 
-async function workspace(handler, attention = () => ({incidents:[], gaps:[]})) {
+async function workspace(handler, attention = () => ({incidents:[], gaps:[]}),
+  sites = [{id:'a',domain:'first.example'}, {id:'b',domain:'second.example'}]) {
   const nodes = new Map(), created = [], calls = [];
   function element() {
     return {children:[], attrs:{}, handlers:{}, textContent:'', disabled:false,
@@ -29,7 +30,7 @@ async function workspace(handler, attention = () => ({incidents:[], gaps:[]})) {
     window:{addEventListener(){}, shieldApi:async (path,body) => {
       calls.push({path,body});
       if (path === 'session') return {csrf_token:'fixture', email:'fixture@example.test'};
-      if (path === 'sites' && !body) return [{id:'a',domain:'first.example'}, {id:'b',domain:'second.example'}];
+      if (path === 'sites' && !body) return sites;
       if (path === 'attention') return attention();
       return handler(path,body);
     }},
@@ -37,6 +38,28 @@ async function workspace(handler, attention = () => ({incidents:[], gaps:[]})) {
   await settled();
   return {get, created, calls, named:name=>created.find(e=>e.attrs['aria-label'] === name)};
 }
+
+test('a scan refused after proof expiry offers verification in place', async () => {
+  const app = await workspace(path => {
+    if (path === 'sites/a/scans') {
+      throw Object.assign(new Error('verification required'), {status:403,verificationRequired:'expired'});
+    }
+    assert.equal(path, 'sites/a/verify');
+    return {verified:true};
+  }, undefined, [{id:'a',domain:'first.example',verified:true},
+    {id:'b',domain:'second.example',verified:false,verification_status:'expired'}]);
+  const scan = app.named('Run security scan for first.example');
+  const [first, second] = app.get('sites').children;
+  assert.match(second.children[1].textContent, /Domain verification expired/);
+  await scan.handlers.click();
+  assert.equal(scan.attrs['aria-label'], 'Verify domain & scan for first.example');
+  assert.equal(scan.attrs['aria-expanded'], 'true');
+  assert.match(first.children[1].textContent, /Domain verification expired/);
+  await app.named('Confirm published proof for first.example').handlers.click();
+  assert.equal(scan.attrs['aria-label'], 'Run security scan for first.example');
+  assert.match(first.children[1].textContent, /Domain verified for scans/);
+  assert.match(second.children[1].textContent, /Domain verification expired/);
+});
 
 test('site actions have distinct names and connection panels expose loading, failure and retry', async () => {
   let reject, succeed = false;
