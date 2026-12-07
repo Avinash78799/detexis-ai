@@ -78,5 +78,15 @@ def test_connection_uses_receipt_time_and_excludes_other_sites():
             row.processed_at = datetime.now(timezone.utc)
             db.commit()
         assert owner.get(f'/app/api/sites/{a["id"]}/connection').json()["latest_event_processing"] == "pending"
+        with SessionLocal() as db:
+            old_row = db.get(Event, (old["event_id"], a["id"]))
+            old_row.processed_at = None
+            db.get(Event, (recent["event_id"], a["id"])).processed_at = datetime.now(timezone.utc)
+            db.commit()
+        status = owner.get(f'/app/api/sites/{a["id"]}/connection').json()
+        assert status["latest_event_processing"] == "processed"
+        assert status["processing_delayed"] is True
+        assert status["oldest_pending_at"] < status["last_event_received_at"]
         empty = owner.get(f'/app/api/sites/{b["id"]}/connection').json()
         assert empty["latest_event_processing"] == "waiting" and empty["heartbeat"] == "waiting"
+        assert empty["oldest_pending_at"] is None and empty["processing_delayed"] is False

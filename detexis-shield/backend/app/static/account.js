@@ -371,7 +371,13 @@ async function refreshSites() {
           heartbeat.reporting = 'The latest heartbeat is recent. New telemetry requires an active key.';
           processing.waiting = 'No request events received yet. Create and install a replacement key before testing.';
         }
-        for (const message of [status.active_key ? 'An active sensor key is available. Use the key assigned to this website.' : 'All sensor keys are revoked. Create a replacement key and update your application.', heartbeat[status.heartbeat], processing[status.latest_event_processing]]) {
+        let processingMessage = processing[status.latest_event_processing];
+        if (status.processing_delayed) {
+          processingMessage = 'An accepted event has waited over one minute for processing. Contact the Shield operator to check workers and the queue.';
+        } else if (status.oldest_pending_at && status.latest_event_processing === 'processed') {
+          processingMessage = 'The latest event was processed. An earlier event is still waiting for processing.';
+        }
+        for (const message of [status.active_key ? 'An active sensor key is available. Use the key assigned to this website.' : 'All sensor keys are revoked. Create a replacement key and update your application.', heartbeat[status.heartbeat], processingMessage]) {
           const step = document.createElement('li'); step.textContent = message; steps.append(step);
         }
         const stamp = document.createElement('p'); stamp.textContent = 'Checked ' + new Date(status.checked_at).toLocaleString() + '. Latest heartbeat: ' + (status.last_heartbeat ? new Date(status.last_heartbeat).toLocaleString() : 'none') + '. Latest event received: ' + (status.last_event_received_at ? new Date(status.last_event_received_at).toLocaleString() : 'none') + '.';

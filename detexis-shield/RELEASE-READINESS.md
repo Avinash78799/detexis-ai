@@ -57,6 +57,13 @@ full-day packet downloads are required from the owner.
 
 ## Release gates
 
+On 8 December, the site connection check was updated to report older
+unprocessed events even when the newest request already passed analysis.
+An isolated PostgreSQL rehearsal upgraded a populated archive from
+`0011` to `0012`, verified the partial pending-event index, and exercised
+the owner API over HTTPS. Four owners each saw their backlog appear and
+clear, and each was denied another site's connection details.
+
 On 7 December, an isolated Chrome session at a 390 px viewport exercised
 account recovery and permanent account deletion over loopback HTTPS.
 Recovery masked the saved code, issued a replacement and let the owner

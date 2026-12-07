@@ -70,6 +70,8 @@ class Event(Base):
         Index("ix_events_site_ip", "site_id", "ip_hash"),
         Index("ix_events_unprocessed", "received_at", postgresql_include=["site_id", "event_id"],
               postgresql_where=text("processed_at IS NULL"), sqlite_where=text("processed_at IS NULL")),
+        Index("ix_events_site_unprocessed", "site_id", "received_at",
+              postgresql_where=text("processed_at IS NULL"), sqlite_where=text("processed_at IS NULL")),
         Index("ix_events_site_connection", "site_id", "received_at", postgresql_include=["processed_at"]),
         Index("ix_events_received", "received_at"),
     )

@@ -374,9 +374,13 @@ def connection_status(site_id: str, user=Depends(owner), db=Depends(get_db)):
             stamp = stamp.replace(tzinfo=timezone.utc)
         return max(0, (now - stamp).total_seconds())
 
-    # The site/received index bounds this lookup; never count a tenant's history.
-    latest = db.execute(select(Event.received_at, Event.processed_at).where(
+    # Read both observations in one snapshot with bounded, tenant-scoped lookups.
+    oldest_pending = select(Event.received_at).where(
+        Event.site_id == site.id, Event.processed_at.is_(None)
+    ).order_by(Event.received_at).limit(1).correlate(None).scalar_subquery()
+    latest = db.execute(select(Event.received_at, Event.processed_at, oldest_pending.label("oldest_pending_at")).where(
         Event.site_id == site.id).order_by(Event.received_at.desc()).limit(1)).first()
+    pending_at = latest.oldest_pending_at if latest else None
     active_key = db.scalar(select(ApiKey.id).where(
         ApiKey.site_id == site.id, ApiKey.revoked.is_(False)).limit(1)) is not None
     heartbeat = ("waiting" if site.last_heartbeat is None else
@@ -387,6 +391,8 @@ def connection_status(site_id: str, user=Depends(owner), db=Depends(get_db)):
             "last_heartbeat": site.last_heartbeat,
             "last_event_received_at": latest.received_at if latest else None,
             "recent_event_received": latest is not None and age(latest.received_at) <= 180,
+            "oldest_pending_at": pending_at,
+            "processing_delayed": pending_at is not None and age(pending_at) > 60,
             "latest_event_processing": processing}
 
 
