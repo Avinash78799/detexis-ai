@@ -160,12 +160,20 @@ def test_compose_lifecycle_loads_the_local_proxy_definition(monkeypatch):
     assert "docker-compose.local-tls.yml" in calls[0]
 
 
-def test_queue_status_reports_pending_age_and_registry_counts(monkeypatch):
+@pytest.mark.parametrize("disk_available", [True, False])
+def test_queue_status_reports_pending_age_and_registry_counts(monkeypatch, disk_available):
     def compose(*args, capture):
         assert capture and args[:2] == ("exec", "-T")
         if "psql" in args:
             assert "WHERE processed_at IS NULL" in args[-1]
-            return '{"pending_events": 240, "oldest_pending_seconds": 61}'
+            return ('{"pending_events":240,"oldest_pending_seconds":61,'
+                    '"postgres_database_bytes":8192,"postgres_events_table_and_indexes_bytes":4096}')
+        if "sh" in args:
+            assert args[-1] == 'df -kP "$PGDATA"'
+            if not disk_available:
+                raise RuntimeError("Synthetic disk probe failure")
+            return ("Filesystem 1024-blocks Used Available Capacity Mounted on\n"
+                    "/dev/test 800 100 700 13% /volumes/db data\n")
         assert "EVAL_RO" in args
         return "[3, 1, 2]"
 
@@ -173,6 +181,9 @@ def test_queue_status_reports_pending_age_and_registry_counts(monkeypatch):
     assert computer.queue_status() == {
         "pending_events": 240,
         "oldest_pending_seconds": 61,
+        "postgres_database_bytes": 8192,
+        "postgres_events_table_and_indexes_bytes": 4096,
+        "postgres_container_filesystem_available_bytes": 716800 if disk_available else None,
         "waiting_jobs": 3,
         "started_registry_entries": 1,
         "failed_registry_entries": 2,

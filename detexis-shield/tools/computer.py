@@ -189,10 +189,18 @@ def queue_status():
         "psql", "-X", "-qAt", "-v", "ON_ERROR_STOP=1", "-U", "detexis", "-d", "detexis",
         "-c", """SELECT json_build_object(
             'pending_events', count(*),
-            'oldest_pending_seconds', floor(extract(epoch FROM now() - min(received_at)))
+            'oldest_pending_seconds', floor(extract(epoch FROM now() - min(received_at))),
+            'postgres_database_bytes', pg_database_size(current_database()),
+            'postgres_events_table_and_indexes_bytes', pg_total_relation_size('public.events')
         ) FROM events WHERE processed_at IS NULL""",
         capture=True,
     )
+    try:
+        disk = compose("exec", "-T", "db", "sh", "-c", 'df -kP "$PGDATA"', capture=True).splitlines()
+    except RuntimeError:
+        disk = []
+    # POSIX df reports 1024-byte blocks with -k. The mount point may contain spaces.
+    available = re.fullmatch(r".+?\s+\d+\s+\d+\s+(\d+)\s+\d+%\s+.+", disk[-1]) if len(disk) >= 2 else None
     waiting, started, failed = json.loads(compose(
         "exec", "-T", "redis", "redis-cli", "-e", "--json", "EVAL_RO",
         "return {redis.call('LLEN', KEYS[1]), redis.call('ZCARD', KEYS[2]), redis.call('ZCARD', KEYS[3])}",
@@ -200,6 +208,7 @@ def queue_status():
     ))
     return {
         **json.loads(pending),
+        "postgres_container_filesystem_available_bytes": int(available[1]) * 1024 if available else None,
         "waiting_jobs": waiting,
         "started_registry_entries": started,
         "failed_registry_entries": failed,

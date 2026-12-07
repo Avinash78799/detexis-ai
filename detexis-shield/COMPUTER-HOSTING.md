@@ -172,8 +172,13 @@ An unhealthy status does not automatically repair a running unhealthy process.
 accepted events still pending, their oldest age in seconds, and the waiting,
 started and failed RQ job counts. The oldest age is `null` when no events
 are pending. The two services are sampled separately, and each job can cover
-multiple events. If pending age grows across samples, check the workers and
-maintenance logs. The command reads counts without printing request data.
+multiple events. It also shows PostgreSQL database size, the space used by
+the events table and its indexes, and space available on the database
+container's filesystem. Docker Desktop's container filesystem may report
+more capacity than the Windows drive has free. Check host free space as
+well. An unavailable filesystem measurement appears as `null`. If pending
+age grows across samples, check the workers, maintenance logs and disk
+space. The command reports aggregate measurements without request data.
 
 Keep operator contact and outage/recovery instructions available to site owners.
 
