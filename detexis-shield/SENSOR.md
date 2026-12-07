@@ -18,6 +18,21 @@ queue drops new telemetry, and closing the process discards unsent events.
 The retry window can be set up to 120 seconds and does not make the buffer
 durable. Size it for the rate and available memory on each application worker.
 
+The website installation pin, SDK 0.1.4, was exercised with actual FastAPI
+and Flask hosts on Windows and a trusted loopback HTTPS collector. The
+collector returned 503 for 38 seconds with a 30-second retry window. Each
+host returned 70 successful responses. Each sensor delivered 41 unique
+events and counted 29 drops after its 40-event queue filled. The first
+in-flight batch expired and did not reappear after recovery. Delivered
+query values passed the secret-redaction check. The drop counter is local
+to the sensor process and includes overflowing and undelivered events.
+
+The first harness run did not finish its drain check in the 18-second
+observation window. The completed run used persistent HTTPS connections
+and a 30-second drain observation window. These runs exercise fail-open
+behavior and accounting at fixed queue sizes. Separate paired benchmarks
+measure added request latency. Report: `outputs/sdk014-prolonged-outage-20261208.json`.
+
 The installed 0.1.2 wheel passed a Windows loopback rehearsal using a real
 ASGI host and a collector returning HTTP 503 for 12 seconds. All 66 host
 requests succeeded. A 40-event queue and one in-flight slot retained 41
@@ -61,9 +76,10 @@ CDN or rejected upstream. Response bodies and WebSocket traffic are not captured
 | Detection | Rules with CWE/OWASP tags, optional validated ML artifact, per-site volume baseline and incident correlation |
 
 Background network work can delay batch/config/heartbeat delivery. These intervals
-are not hard real-time guarantees. Heartbeats describe the sensor process, not an
-independent uptime check of the website. The feed does not yet classify the sensor
-as online/offline or send downtime alerts.
+are not hard real-time guarantees. Heartbeats describe sensor delivery.
+Shield records an in-app heartbeat gap for a previously reporting website
+when a heartbeat becomes overdue, and resolves it after telemetry heartbeats resume.
+Use an independent uptime check to measure website availability.
 
 `payload_len` is the byte length of the stored URL representation, not the request
 body size. The other features are `special_char_ratio`, `num_params` and
