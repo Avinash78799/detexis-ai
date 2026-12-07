@@ -1,5 +1,23 @@
 # Pending-event and duplicate-delivery rehearsal
 
+## Five-minute worker outage, 7 December 2026 UTC
+
+Four synthetic sites submitted 150,000 events in 300.009 seconds with all
+workers stopped. PostgreSQL and Redis stayed available. Ingest durably accepted
+all events and deferred initial queue delivery for 134,000. The Redis waiting
+queue reached its 256-job cap. PostgreSQL event table and index storage grew
+from 57,344 bytes to 100,458,496 bytes during the outage and reached
+167,657,472 bytes after processing. The Redis job cap bounds waiting jobs
+while PostgreSQL stores the accepted events.
+
+With traffic stopped, three normal RQ workers and maintenance cleared the
+backlog 197.657 seconds after worker startup was requested. Each site finished
+with 37,500 processed events. The baseline counted exactly 150,000 events, and
+pending, waiting, started and failed counts were all zero. Unpublished fixture
+services were stopped afterward. This measured one synthetic payload mix and
+does not establish a storage ceiling or an outage tolerance for larger loads.
+Report: `outputs/shield-perf-prolonged-outage-20261207/report.json`.
+
 ## Simultaneous dependency stop and restart, 24 November 2026
 
 An unpublished fixture ran `ace3f7542672437eec6ee66301ae750f11086091`.
