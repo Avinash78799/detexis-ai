@@ -25,6 +25,19 @@ The database import steps took 23.75 s and 14.98 s. These timings exclude
 backup creation, copying, validation and any application cutover. The report
 is `outputs/populated-monitoring-restore-20261207/shield_restore_20261207t181430z_6c8fab04.json`.
 
+The second archive was also restored into a fresh PostgreSQL container on an
+internal Docker network. The deployed API image started against the restored
+database and an empty Redis instance. Four synthetic owners signed in over
+verified loopback HTTPS using passwords issued in the disposable copy. Each
+retrieved their own scan summary and incident review. Each was refused access
+to another owner's summary and incident. Each issued a replacement sensor
+key, sent a heartbeat and submitted a new event. An RQ worker processed all
+four events exactly once despite a retry of each submission, with no failed
+jobs. The archive checksum stayed the same and the temporary stack was
+removed. This rehearsal used the local archive and left the live deployment
+serving its original database. Report:
+`outputs/populated-restore-application-20261207.json`.
+
 ## Computer instance rehearsal, 25 November 2026
 
 A fresh custom-format backup at migration `0011` was restored into a disposable
