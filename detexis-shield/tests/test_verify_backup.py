@@ -44,7 +44,10 @@ def test_valid_sidecar_is_used_for_restore(monkeypatch, tmp_path, browser_sessio
         if args[0] == "run":
             return 0, "b" * 64
         if "psql" in args:
-            return 0, tool.json.dumps({"revision": "0011", "tables": sorted(tool.REQUIRED_TABLES),
+            return 0, tool.json.dumps({"revision": "0011",
+                                       "tables": sorted(tool.REQUIRED_TABLES | {"incident_actions", "sensor_health_alerts"}),
+                                       "indexes": ["ix_events_site_connection", "ix_events_unprocessed",
+                                                   "uq_sensor_health_open_site", "ix_incidents_workspace_attention"],
                                        "invalid_constraints": 0, "invalid_indexes": 0,
                                        "browser_sessions": browser_sessions})
         return 0, ""
@@ -54,6 +57,25 @@ def test_valid_sidecar_is_used_for_restore(monkeypatch, tmp_path, browser_sessio
     assert result["restored"] and result["compared_with_recorded_sha256"]
     assert result["sha256"] == digest
     assert result["browser_sessions_restored"] == browser_sessions
+
+
+def test_schema_requires_objects_from_the_archive_revision():
+    schema = {"revision":"0004", "tables":list(tool.REQUIRED_TABLES), "indexes":[],
+              "invalid_constraints":0, "invalid_indexes":0}
+    tool.check_schema(schema, "0004")
+    with pytest.raises(RuntimeError, match="expected 0012"):
+        tool.check_schema(schema, "0012")
+
+    schema["revision"] = "0012"
+    with pytest.raises(RuntimeError, match="incident_actions.*ix_events_site_unprocessed.*sensor_health_alerts"):
+        tool.check_schema(schema, "0012")
+    schema["tables"].extend(["incident_actions", "sensor_health_alerts"])
+    schema["indexes"] = ["ix_events_site_connection", "ix_events_unprocessed", "uq_sensor_health_open_site",
+                         "ix_incidents_workspace_attention", "ix_events_site_unprocessed"]
+    tool.check_schema(schema, "0012")
+    schema["invalid_indexes"] = 1
+    with pytest.raises(RuntimeError, match="invalid indexes"):
+        tool.check_schema(schema, "0012")
 
 def test_restore_failure_stops_only_the_temporary_database(monkeypatch, tmp_path):
     payload = b"PGDMPtest archive"

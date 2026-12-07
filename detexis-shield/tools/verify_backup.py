@@ -10,12 +10,22 @@ from uuid import uuid4
 
 
 POSTGRES_IMAGE = "postgres:16-alpine"
-REQUIRED_TABLES = {"alembic_version", "users", "browser_sessions", "sites", "api_keys", "events", "incidents", "scans", "alerts"}
+REQUIRED_TABLES = {"alembic_version", "users", "browser_sessions", "sites", "api_keys", "events",
+                   "incidents", "scans", "alerts", "hour_buckets"}
+ADDED_TABLES = {5: {"incident_actions"}, 9: {"sensor_health_alerts"}}
+ADDED_INDEXES = {
+    7: {"ix_events_site_connection"},
+    8: {"ix_events_unprocessed"},
+    9: {"uq_sensor_health_open_site"},
+    11: {"ix_incidents_workspace_attention"},
+    12: {"ix_events_site_unprocessed"},
+}
 SCHEMA_CHECK = """
 SELECT json_build_object(
     'revision', (SELECT version_num FROM alembic_version),
     'browser_sessions', (SELECT count(*) FROM public.browser_sessions),
     'tables', (SELECT json_agg(tablename ORDER BY tablename) FROM pg_tables WHERE schemaname = 'public'),
+    'indexes', (SELECT json_agg(indexname ORDER BY indexname) FROM pg_indexes WHERE schemaname = 'public'),
     'invalid_constraints', (SELECT count(*) FROM pg_constraint
         WHERE connamespace = 'public'::regnamespace AND NOT convalidated),
     'invalid_indexes', (SELECT count(*) FROM pg_index
@@ -42,7 +52,28 @@ def checksum(stream):
     return digest.hexdigest()
 
 
-def verify_backup(path, expected_sha256=None):
+def check_schema(schema, expected_revision):
+    revision = schema["revision"]
+    if not isinstance(revision, str) or not re.fullmatch(r"[0-9]{4}", revision) or int(revision) < 4:
+        raise RuntimeError("The archive has no supported Shield migration revision")
+    if expected_revision is not None and revision != expected_revision:
+        raise RuntimeError(f"Archive migration is {revision}; expected {expected_revision}")
+
+    version_number = int(revision)
+    required_tables = REQUIRED_TABLES.union(*(names for version, names in ADDED_TABLES.items() if version_number >= version))
+    required_indexes = set().union(*(names for version, names in ADDED_INDEXES.items() if version_number >= version))
+    missing_tables = required_tables - set(schema["tables"] or ())
+    missing_indexes = required_indexes - set(schema["indexes"] or ())
+    if missing_tables or missing_indexes:
+        names = ", ".join(sorted(missing_tables | missing_indexes))
+        raise RuntimeError(f"Archive migration {revision} is missing required schema objects: {names}")
+    if schema["invalid_constraints"] or schema["invalid_indexes"]:
+        raise RuntimeError("The restore contains unvalidated constraints or invalid indexes")
+
+
+def verify_backup(path, expected_sha256=None, *, expected_revision=None):
+    if expected_revision is not None and not re.fullmatch(r"[0-9]{4}", expected_revision):
+        raise ValueError("Expected revision must be a four-digit Shield migration")
     sidecar = path.with_name(path.name + ".sha256")
     recorded = expected_sha256
     if sidecar.is_file():
@@ -87,10 +118,7 @@ def verify_backup(path, expected_sha256=None):
             _, output = docker("exec", container, "psql", "-XqAt", "-v", "ON_ERROR_STOP=1",
                                "-U", "detexis", "-d", "detexis", "-c", SCHEMA_CHECK)
             schema = json.loads(output)
-            if not schema["revision"] or not REQUIRED_TABLES <= set(schema["tables"]):
-                raise RuntimeError("The archive is missing required Shield tables or its migration revision")
-            if schema["invalid_constraints"] or schema["invalid_indexes"]:
-                raise RuntimeError("The restore contains unvalidated constraints or invalid indexes")
+            check_schema(schema, expected_revision)
         finally:
             docker("stop", "-t", "10", container, timeout=30)
 
@@ -104,11 +132,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
     parser.add_argument("--sha256", help="SHA-256 recorded when the original archive was created")
+    parser.add_argument("--expect-revision", help="Require the archive to match this Shield migration")
     args = parser.parse_args()
     if args.sha256 is not None and not re.fullmatch(r"[0-9a-fA-F]{64}", args.sha256):
         parser.error("SHA-256 must be a 64-character hexadecimal digest")
     try:
-        result = verify_backup(args.archive, args.sha256)
+        result = verify_backup(args.archive, args.sha256, expected_revision=args.expect_revision)
     except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
         parser.exit(2, f"Backup verification failed. {error}\n")
     print(json.dumps(result, indent=2))

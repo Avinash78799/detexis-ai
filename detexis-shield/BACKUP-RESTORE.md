@@ -141,7 +141,11 @@ destination. Keep both filenames together. The verifier reads the companion
 file automatically. For an older archive, supply the original digest with
 `--sha256 ORIGINAL_SHA256`. The verifier compares the checksum, restores the
 archive into an offline temporary database, and
-reports its migration, table count and constraint and index validity. It
+checks for the tables and operational indexes required by the archive's
+migration. It reports the migration, table count and constraint and index
+validity. To require a specific release schema, pass a value such as
+`--expect-revision 0012`. An older archive can be restored and upgraded in
+isolation before a service cutover. The verifier
 prints no request contents or account records. The running Shield database
 is outside this procedure. Restore a copy from a separate device to exercise
 off-device recovery. Without a companion file or an explicit checksum, the
