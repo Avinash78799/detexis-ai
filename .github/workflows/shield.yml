@@ -104,6 +104,17 @@ jobs:
         run: |
           docker cp shield-local-https-ci-localproxy-1:/data/caddy/pki/authorities/local/root.crt "$RUNNER_TEMP/shield-local-root.crt"
           python tools/smoke_local_https.py --ca "$RUNNER_TEMP/shield-local-root.crt" --confirm-disposable-ci-stack
+      - name: Audit the installed API and scanner image dependencies
+        run: |
+          docker build --file backend/Dockerfile.scanner --tag shield-ci-scanner .
+          docker exec shield-local-https-ci-api-1 python -m pip check
+          docker run --rm --network none --entrypoint python shield-ci-scanner -m pip check
+          docker exec shield-local-https-ci-api-1 python -m pip list --format=freeze --exclude detexis-shield > "$RUNNER_TEMP/shield-api.txt"
+          docker run --rm --network none --entrypoint python shield-ci-scanner -m pip list --format=freeze > "$RUNNER_TEMP/shield-scanner.txt"
+          python -m venv "$RUNNER_TEMP/shield-runtime-audit"
+          "$RUNNER_TEMP/shield-runtime-audit/bin/python" -m pip install pip-audit==2.10.1
+          "$RUNNER_TEMP/shield-runtime-audit/bin/python" -m pip_audit --strict --no-deps --disable-pip -r "$RUNNER_TEMP/shield-api.txt"
+          "$RUNNER_TEMP/shield-runtime-audit/bin/python" -m pip_audit --strict --no-deps --disable-pip -r "$RUNNER_TEMP/shield-scanner.txt"
       - name: Show failure logs
         if: failure()
         run: docker compose -p shield-local-https-ci -f docker-compose.yml -f docker-compose.validation.yml -f docker-compose.local-tls.yml --profile localtls logs --tail 60 api localproxy

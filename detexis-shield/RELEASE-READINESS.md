@@ -57,6 +57,14 @@ full-day packet downloads are required from the owner.
 
 ## Release gates
 
+The 10 December installed-library audit found matching third-party Python
+dependency versions across the running API, worker and maintenance
+images. pip-audit checked 38 packages in that shared set and 16 in the
+scanner image, with no skipped packages or known advisories returned.
+The pull-request workflow now audits the packages installed in the
+actual API and isolated scanner images. This evidence covers Python
+packages on that date. OS and service images require separate assessment.
+
 The request feed reports a site's oldest pending activity even when it is
 outside the 50 displayed requests. A restored PostgreSQL fixture with
 300,004 events confirmed the delayed and clear states, use of a pending
