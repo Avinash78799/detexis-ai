@@ -23,6 +23,32 @@ newlines, so naive line sampling is invalid. Check license/provenance, record
 immutable source hashes and validate record boundaries before acquiring/using it.
 No samples from this source have been downloaded, executed, trained on or scored.
 
+## A labeled source for ordinary web requests
+
+Biblio-US17 contains anonymized requests collected at the University of Seville
+Library in 2017. Its authors provide daily CLEAN files for the traffic they
+classified as normal. Access to the archive requires a copy request, so one
+authorized daily CLEAN file would be enough to start the URI-rule comparison.
+[Dataset format](https://dtstc.ugr.es/neus-cslab/recursos/ds-biblio/) ·
+[Repository access](https://idus.us.es/items/53034f60-d215-44b0-a198-eb8a5229218e/request-a-copy?bitstream=17b2ff3b-90ea-48a4-8ecd-a12edc394361)
+
+From `detexis-shield`, run the offline audit against the authorized extracted
+file using the Shield development environment.
+
+```sh
+python ml/audit_biblio_clean.py PRIVATE/biblio-2017-02-18.cl
+```
+
+The audit reports the source digest, rule fingerprint, evaluated denominator,
+exclusions and aggregate matches. Its parser has been exercised with synthetic
+records using the documented format. No authorized study file has been
+obtained or measured. The source omits precise timestamps, client identity
+and user agent. Its requests represent one library's traffic and reflect
+the authors' sanitization. A match rate from this cohort is a URI-rule
+comparison on that source. Full evaluation still needs independent labels,
+modern representative traffic and the additional inputs below.
+[Dataset paper](https://link.springer.com/article/10.1186/s42400-024-00336-3)
+
 Independent normal-request evaluation still needs permissioned traffic from real
 applications. The current monitor/rule product can be exercised while collecting
 that evidence; it must not advertise a calibrated ML classifier meanwhile.
