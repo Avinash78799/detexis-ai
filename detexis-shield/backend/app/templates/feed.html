@@ -28,12 +28,12 @@ Shield analyzed all requests shown. Review any findings in the feed below.
   {% set names = {'tls': 'TLS certificate and connection', 'strict-transport-security': 'HSTS', 'content-security-policy': 'Content Security Policy', 'x-content-type-options': 'Content type protection', 'referrer-policy': 'Referrer Policy', 'frame_policy': 'Frame embedding protection', 'session_cookie_flags': 'Session cookie attributes', 'exposed_files': 'Exposed files', 'spf': 'SPF', 'dmarc': 'DMARC', 'dkim': 'DKIM'} %}
   {% for scan in scans %}
   <article class="incident scan-result" id="scan-{{ scan.id }}">
-    <strong>{{ {'unverified': 'Canceled', 'pending': 'Queued', 'complete': 'Completed', 'failed': 'Failed'}.get(scan.status, 'Status unavailable') }}</strong>
+    <strong>{{ {'unverified': 'Canceled', 'pending': 'Pending', 'complete': 'Completed', 'failed': 'Failed'}.get(scan.status, 'Status unavailable') }}</strong>
     <span>{{ scan.created_at }}</span>
     {% if scan.status == 'unverified' %}
     <p>Domain verification changed or expired before this scan could run. Verify ownership if needed, then request a new scan.</p>
     {% elif scan.status == 'pending' %}
-    <p>Waiting for scan results. This dashboard updates automatically while live updates are on.</p>
+    <p>Shield has saved the scan request. It will run when a worker is available. Results appear here when ready.</p>
     {% elif scan.status == 'failed' %}
     <p>Shield could not complete this scan. Check that the verified hostname is reachable over HTTPS, then try again when the cooldown ends.</p>
     {% elif scan.status == 'complete' %}

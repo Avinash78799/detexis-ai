@@ -36,14 +36,19 @@ def enqueue_batch(site_id, event_ids, redis=None):
     """Publish an event batch if there is room; committed rows remain recoverable."""
     redis = redis if redis is not None else get_redis()
     queue = Queue("shield", connection=redis)
+    return enqueue_if_room(queue, EVENT_JOB, args=(site_id, event_ids),
+                           timeout=120, result_ttl=0, failure_ttl=86400)
+
+
+def enqueue_if_room(queue, function, **options):
+    """Apply the same Redis waiting-job limit to every Shield queue publisher."""
     for _ in range(3):
         try:
-            with redis.pipeline() as pipe:
+            with queue.connection.pipeline() as pipe:
                 pipe.watch(queue.key)
                 if pipe.llen(queue.key) >= EVENT_QUEUE_HIGH_WATER:
                     return None
-                job = queue.enqueue_call(EVENT_JOB, args=(site_id, event_ids),
-                                         timeout=120, result_ttl=0, failure_ttl=86400, pipeline=pipe)
+                job = queue.enqueue_call(function, pipeline=pipe, **options)
                 pipe.execute()
                 return job
         except WatchError:

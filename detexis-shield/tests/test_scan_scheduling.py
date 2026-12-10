@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from unittest.mock import Mock
 
@@ -5,10 +6,11 @@ from fastapi.testclient import TestClient
 from rq import Queue
 from sqlalchemy import select
 
+from app import worker
 from app.db import SessionLocal
 from app.main import app
 from app.models import Scan, Site
-from app.scan_jobs import run_scan, schedule_rescans
+from app.scan_jobs import enqueue_scan, run_scan, schedule_rescans
 from test_smoke import make_site
 
 
@@ -90,3 +92,35 @@ def test_manual_scan_ignores_stale_requests_but_retains_cooldown():
         fresh = client.post("/v1/scans", headers=headers)
         assert fresh.status_code == 202 and fresh.json()["scan_id"] != stale_id
         assert client.post("/v1/scans", headers=headers).json() == fresh.json()
+
+
+def test_scan_stays_pending_when_the_shared_queue_is_full(isolated_redis, monkeypatch):
+    monkeypatch.setattr(worker, "EVENT_QUEUE_HIGH_WATER", 1)
+    existing = worker.enqueue_batch("site", ["event"], isolated_redis)
+    assert existing is not None
+    site_id, key = make_site("scan-queue-limit.example.test")
+    with SessionLocal() as db:
+        db.get(Site, site_id).verified_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+        db.commit()
+
+    with TestClient(app) as client:
+        response = client.post("/v1/scans", headers={"X-API-Key": key})
+        assert response.status_code == 202
+        scan_id = response.json()["scan_id"]
+    queue = Queue("shield", connection=isolated_redis)
+    assert queue.get_job_ids() == [existing.id]
+    assert queue.fetch_job("dxs-scan-" + scan_id) is None
+    with SessionLocal() as db:
+        assert db.get(Scan, scan_id).status == "pending"
+
+    existing.delete()
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        scan = pool.submit(enqueue_scan, scan_id, isolated_redis)
+        event = pool.submit(worker.enqueue_batch, "site", ["another-event"], isolated_redis)
+        assert int(scan.result()) + int(event.result() is not None) == 1
+    assert queue.count == 1
+    if queue.get_job_ids() != ["dxs-scan-" + scan_id]:
+        queue.get_jobs()[0].delete()
+        assert enqueue_scan(scan_id, isolated_redis)
+    assert queue.get_job_ids() == ["dxs-scan-" + scan_id]
+    assert not enqueue_scan(scan_id, isolated_redis)

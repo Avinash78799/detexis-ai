@@ -1,5 +1,15 @@
 # Pending-event and duplicate-delivery rehearsal
 
+## Shared scan and event queue, 10 December 2026
+
+A restored fixture filled the shared Redis queue to 256 jobs. The HTTPS
+owner endpoint accepted a verified site's scan request and PostgreSQL
+kept it pending. Repeated scheduling passes respected the cap. After
+one slot was freed, maintenance published exactly one job for that
+scan. Repeating the owner's request returned the same scan ID. The
+test used PostgreSQL and Redis with synthetic data and made no outbound
+scan requests.
+
 ## Five-minute worker outage, 7 December 2026 UTC
 
 Four synthetic sites submitted 150,000 events in 300.009 seconds with all

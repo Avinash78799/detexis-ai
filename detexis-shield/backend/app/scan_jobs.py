@@ -6,7 +6,7 @@ from sqlalchemy import or_, select, update
 
 from .db import SessionLocal
 from .models import Scan, Site
-from .worker import utc
+from .worker import enqueue_if_room, utc
 
 VERIFICATION_MAX_AGE = timedelta(days=7)
 EXPIRED_SCAN_BATCH_SIZE = 200
@@ -60,9 +60,8 @@ def enqueue_scan(scan_id, redis):
             if job.get_status() in {"queued", "started", "deferred", "scheduled"}:
                 return False
             job.delete()
-        queue.enqueue("app.scan_jobs.run_scan", scan_id, job_id=identity,
-                      job_timeout=45, result_ttl=0)
-        return True
+        return enqueue_if_room(queue, "app.scan_jobs.run_scan", args=(scan_id,),
+                               job_id=identity, timeout=45, result_ttl=0) is not None
 
 
 def expire_pending_scans(now):

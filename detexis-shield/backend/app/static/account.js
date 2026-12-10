@@ -470,7 +470,7 @@ async function refreshSites() {
         results.href = '/app/' + path + '#scan-' + encodeURIComponent(queued.scan_id);
         results.textContent = 'View scan status';
         results.setAttribute('aria-label', 'View scan status for ' + site.domain);
-        status.textContent = 'Scan queued. ';
+        status.textContent = 'Scan requested. ';
         status.append(results);
       } catch (error) {
         if (error.verificationRequired === 'expired' || error.verificationRequired === 'unverified') {
