@@ -66,6 +66,13 @@ data. The fresh PostgreSQL backup restored in isolation and local HTTPS
 readiness passed. The updated Redis image returned seven high-severity OS
 matches, down from ten. Remaining OS advisories need review and patching.
 
+Debian patch candidates for the backend and scanner were rebuilt and
+rescanned. Each removed the ten high-severity matches that had published
+fixes in the audit database. Each still had 47 high-severity matches
+without a listed fix. An isolated restored PostgreSQL rehearsal verified
+HTTPS account access, tenant isolation, sensor ingest, and worker
+processing on the updated backend.
+
 The 10 December installed-library audit found matching third-party Python
 dependency versions across the running API, worker and maintenance
 images. pip-audit checked 38 packages in that shared set and 16 in the
