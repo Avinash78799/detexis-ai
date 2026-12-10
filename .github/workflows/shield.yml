@@ -98,12 +98,20 @@ jobs:
         run: |
           docker compose -p shield-local-https-ci -f docker-compose.yml -f docker-compose.validation.yml -f docker-compose.local-tls.yml --profile localtls config --quiet
           docker run --rm -v "$PWD/Caddyfile.local:/etc/caddy/Caddyfile:ro" caddy:2.11.9 caddy validate --config /etc/caddy/Caddyfile
-      - name: Start disposable API and local TLS proxy
-        run: docker compose -p shield-local-https-ci -f docker-compose.yml -f docker-compose.validation.yml -f docker-compose.local-tls.yml --profile localtls up --build -d --wait api localproxy
+      - name: Start disposable API, maintenance and local TLS proxy
+        run: docker compose -p shield-local-https-ci -f docker-compose.yml -f docker-compose.validation.yml -f docker-compose.local-tls.yml --profile localtls up --build -d --wait api maintenance localproxy
       - name: Verify TLS and authenticated account flow without installing trust
         run: |
           docker cp shield-local-https-ci-localproxy-1:/data/caddy/pki/authorities/local/root.crt "$RUNNER_TEMP/shield-local-root.crt"
           python tools/smoke_local_https.py --ca "$RUNNER_TEMP/shield-local-root.crt" --confirm-disposable-ci-stack
+      - name: Verify clean maintenance shutdown and recovery
+        run: |
+          compose=(docker compose -p shield-local-https-ci -f docker-compose.yml -f docker-compose.validation.yml -f docker-compose.local-tls.yml --profile localtls)
+          container=$("${compose[@]}" ps -q maintenance)
+          "${compose[@]}" stop --timeout 10 maintenance
+          test "$(docker inspect --format '{{.State.ExitCode}}' "$container")" = 0
+          "${compose[@]}" start --wait --wait-timeout 180 maintenance
+          docker exec "$container" python -m app.maintenance_health
       - name: Audit the installed API and scanner image dependencies
         run: |
           docker build --file backend/Dockerfile.scanner --tag shield-ci-scanner .
@@ -117,7 +125,7 @@ jobs:
           "$RUNNER_TEMP/shield-runtime-audit/bin/python" -m pip_audit --strict --no-deps --disable-pip -r "$RUNNER_TEMP/shield-scanner.txt"
       - name: Show failure logs
         if: failure()
-        run: docker compose -p shield-local-https-ci -f docker-compose.yml -f docker-compose.validation.yml -f docker-compose.local-tls.yml --profile localtls logs --tail 60 api localproxy
+        run: docker compose -p shield-local-https-ci -f docker-compose.yml -f docker-compose.validation.yml -f docker-compose.local-tls.yml --profile localtls logs --tail 60 api maintenance localproxy
       - name: Stop disposable CI services
         if: always()
         run: docker compose -p shield-local-https-ci -f docker-compose.yml -f docker-compose.validation.yml -f docker-compose.local-tls.yml --profile localtls stop

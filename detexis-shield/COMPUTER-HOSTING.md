@@ -1,50 +1,18 @@
-21 November: computer hosting declares and runs three healthy normal RQ workers.
-The current release passed an isolated four-site, ten-minute capacity comparison
-at 499.844 accepted events/s with processing p95 5.654 seconds. The earlier
-two-worker failure remains retained. Only the third local worker was added after
-a fresh backup; existing workers, credentials and all table digests were preserved.
-See `MULTITENANT-PERFORMANCE.md` for scope and limits. Embedded-browser registration,
-coverage navigation and three request-inspector submissions passed; full Chrome,
-accessibility and recovery/error-state acceptance remain open.
+# Run Detexis Shield on your computer
 
-15 November: the owner chose local-only operation, without a new public tunnel.
-The previous temporary hostname expired. Existing computer-instance services were
-resumed with their saved volumes/credentials and API/worker readiness verified.
-Local HTTPS passed isolated CI and was activated on Windows; the owner reports
-warning-free Chrome access after reviewing/importing the public root. Automated
-signed-in browser acceptance remains pending. See [LOCAL-HTTPS.md](LOCAL-HTTPS.md).
-The historical public-tunnel commands below are for reference, not authorization
-to start a new public tunnel after this local-only decision.
+The workspace runs at [https://localhost:8443/app](https://localhost:8443/app).
+For an existing installation, open Docker Desktop, then run the following
+command from the `detexis-shield` directory. Include `--with-malware` when the
+optional ClamAV service is installed.
 
-# Run Shield on your computer
+```powershell
+python tools/computer.py resume --local-https
+```
 
-14 November checkpoint: the existing computer instance was restored without
-changing the unrelated Hookpilot services. API, PostgreSQL, Redis, maintenance,
-ClamAV and the worker were verified healthy after fixes. The worker now requests
-a warm restart after three invalid native registrations; its controlled idle
-recovery check passed in about 87 seconds. See `WORKER-RECOVERY.md`. Python
-dependency pins include the dnspython 2.9.2 security update. Current rule-release CI passed
-326 Python tests and twelve Node tests. Version-2 deployment and a controlled
-previous-source rollback passed; current images are explicitly retained. See
-`RULE-RELEASES.md` for the limited rehearsal scope. These are local/CI acceptance results,
-not a continuous availability promise.
-
-Local acceptance on 7 November: the separate instance started with healthy API,
-database, Redis, worker and maintenance services. `http://127.0.0.1:8000/ready`
-returned `{"ok":true}`. Backup creation and restoration into a separate rehearsal
-database at migration `0008` succeeded. The fresh instance had no customer traffic;
-this is schema recovery evidence, not an off-device disaster recovery test.
-The current suite passed 265 Python tests (one integration skip) and seven Node
-tests. After explicit owner approval, a temporary Cloudflare HTTPS tunnel was
-started. Its public `/ready` endpoint returned healthy, and a real browser opened
-the HTTPS workspace with account creation enabled. The assigned URL is saved in
-the private task outputs file `computer-public-url.txt`; it is not a stable URL.
-
-This is the owner's chosen hosting target. No cloud VM, card or paid plan is
-required. The computer, Docker Desktop, internet connection and power must remain
-available while other websites use it. Sleep, shutdown, Docker exit and internet
-outages interrupt monitoring. Sensors fail open and may drop events during an
-outage; do not promise continuous coverage or replay of every request.
+Keep Docker running and the computer awake while monitoring. A Python app
+running directly on the same computer can send events to this loopback address.
+Remote websites and applications on other computers need a reachable Shield
+origin. See [release readiness](RELEASE-READINESS.md) for deployment evidence.
 
 ## Start the separate instance
 
@@ -66,14 +34,6 @@ On an existing installation, use `resume` to keep the deployed images and
 settings. To intentionally build from the checkout, run
 `python tools/computer.py start --local-https --rebuild`.
 
-After a reboot or deliberate stop, resume the existing release:
-
-```powershell
-python tools/computer.py resume --local-https
-python tools/computer.py status
-```
-
-Add `--with-malware` if you already set up ClamAV and want to resume it too.
 With `--local-https`, resume also verifies the certificate for `localhost` and
 requests `https://localhost:8443/ready` through the proxy. It uses system trust
 by default. If Python needs a separate trust file, pass `--ca-file` followed by
@@ -113,28 +73,22 @@ single-worker run failed.
 This is a measured configuration, not a capacity guarantee for every computer,
 traffic pattern or enabled feature. See `MULTITENANT-PERFORMANCE.md`.
 
-## Open the account UI over HTTPS
+## Connect a website from the local workspace
 
-The local HTTP endpoint supports diagnostics; account actions require HTTPS.
-For a temporary public demonstration, run the installed official cloudflared:
-
-```powershell
-cloudflared tunnel --url http://127.0.0.1:8000 --no-autoupdate
-```
-
-Open the HTTPS `trycloudflare.com` URL printed by that process. This exposes the
-Shield application publicly, including its authenticated APIs, while the tunnel
-and computer are running. Do not publish datastore ports or router port forwards.
-Use synthetic data until the deployment checks and operator/privacy arrangements
-are complete. Create your account, save the one-use recovery code privately, add
-your hostname, and follow `/app/install`. Never paste sensor keys in browser code.
-
-The temporary URL changes when the tunnel restarts. Owners must update
-`SHIELD_URL` and restart their sensor applications then. This is unsuitable for
-an unattended stable real-site trial unless you accept and manage that limitation.
-A stable named tunnel needs an account and suitable DNS hostname configuration;
-no domain purchase, card or paid service is authorized by this guide. Retain a
-local/private deployment if no suitable stable hostname is available.
+1. On first installation, export and review the local HTTPS certificate and
+   follow the trust instructions for your browser. [Local HTTPS setup](LOCAL-HTTPS.md)
+2. Open [the workspace](https://localhost:8443/app), create an account and save
+   the one-use recovery code privately.
+3. Add a website you operate. Save its sensor key privately and follow the
+   [installation guide](https://localhost:8443/app/install) in your signed-in
+   workspace to configure the middleware in your FastAPI, Starlette or Flask app.
+   Follow the Python certificate instructions in the local HTTPS guide if needed.
+4. Restart that application and open an ordinary page on it. Choose **Check
+   sensor connection** for the website in Shield. Batches normally flush within
+   three seconds and the first heartbeat typically arrives after about a minute.
+   Confirm the request in the site's activity feed.
+5. To run a domain scan, follow the separate domain-ownership check in the
+   workspace. Local sensor operation and domain verification use separate checks.
 
 ## Check operations and back up
 

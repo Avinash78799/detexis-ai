@@ -1,4 +1,4 @@
-# Release readiness: 10 December 2026
+# Release readiness: 11 December 2026
 
 The complete product goal is **not achieved**. Implemented code, local tests and
 temporary demonstrations do not prove a continuously operated public service.
@@ -10,6 +10,13 @@ of a fresh backup. PostgreSQL table digests, Redis and the other existing
 services were preserved. The backend uses rules only pending independent
 classifier validation. The owner does not have a real pilot site yet.
 An off-device backup restore is still unverified.
+
+During an idle-queue restart check on 11 December, the maintenance service
+handled Docker's stop signal and exited successfully in 1.14 seconds,
+including Compose overhead. The normal local resume command brought the
+service and all three stopped workers back on their deployed images.
+HTTPS readiness passed, the queue was empty and PostgreSQL table checksums
+matched. The API, database and proxy stayed running during the exercise.
 
 24 November status check: the worktree was clean at application/tool checkpoint
 `398052316dd49a95197141b39dc5c41dc90ef755`; all four jobs in

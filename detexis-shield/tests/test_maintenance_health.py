@@ -1,4 +1,5 @@
 from types import SimpleNamespace
+from threading import Event
 
 import pytest
 
@@ -40,28 +41,36 @@ def test_health_is_scoped_to_container_and_expires(isolated_redis, monkeypatch):
 
 
 def test_recovery_runs_between_full_cycles_and_retries_on_failure(monkeypatch, caplog):
-    class EndLoop(Exception):
-        pass
-
     now = 0
     full_cycles, recovery_passes = [], []
 
-    def sleep(seconds):
+    def wait(seconds):
         nonlocal now
         now += seconds
-        if now > 65:
-            raise EndLoop
 
     def recover():
         recovery_passes.append(now)
         if now == 5:
             raise RuntimeError("Temporary queue failure")
 
-    monkeypatch.setattr(maintenance, "time", SimpleNamespace(monotonic=lambda: now, sleep=sleep))
+    monkeypatch.setattr(maintenance, "time", SimpleNamespace(monotonic=lambda: now))
     monkeypatch.setattr(maintenance, "run_once", lambda: full_cycles.append(now))
     monkeypatch.setattr(maintenance, "recover_events", recover)
-    with pytest.raises(EndLoop):
-        maintenance.run_forever()
+    maintenance.run_forever(SimpleNamespace(is_set=lambda: now > 65, wait=wait))
     assert full_cycles == [0, 60]
     assert recovery_passes == [*range(5, 60, 5), 65]
     assert "Event recovery failed" in caplog.text
+
+
+def test_shutdown_finishes_current_pass_without_starting_another(monkeypatch):
+    stop = Event()
+    completed = []
+
+    def finish_cycle():
+        stop.set()
+        completed.append(True)
+
+    monkeypatch.setattr(maintenance, "run_once", finish_cycle)
+    monkeypatch.setattr(maintenance, "recover_events", lambda: pytest.fail("unexpected recovery"))
+    maintenance.run_forever(stop)
+    assert completed == [True]

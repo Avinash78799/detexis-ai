@@ -1,8 +1,10 @@
 """Recover request jobs frequently, with the full maintenance cycle once a minute."""
 import logging
 import os
+import signal
 import time
 from datetime import datetime, timedelta, timezone
+from threading import Event as StopEvent
 
 from sqlalchemy import delete, select
 
@@ -77,9 +79,9 @@ def run_once():
     record_success(get_redis(), retention_days)
 
 
-def run_forever():
+def run_forever(stop):
     next_full_cycle = time.monotonic()
-    while True:
+    while not stop.is_set():
         now = time.monotonic()
         if now >= next_full_cycle:
             next_full_cycle = now + MAINTENANCE_INTERVAL_SECONDS
@@ -92,12 +94,15 @@ def run_forever():
                 recover_events()
             except Exception:
                 logging.error("Event recovery failed; will retry on the next pass")
-        time.sleep(RECOVERY_INTERVAL_SECONDS)
+        stop.wait(RECOVERY_INTERVAL_SECONDS)
 
 
 if __name__ == "__main__":
     from .maintenance_health import progress_key
     from .redis_store import get_redis
+    # Docker sends SIGTERM to this process as PID 1. Finish the current pass.
+    stop = StopEvent()
+    signal.signal(signal.SIGTERM, lambda signum, frame: stop.set())
     # A restarted process must earn its own healthy status.
     get_redis().delete(progress_key())
-    run_forever()
+    run_forever(stop)
