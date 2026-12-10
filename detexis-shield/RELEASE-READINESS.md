@@ -1,8 +1,15 @@
-# Release readiness: 24 November 2026
+# Release readiness: 10 December 2026
 
 The complete product goal is **not achieved**. Implemented code, local tests and
 temporary demonstrations do not prove a continuously operated public service.
 The percentage previously discussed was an effort estimate, not a release gate.
+
+The loopback HTTPS instance is running on the updated API, three workers,
+maintenance service, and scanner. The rollout followed an isolated restore
+of a fresh backup. PostgreSQL table digests, Redis and the other existing
+services were preserved. The backend uses rules only pending independent
+classifier validation. The owner does not have a real pilot site yet.
+An off-device backup restore is still unverified.
 
 24 November status check: the worktree was clean at application/tool checkpoint
 `398052316dd49a95197141b39dc5c41dc90ef755`; all four jobs in
@@ -72,6 +79,9 @@ fixes in the audit database. Each still had 47 high-severity matches
 without a listed fix. An isolated restored PostgreSQL rehearsal verified
 HTTPS account access, tenant isolation, sensor ingest, and worker
 processing on the updated backend.
+The updated images were activated after CA-verified HTTPS checks, and the
+Dockerfile update passed [GitHub Actions run 48563740825](https://github.com/Avinash78799/detexis-ai/actions/runs/48563740825).
+Local activation evidence is in `outputs/debian-refresh-20261210-runtime.json`.
 
 The 10 December installed-library audit found matching third-party Python
 dependency versions across the running API, worker and maintenance
