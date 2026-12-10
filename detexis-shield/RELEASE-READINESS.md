@@ -57,6 +57,12 @@ full-day packet downloads are required from the owner.
 
 ## Release gates
 
+Optional alert configuration errors no longer stop the maintenance cycle.
+The outbox preserves pending deliveries for affected sites and continues
+processing other valid sites. Outbound SMTP requires a trusted certificate
+matching its host. The PostgreSQL rehearsal used a stub destination and
+verified that maintenance remained healthy with invalid configuration.
+
 On 10 December, the actual local Detexis Flask entry used installed SDK
 0.1.4 to send telemetry to an isolated copy of the deployed backend with
 PostgreSQL, Redis and RQ. Verified HTTPS covered the site-specific
