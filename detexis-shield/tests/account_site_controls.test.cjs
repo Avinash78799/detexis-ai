@@ -61,6 +61,16 @@ test('a scan refused after proof expiry offers verification in place', async () 
   assert.match(second.children[1].textContent, /Domain verification expired/);
 });
 
+test('a scan cooldown shows the remaining wait and a site-scoped history link', async () => {
+  const app = await workspace(() => {
+    throw Object.assign(new Error('Wait before requesting another scan'), {status:429,retryAfterSeconds:95});
+  }, undefined, [{id:'a',domain:'first.example',verified:true}]);
+  await app.named('Run security scan for first.example').handlers.click();
+  const history = app.named('View scan history for first.example');
+  assert.equal(history.href, '/app/sites/a#scans');
+  assert.ok(app.created.some(item => item.textContent === 'Try again in 2 minutes. '));
+});
+
 test('site actions have distinct names and connection panels expose loading, failure and retry', async () => {
   let reject, succeed = false;
   const app = await workspace(() => succeed ? {

@@ -74,14 +74,16 @@ def test_manual_scan_ignores_stale_requests_but_retains_cooldown():
     site_id, key = make_site("scan-cooldown-after-verification.example.test")
     with SessionLocal() as db:
         db.get(Site, site_id).verified_at = now-timedelta(minutes=1)
-        previous = Scan(site_id=site_id, created_at=now-timedelta(minutes=2), status="complete")
+        previous = Scan(site_id=site_id, created_at=now-timedelta(minutes=58), status="complete")
         stale = Scan(site_id=site_id, created_at=now-timedelta(minutes=3))
         db.add_all([previous, stale])
         db.commit()
         previous_id, stale_id = previous.id, stale.id
     with TestClient(app) as client:
         headers = {"X-API-Key": key}
-        assert client.post("/v1/scans", headers=headers).status_code == 429
+        limited = client.post("/v1/scans", headers=headers)
+        assert limited.status_code == 429
+        assert 110 <= int(limited.headers["Retry-After"]) <= 120
         with SessionLocal() as db:
             db.get(Scan, previous_id).created_at = now-timedelta(hours=2)
             db.commit()

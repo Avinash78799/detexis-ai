@@ -479,6 +479,15 @@ async function refreshSites() {
           updateSiteState();
           showVerification(true);
           status.textContent = 'Confirm your published domain proof before requesting another scan.';
+        } else if (error.status === 429 && error.retryAfterSeconds > 0) {
+          const minutes = Math.ceil(error.retryAfterSeconds / 60);
+          const wait = error.retryAfterSeconds < 60 ? 'less than a minute' : minutes + (minutes === 1 ? ' minute' : ' minutes');
+          const history = document.createElement('a');
+          history.href = '/app/' + path + '#scans';
+          history.textContent = 'View scan history';
+          history.setAttribute('aria-label', 'View scan history for ' + site.domain);
+          status.textContent = 'Try again in ' + wait + '. ';
+          status.append(history);
         } else {
           status.textContent = error.message;
         }

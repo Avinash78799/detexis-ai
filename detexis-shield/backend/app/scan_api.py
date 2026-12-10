@@ -1,5 +1,6 @@
 import hashlib
 import hmac
+from math import ceil
 import secrets
 import os
 import httpx
@@ -79,7 +80,8 @@ def request_scan(site=Depends(legacy_site), db=Depends(get_db), redis=Depends(ge
     site = db.scalar(select(Site).where(Site.id == site.id).with_for_update().execution_options(populate_existing=True))
     if site is None:
         raise HTTPException(404, "Website not found")
-    state = verification_status(site, datetime.now(timezone.utc))
+    now = datetime.now(timezone.utc)
+    state = verification_status(site, now)
     if state != "verified":
         raise HTTPException(403, "recent domain ownership verification required",
                             headers={"X-Shield-Verification-Required": state})
@@ -89,8 +91,11 @@ def request_scan(site=Depends(legacy_site), db=Depends(get_db), redis=Depends(ge
     if pending:
         record = pending
     else:
-        if recent and utc(recent.created_at) > datetime.now(timezone.utc) - timedelta(hours=1):
-            raise HTTPException(429, "scan cooldown", headers={"Retry-After": "3600"})
+        if recent:
+            remaining = (utc(recent.created_at) + timedelta(hours=1) - now).total_seconds()
+            if remaining > 0:
+                raise HTTPException(429, "Wait before requesting another scan",
+                                    headers={"Retry-After": str(ceil(remaining))})
         record = Scan(site_id=site.id)
         db.add(record)
     db.commit()

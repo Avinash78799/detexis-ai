@@ -57,6 +57,10 @@ full-day packet downloads are required from the owner.
 
 ## Release gates
 
+The workspace now reports the remaining scan cooldown and links to the
+website's scan history. A mobile Chrome fixture exercised the real owner
+endpoint and followed the history link using keyboard controls.
+
 Optional alert configuration errors no longer stop the maintenance cycle.
 The outbox preserves pending deliveries for affected sites and continues
 processing other valid sites. Outbound SMTP requires a trusted certificate

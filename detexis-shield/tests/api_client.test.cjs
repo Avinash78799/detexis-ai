@@ -58,6 +58,14 @@ test('a scan refusal can signal proof expiry without invalidating the session', 
   await assert.rejects(api.request('sites/fixture/scans', {}), {status:403, sessionInvalid:false, verificationRequired:'expired'});
 });
 
+test('preserves the scan cooldown duration from the server', async () => {
+  const api = client(async () => ({
+    ...response(429, {detail:'Wait before requesting another scan'}),
+    headers: new Headers({'Retry-After':'95'}),
+  }));
+  await assert.rejects(api.request('sites/fixture/scans', {}), {status:429, retryAfterSeconds:95});
+});
+
 test('deletion server failure reports uncertain completion without retry', async () => {
   let calls = 0;
   const api = client(async () => {calls++; return response(503);});

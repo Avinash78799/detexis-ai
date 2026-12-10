@@ -22,6 +22,8 @@ window.shieldApi = async function(path, body, csrf = '') {
     error.status = response.status;
     error.sessionInvalid = response.headers?.get('X-Shield-Session-Invalid') === '1';
     error.verificationRequired = response.headers?.get('X-Shield-Verification-Required');
+    const retryAfter = response.headers?.get('Retry-After');
+    if (response.status === 429 && /^\d{1,8}$/.test(retryAfter)) error.retryAfterSeconds = Number(retryAfter);
     if (response.status >= 500) {
       if (body !== undefined) error.message = 'The action could not be confirmed. It may have completed; refresh before retrying.';
       if (path === 'account/delete') error.message = 'Account removal could not be confirmed. Refresh before retrying.';
