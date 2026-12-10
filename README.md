@@ -3,6 +3,10 @@
 Detexis Shield is the active product. This branch prepares migration from the old
 manual network-feature prediction form to evidence-based website monitoring.
 
+Watch a site owner follow a canary alert from the live request feed to a saved
+incident review. The 37-second recording uses the local application and
+synthetic telemetry. [Watch the demo](detexis-shield/demo/Detexis-Shield-demo.mp4)
+
 - The root Flask app is a lightweight entry point for the existing Vercel domain.
 - **Detexis Shield**, the sensor and monitoring backend, lives in
   [detexis-shield/](detexis-shield/README.md).
