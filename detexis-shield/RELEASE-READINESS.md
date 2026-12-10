@@ -57,6 +57,14 @@ full-day packet downloads are required from the owner.
 
 ## Release gates
 
+On 10 December, the actual local Detexis Flask entry used installed SDK
+0.1.4 to send telemetry to an isolated copy of the deployed backend with
+PostgreSQL, Redis and RQ. Verified HTTPS covered the site-specific
+preflight, processed event, configured canary alert, first heartbeat,
+stored query redaction, and key revocation while the host stayed available.
+The rehearsal covered synthetic traffic on the local entry. Report:
+`outputs/shield-perf-current-detexis-64cedafc89/pilot.json`.
+
 On 8 December, the local API, three workers and maintenance were aligned
 to the same backend image from commit `9b2757c`. The exact image passed a
 ten-minute HTTPS test with four synthetic sites and 300,000 workload events

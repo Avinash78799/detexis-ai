@@ -54,14 +54,23 @@ certificate described in the local HTTPS guide. The Python environment needs
 Shield SDK 0.1.4 and Waitress. [Local HTTPS](detexis-shield/LOCAL-HTTPS.md#python-sensor-certificate-trust)
 
 ```sh
-python detexis-shield/tools/check_sensor_setup.py
+python detexis-shield/tools/check_sensor_setup.py --expected-site SITE_ID
 python run_local_sensor.py --port 8080
 ```
 
-The first command checks certificate trust and whether the key can read the
-site's sensor configuration. Run it with the same settings as the launcher.
+Replace `SITE_ID` with `site.id` from **Download site summary** on the
+site dashboard. The first command checks certificate trust and verifies
+that the key belongs to that site. Run it with the same settings as the launcher.
 Open `http://127.0.0.1:8080`, then use **Check sensor connection** for the local site.
 This launch mode is separate from Vercel and the archived experiment.
+
+The 10 December rehearsal ran this launcher with SDK 0.1.4 against a
+separate, loopback HTTPS Shield stack using PostgreSQL, Redis and RQ. It
+verified the site-specific key, a processed request, the first heartbeat,
+stored query redaction, and an in-app incident from a configured canary.
+Revoking the key caused preflight to refuse it while the Flask entry
+still served requests. The test used a disposable account and synthetic
+traffic. The fixture was removed after the check.
 
 ## Preservation and rollback
 
