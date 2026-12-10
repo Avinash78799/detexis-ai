@@ -122,7 +122,7 @@ def test_dashboard_scan_results_explain_status_and_coverage_to_the_owner():
         assert html.index("Session cookie attributes") < html.index("TLS certificate and connection")
         assert "Review &lt;cookie&gt; attributes" in html and "Review <cookie> attributes" not in html
         assert "Configuration score unavailable." in html and "None/100" not in html
-        assert "Waiting for scan results" in html
+        assert "Shield has saved the scan request" in html
         assert "Shield could not complete this scan" in html
 
 
@@ -199,6 +199,14 @@ def test_owner_dashboard_distinguishes_installation_and_processing_states():
         feed = client.get(path + "/feed").text
         assert "/newer-completed-request" in feed
         assert "ask your Shield operator to check the workers" in feed
+        for _ in range(49):
+            seed(site["id"], "/processed", processed_at=datetime.now(timezone.utc))
+        older = client.get(path + "/feed").text
+        assert "/first-request" not in older
+        assert "Earlier requests for this website are still awaiting analysis" in older
+        assert "oldest pending request for this website has waited more than a minute" in older
+        foreign, _ = make_site("dashboard-connection-foreign.test")
+        seed(foreign, "/private-other-site", received_at=datetime.now(timezone.utc) - timedelta(minutes=3))
         with SessionLocal() as db:
             db.get(Event, (event_id, site["id"])).processed_at = datetime.now(timezone.utc)
             db.commit()

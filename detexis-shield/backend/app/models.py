@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime, timezone
-from sqlalchemy import String, Integer, DateTime, ForeignKey, JSON, Index, UniqueConstraint, text
+from sqlalchemy import String, Integer, DateTime, ForeignKey, JSON, Index, UniqueConstraint, select, text
 from sqlalchemy.orm import Mapped, mapped_column
 from .db import Base
 
@@ -75,6 +75,11 @@ class Event(Base):
         Index("ix_events_site_connection", "site_id", "received_at", postgresql_include=["processed_at"]),
         Index("ix_events_received", "received_at"),
     )
+
+    @classmethod
+    def oldest_pending_at(cls, site_id):
+        return (select(cls.received_at).where(cls.site_id == site_id, cls.processed_at.is_(None))
+                .order_by(cls.received_at).limit(1).correlate(None).scalar_subquery())
 
 
 class Incident(Base):

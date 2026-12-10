@@ -71,20 +71,22 @@ def context(db, site):
         "sent": "Delivered externally",
         "failed": "External delivery failed",
     }.get(latest_alert, "No attempts recorded")
-    events = db.scalars(select(Event).where(Event.site_id == site.id)
-                        .order_by(Event.received_at.desc()).limit(50)).all()
-    pending_events = [event for event in events if event.processed_at is None]
+    # The feed and the site's oldest pending request share one database snapshot.
+    rows = db.execute(select(Event, Event.oldest_pending_at(site.id).label("oldest_pending_at"))
+                      .where(Event.site_id == site.id).order_by(Event.received_at.desc()).limit(50)).all()
+    events = [row.Event for row in rows]
+    oldest_pending = rows[0].oldest_pending_at if rows else None
     if not events:
         traffic_status = "waiting"
-    elif not pending_events:
+    elif oldest_pending is None:
         traffic_status = "processed"
     else:
-        # The feed is newest first. A newer completion can precede older pending work.
-        traffic_status = "delayed" if age(pending_events[-1].received_at) > timedelta(minutes=1) else "pending"
+        traffic_status = "delayed" if age(oldest_pending) > timedelta(minutes=1) else "pending"
     return {"site": site,
             "sensor_status": sensor_status, "verification_status": verification[verification_status(site, now)],
             "external_delivery": external_delivery,
-            "traffic_status": traffic_status, "pending_count": len(pending_events), "events": events,
+            "traffic_status": traffic_status, "pending_count": sum(event.processed_at is None for event in events),
+            "events": events,
             "incidents": db.scalars(select(Incident).where(Incident.site_id == site.id).order_by(Incident.last_seen.desc()).limit(20)).all(),
             "scans": db.scalars(select(Scan).where(Scan.site_id == site.id).order_by(Scan.created_at.desc()).limit(5)).all()}
 

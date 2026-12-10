@@ -13,9 +13,13 @@
 Install and start the Python sensor, then open a page on your site. <a href="/app/install">Open the sensor installation guide</a>.
 {% elif traffic_status == 'waiting' %}
 The sensor has checked in, but Shield has no recent request events. Open a page on the monitored site and refresh this feed.
-{% elif pending_count %}
+{% elif traffic_status in ('pending', 'delayed') %}
+{% if pending_count %}
 {{ pending_count }} {{ 'request is' if pending_count == 1 else 'requests are' }} awaiting analysis in this feed.
-{% if traffic_status == 'delayed' %}The oldest pending request shown has waited more than a minute. If this continues, ask your Shield operator to check the workers.{% endif %}
+{% else %}
+The requests shown are processed. Earlier requests for this website are still awaiting analysis.
+{% endif %}
+{% if traffic_status == 'delayed' %}The oldest pending request for this website has waited more than a minute. If this continues, ask your Shield operator to check the workers.{% endif %}
 {% else %}
 Shield analyzed all requests shown. Review any findings in the feed below.
 {% endif %}

@@ -57,6 +57,11 @@ full-day packet downloads are required from the owner.
 
 ## Release gates
 
+The request feed reports a site's oldest pending activity even when it is
+outside the 50 displayed requests. A restored PostgreSQL fixture with
+300,004 events confirmed the delayed and clear states, use of a pending
+index, and refusal of access by a different owner.
+
 The workspace now reports the remaining scan cooldown and links to the
 website's scan history. A mobile Chrome fixture exercised the real owner
 endpoint and followed the history link using keyboard controls.

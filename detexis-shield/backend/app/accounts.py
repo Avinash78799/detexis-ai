@@ -377,9 +377,7 @@ def connection_status(site_id: str, user=Depends(owner), db=Depends(get_db)):
         return max(0, (now - stamp).total_seconds())
 
     # Read both observations in one snapshot with bounded, tenant-scoped lookups.
-    oldest_pending = select(Event.received_at).where(
-        Event.site_id == site.id, Event.processed_at.is_(None)
-    ).order_by(Event.received_at).limit(1).correlate(None).scalar_subquery()
+    oldest_pending = Event.oldest_pending_at(site.id)
     latest = db.execute(select(Event.received_at, Event.processed_at, oldest_pending.label("oldest_pending_at")).where(
         Event.site_id == site.id).order_by(Event.received_at.desc()).limit(1)).first()
     pending_at = latest.oldest_pending_at if latest else None
