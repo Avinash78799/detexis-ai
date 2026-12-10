@@ -57,6 +57,15 @@ full-day packet downloads are required from the owner.
 
 ## Release gates
 
+The 10 December OS-package audit checked the local API, worker, maintenance,
+scanner, Caddy, ClamAV, PostgreSQL and Redis images. Trivy found high-severity
+advisories but no critical matches in the examined packages. Redis was
+running on unsupported Alpine 3.21. The local instance was upgraded from
+Redis 7.4.10 to 7.4.12 on Alpine 3.22.8, preserving its volume and PostgreSQL
+data. The fresh PostgreSQL backup restored in isolation and local HTTPS
+readiness passed. The updated Redis image returned seven high-severity OS
+matches, down from ten. Remaining OS advisories need review and patching.
+
 The 10 December installed-library audit found matching third-party Python
 dependency versions across the running API, worker and maintenance
 images. pip-audit checked 38 packages in that shared set and 16 in the
