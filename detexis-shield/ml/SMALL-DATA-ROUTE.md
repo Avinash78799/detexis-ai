@@ -4,11 +4,10 @@ Owner decision, 22 November: remaining multi-gigabyte downloads are impractical.
 Do not require the owner to download the rest of CIC's full-day captures. Existing
 Monday/CSV/CSIC files and their completed audits remain retained.
 
-The official [CIC-IDS2017 description](https://www.unb.ca/cic/datasets/ids-2017.html)
-lists Thursday's capture as 7.8 GB and identifies the web-attack periods. This is
-smaller than some reported downloads, but still large; neither the other capture
-days nor the entire dataset is needed just to investigate HTTP attacks. No
-replacement download or remote packet extraction has yet been validated.
+On 11 December, four 8 MiB HTTP byte ranges from Thursday's capture supplied
+enough data to compare the running stateless rules with selected labeled flows.
+The audit records the exact offsets, hashes, exclusions and results.
+[Thursday comparison](CIC-DOWNLOAD-AUDIT.md#four-thursday-windows)
 
 Use the already-audited CSIC request corpus and Monday replay for development
 regressions, preserving their provenance/label limitations. Do not invent session

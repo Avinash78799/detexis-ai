@@ -11,6 +11,15 @@ services were preserved. The backend uses rules only pending independent
 classifier validation. The owner does not have a real pilot site yet.
 An off-device backup restore is still unverified.
 
+On 11 December a temporary synthetic owner on the installed HTTPS stack
+connected a local Flask app through Shield's WSGI sensor. An ordinary request
+returned 200 and a canary request returned 404. The worker produced an incident
+visible to the owner after 5.12 seconds, and a saved review note survived a
+fresh read. Deleting the synthetic account invalidated its session and sensor
+key. The [Thursday capture comparison](ml/CIC-DOWNLOAD-AUDIT.md#four-thursday-windows)
+also completed using bounded downloads. Request-level classifier validation
+and permissioned real-site adoption remain open.
+
 During an idle-queue restart check on 11 December, the maintenance service
 handled Docker's stop signal and exited successfully in 1.14 seconds,
 including Compose overhead. The normal local resume command brought the

@@ -1,0 +1,81 @@
+{
+  "source_revision": "70bac6246d99cf046186a02e1cce6883e2ffe7ea",
+  "source_size_bytes": 8302500180,
+  "source_pcap_lfs_sha256": "38f8b1bb276849bf1721f7c4de22bebfa7f59a74e52286d4c0a37edbb118fe01",
+  "flow_archive_sha256": "7bdbef286f8893f31c6db12105fa097fa5c2dcc6733179037a08129d150ea27a",
+  "rule_fingerprint": "3ff122d2223ebc19229a0d307d2bace1571d75a7b1ac9be4db9406bf1ddc7f84",
+  "windows": [
+    {
+      "utc_target": "12:05",
+      "range_start": 26807344,
+      "range_length": 8388608,
+      "first_epoch": 1499342676.720608,
+      "last_epoch": 1499342700.493851,
+      "source_first_complete_block": 26808084,
+      "source_end_exclusive": 35195564,
+      "packets": 9042,
+      "range_sha256": "fca04b53ebd7d02e085b718f5fce362884e46f8f0d53db77973a2afde32d264e",
+      "pcap_sha256": "c2c0c28892980364cbd7cd6580f577027c1344895b5810baf6448b0ea24aa88c"
+    },
+    {
+      "utc_target": "12:40",
+      "range_start": 3735488552,
+      "range_length": 8388608,
+      "first_epoch": 1499344793.057117,
+      "last_epoch": 1499344837.900182,
+      "source_first_complete_block": 3735490020,
+      "source_end_exclusive": 3743876764,
+      "packets": 12537,
+      "range_sha256": "fd7e210079c0aa8a89c0be1e8cfb1bb43a7ef151f119bd2651832433a5925fee",
+      "pcap_sha256": "c52a6abbba1be021580b9b282a5ec07dd013a964764a0ea4459397f81a3cedd6"
+    },
+    {
+      "utc_target": "13:25",
+      "range_start": 4702948548,
+      "range_length": 8388608,
+      "first_epoch": 1499347402.427287,
+      "last_epoch": 1499347510.262347,
+      "source_first_complete_block": 4702949452,
+      "source_end_exclusive": 4711337076,
+      "packets": 14617,
+      "range_sha256": "fb1f12ff7210052b7c50ceb3019e78876e89f5f1154171801a09a60ed8bfc74c",
+      "pcap_sha256": "6c5454837c2de2c384e4387ab2910767d7b97b6258f9c61c4241905fd00eb905"
+    },
+    {
+      "utc_target": "13:41",
+      "range_start": 4851937904,
+      "range_length": 8388608,
+      "first_epoch": 1499348428.064186,
+      "last_epoch": 1499348471.343102,
+      "source_first_complete_block": 4851942060,
+      "source_end_exclusive": 4860326460,
+      "packets": 12046,
+      "range_sha256": "1682571d03da4abecfa009a8b5144a023dd8ae712d31a0705db7568f0c545001",
+      "pcap_sha256": "7f2503db4c0259402a47d5b9395eb4876a083ce027863e71cae822d409575bf9"
+    }
+  ],
+  "http_request_frames": 655,
+  "ambiguous_fields": 26,
+  "ambiguous_flow": 359,
+  "projected_by_window": {
+    "12:05": 10,
+    "12:40": 278,
+    "13:25": 239,
+    "13:41": 102
+  },
+  "unique_matches_by_flow_label": {
+    "BENIGN": {
+      "requests": 204,
+      "stateless_rule_match": 0
+    },
+    "Brute Force": {
+      "requests": 20,
+      "stateless_rule_match": 0
+    },
+    "XSS": {
+      "requests": 46,
+      "stateless_rule_match": 23
+    }
+  },
+  "classifier_evaluated": false
+}

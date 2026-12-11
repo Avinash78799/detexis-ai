@@ -225,3 +225,42 @@ SHA256: `21d0d6712adb271abf7a0a64ad7f434b70f46d30704274330c7535c900bc246f`.
 attack request was extracted, flow label joined, timestamp invented or model
 trained/enabled. Independent benign traffic and cross-dataset ML evaluation
 remain separate release requirements.
+
+## Four Thursday windows
+
+On 11 December we retrieved four 8 MiB byte ranges from a pinned mirror of
+Thursday's 8,302,500,180-byte capture. Small offset probes located each time
+window. The first 92 bytes of the capture supply the section and Ethernet
+interface headers. Append the complete packet blocks in each manifest entry,
+from `source_first_complete_block` up to `source_end_exclusive`, to reproduce
+each window. The manifest gives SHA-256 hashes for the downloaded ranges and
+reconstructed files. Whole-capture checksum verification requires the full
+file. [Mirror revision](https://huggingface.co/datasets/bvsam/cic-ids-2017/tree/70bac6246d99cf046186a02e1cce6883e2ffe7ea/pcap)
+· [Window manifest and aggregate results](cic-thursday-windows.json)
+
+We selected 12:05, 12:40, 13:25 and 13:41 UTC to cover ordinary traffic and
+the three published morning attack periods. This targeted sampling omits most
+of Thursday. The four windows contain 48,242 complete packets. TShark 4.4.19
+ran offline with TCP out-of-order reassembly enabled and selected HTTP request
+frames. Of 655 frames, 26 had ambiguous fields. The other 629 observations
+could be projected through Shield's URL and user-agent processing.
+[CIC-IDS2017 collection schedule](https://www.unb.ca/cic/datasets/ids-2017.html)
+
+For each observation we compared TCP protocol, both IP/port endpoints and
+capture time against the Thursday morning generated flow CSV. The source
+records start times to the minute. The candidate interval extends from that
+minute through the possible next 60 seconds plus the reported flow duration.
+Adding three hours to the CSV clock gave 270 unique candidates. Adding zero
+or four hours gave zero unique candidates. The other 359 observations had
+multiple candidates at the three-hour offset and were excluded.
+
+| Source label of the single candidate flow | HTTP observations | Matched a stateless rule |
+| --- | ---: | ---: |
+| Benign | 204 | 0 |
+| Brute force | 20 | 0 |
+| XSS | 46 | 23 |
+
+No observation had a unique SQL-injection flow association. Multiple requests
+can share a flow and its label. The comparison exercises the stateless rules
+with unknown response status. Stateful login detection, deployed classifier
+performance and per-request attack labels require different evidence.
