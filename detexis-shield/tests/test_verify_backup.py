@@ -1,6 +1,8 @@
 import hashlib
 import importlib.util
 from pathlib import Path
+import sys
+from types import SimpleNamespace
 
 import pytest
 
@@ -76,6 +78,33 @@ def test_schema_requires_objects_from_the_archive_revision():
     schema["invalid_indexes"] = 1
     with pytest.raises(RuntimeError, match="invalid indexes"):
         tool.check_schema(schema, "0012")
+
+
+def test_restore_rejects_a_different_source_fingerprint(monkeypatch, tmp_path):
+    archive = tmp_path / "backup.dump"
+    archive.write_bytes(b"PGDMPtest archive")
+    expected = {"events": {"rows": 1, "sha256": "a" * 64}}
+    actual = {"events": {"rows": 1, "sha256": "b" * 64}}
+    schema = {"revision": "0004", "tables": sorted(tool.REQUIRED_TABLES), "indexes": [],
+              "browser_sessions": 0, "invalid_constraints": 0, "invalid_indexes": 0}
+    stopped = []
+
+    def docker(*args, **kwargs):
+        if args[0] == "run":
+            return 0, "b" * 64
+        if "psql" in args:
+            return 0, tool.json.dumps(schema)
+        if args[0] == "stop":
+            stopped.append(args[-1])
+        return 0, ""
+
+    monkeypatch.setattr(tool, "docker", docker)
+    monkeypatch.setitem(sys.modules, "rehearse_fixture_restore",
+                        SimpleNamespace(fingerprint=lambda *_: actual))
+    with pytest.raises(RuntimeError, match="differ from the trusted source"):
+        tool.verify_backup(archive, expected_fingerprint=expected)
+    assert stopped == ["b" * 64]
+
 
 def test_restore_failure_stops_only_the_temporary_database(monkeypatch, tmp_path):
     payload = b"PGDMPtest archive"

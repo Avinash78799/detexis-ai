@@ -4,6 +4,7 @@ Creates one synthetic account in the dedicated test project's database. Trusts
 only the supplied public CA file within this process; preserves verification.
 """
 import argparse
+from datetime import datetime, timezone
 import json
 from pathlib import Path
 import secrets
@@ -61,6 +62,23 @@ def main():
         assert client.get("/app/api/session").status_code == 401
         assert client.get("/v1/config", headers=key_headers).status_code == 401
         assert client.post("/app/api/login", headers={"Origin":ORIGIN}, json=body).status_code == 401
+
+        # Populate the disposable source for the separate-runner restore test.
+        fixture = client.post("/app/api/register", headers={"Origin": ORIGIN}, json={
+            "email": "backup-fixture-" + uuid4().hex + "@example.test",
+            "password": secrets.token_urlsafe(32),
+        }).raise_for_status().json()
+        restore_site = client.post("/app/api/sites", headers={
+            "Origin": ORIGIN, "X-CSRF-Token": fixture["csrf_token"],
+        }, json={"domain": "backup-fixture.example"}).raise_for_status().json()
+        request = {
+            "event_id": str(uuid4()), "ts": datetime.now(timezone.utc).isoformat(),
+            "ip_hash": "0" * 64, "method": "GET", "path": "/library",
+            "status": 200, "latency_ms": 0.5,
+        }
+        response = client.post("/v1/events", headers={"X-API-Key": restore_site["api_key"]},
+                               json={"events": [request]})
+        assert response.status_code == 202 and response.json()["accepted"] == 1
     try:
         # Explicit context avoids environment CA overrides. No root was installed.
         with httpx.Client(verify=ssl.create_default_context(), trust_env=False, timeout=5) as untrusted:

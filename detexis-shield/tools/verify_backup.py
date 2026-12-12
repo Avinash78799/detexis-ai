@@ -71,7 +71,7 @@ def check_schema(schema, expected_revision):
         raise RuntimeError("The restore contains unvalidated constraints or invalid indexes")
 
 
-def verify_backup(path, expected_sha256=None, *, expected_revision=None):
+def verify_backup(path, expected_sha256=None, *, expected_revision=None, expected_fingerprint=None):
     if expected_revision is not None and not re.fullmatch(r"[0-9]{4}", expected_revision):
         raise ValueError("Expected revision must be a four-digit Shield migration")
     sidecar = path.with_name(path.name + ".sha256")
@@ -119,13 +119,19 @@ def verify_backup(path, expected_sha256=None, *, expected_revision=None):
                                "-U", "detexis", "-d", "detexis", "-c", SCHEMA_CHECK)
             schema = json.loads(output)
             check_schema(schema, expected_revision)
+            if expected_fingerprint is not None:
+                from rehearse_fixture_restore import fingerprint
+
+                if fingerprint(container, "detexis") != expected_fingerprint:
+                    raise RuntimeError("Restored table fingerprints differ from the trusted source snapshot")
         finally:
             docker("stop", "-t", "10", container, timeout=30)
 
     return {"restored": True, "sha256": digest, "compared_with_recorded_sha256": recorded is not None,
             "migration": schema["revision"], "tables": len(schema["tables"]),
             "browser_sessions_restored": schema["browser_sessions"],
-            "invalid_constraints": schema["invalid_constraints"], "invalid_indexes": schema["invalid_indexes"]}
+            "invalid_constraints": schema["invalid_constraints"], "invalid_indexes": schema["invalid_indexes"],
+            "compared_with_source_fingerprint": expected_fingerprint is not None}
 
 
 def main():
@@ -133,11 +139,19 @@ def main():
     parser.add_argument("archive", type=Path)
     parser.add_argument("--sha256", help="SHA-256 recorded when the original archive was created")
     parser.add_argument("--expect-revision", help="Require the archive to match this Shield migration")
+    parser.add_argument("--expect-fingerprint", type=Path,
+                        help="Trusted JSON table fingerprints recorded from the source snapshot")
     args = parser.parse_args()
     if args.sha256 is not None and not re.fullmatch(r"[0-9a-fA-F]{64}", args.sha256):
         parser.error("SHA-256 must be a 64-character hexadecimal digest")
     try:
-        result = verify_backup(args.archive, args.sha256, expected_revision=args.expect_revision)
+        expected = None
+        if args.expect_fingerprint is not None:
+            expected = json.loads(args.expect_fingerprint.read_text(encoding="utf-8"))
+            if not isinstance(expected, dict) or not expected:
+                raise ValueError("Expected a non-empty table fingerprint object")
+        result = verify_backup(args.archive, args.sha256, expected_revision=args.expect_revision,
+                               expected_fingerprint=expected)
     except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
         parser.exit(2, f"Backup verification failed. {error}\n")
     print(json.dumps(result, indent=2))

@@ -85,6 +85,8 @@ jobs:
   local-https:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    outputs:
+      backup-sha256: ${{ steps.backup.outputs.sha256 }}
     defaults:
       run:
         working-directory: detexis-shield
@@ -123,12 +125,76 @@ jobs:
           "$RUNNER_TEMP/shield-runtime-audit/bin/python" -m pip install pip-audit==2.10.1
           "$RUNNER_TEMP/shield-runtime-audit/bin/python" -m pip_audit --strict --no-deps --disable-pip -r "$RUNNER_TEMP/shield-api.txt"
           "$RUNNER_TEMP/shield-runtime-audit/bin/python" -m pip_audit --strict --no-deps --disable-pip -r "$RUNNER_TEMP/shield-scanner.txt"
+      - name: Capture a synthetic backup for a separate runner
+        id: backup
+        run: |
+          compose=(docker compose -p shield-local-https-ci -f docker-compose.yml -f docker-compose.validation.yml -f docker-compose.local-tls.yml --profile localtls)
+          "${compose[@]}" stop api maintenance
+          container=$("${compose[@]}" ps -q db)
+          destination="$RUNNER_TEMP/shield-fixture-backup"
+          mkdir "$destination"
+          "${compose[@]}" exec -T db pg_dump -U detexis -d detexis -Fc --exclude-table-data=public.browser_sessions -f /tmp/fixture.dump
+          sha=$(docker exec "$container" sha256sum /tmp/fixture.dump | cut -d ' ' -f 1)
+          "${compose[@]}" cp db:/tmp/fixture.dump "$destination/fixture.dump"
+          printf '%s\n' "$sha" > "$destination/fixture.dump.sha256"
+          printf 'sha256=%s\n' "$sha" >> "$GITHUB_OUTPUT"
+          PYTHONPATH=tools python - "$container" "$destination/source.json" <<'PY'
+          import hashlib
+          import json
+          from pathlib import Path
+          import sys
+          from rehearse_fixture_restore import fingerprint
+
+          source = fingerprint(sys.argv[1], "detexis")
+          for table in ("users", "sites", "api_keys", "events", "browser_sessions"):
+              assert source[table]["rows"] == 1, f"Missing or unexpected fixture rows in {table}"
+          source["browser_sessions"] = {"rows": 0, "sha256": hashlib.sha256(b"").hexdigest()}
+          Path(sys.argv[2]).write_text(json.dumps(source), encoding="utf-8")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shield-synthetic-backup
+          path: ${{ runner.temp }}/shield-fixture-backup/
+          retention-days: 1
+          if-no-files-found: error
       - name: Show failure logs
         if: failure()
         run: docker compose -p shield-local-https-ci -f docker-compose.yml -f docker-compose.validation.yml -f docker-compose.local-tls.yml --profile localtls logs --tail 60 api maintenance localproxy
       - name: Stop disposable CI services
         if: always()
         run: docker compose -p shield-local-https-ci -f docker-compose.yml -f docker-compose.validation.yml -f docker-compose.local-tls.yml --profile localtls stop
+  backup-restore:
+    needs: local-https
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: detexis-shield
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v5
+        with:
+          name: shield-synthetic-backup
+          path: ${{ runner.temp }}/shield-fixture-backup
+      - name: Verify transfer and restore in an offline PostgreSQL instance
+        env:
+          BACKUP_SHA256: ${{ needs.local-https.outputs.backup-sha256 }}
+        run: |
+          [[ "$BACKUP_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          docker pull postgres:16-alpine
+          folder="$RUNNER_TEMP/shield-fixture-backup"
+          python tools/verify_backup.py "$folder/fixture.dump" --sha256 "$BACKUP_SHA256" --expect-fingerprint "$folder/source.json" | tee "$RUNNER_TEMP/shield-restore-check.json"
+          python - "$RUNNER_TEMP/shield-restore-check.json" <<'PY'
+          import json
+          from pathlib import Path
+          import sys
+
+          result = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          assert result["restored"] and result["compared_with_recorded_sha256"]
+          assert result["compared_with_source_fingerprint"] and result["browser_sessions_restored"] == 0
+          PY
   ml-smoke:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
