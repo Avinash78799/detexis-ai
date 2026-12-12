@@ -1,15 +1,38 @@
-# Release readiness: 11 December 2026
+# Release readiness, 12 December 2026
 
-The complete product goal is **not achieved**. Implemented code, local tests and
-temporary demonstrations do not prove a continuously operated public service.
-The percentage previously discussed was an effort estimate, not a release gate.
+**Local release verified.** Open the [workspace](https://localhost:8443/app)
+on the hosting computer. On 12 December, a Flask sensor sent an ordinary request
+and a canary request to the installed stack using a synthetic account. The host
+returned 200 and 404 respectively. The owner saw the incident after 4.22 seconds,
+saved a review note and read it back. Deleting the account revoked its sensor key.
 
-The loopback HTTPS instance is running on the updated API, three workers,
-maintenance service, and scanner. The rollout followed an isolated restore
-of a fresh backup. PostgreSQL table digests, Redis and the other existing
-services were preserved. The backend uses rules only pending independent
-classifier validation. The owner does not have a real pilot site yet.
-An off-device backup restore is still unverified.
+In a fresh Chrome profile at 390 pixels wide, a synthetic owner registered,
+dismissed the recovery code with the keyboard, signed out and recovered access.
+Shield rotated the code. Account deletion returned the browser to sign-in, and
+replaying its last session cookie returned HTTP 401. These checks used trusted
+loopback HTTPS, PostgreSQL and Redis. The local Python suite passed 596 tests
+with eight skipped, and all 61 JavaScript tests passed.
+
+The computer runs patched PostgreSQL, Redis, Caddy and ClamAV images. A fresh
+database backup restored on the candidate PostgreSQL image before activation.
+The final rollout preserved volume mounts and all PostgreSQL table checksums.
+An earlier attempt rolled back after detecting a PostgreSQL health-check change.
+The running database now uses the repository's TCP readiness check. The standard
+malware-start command retained the patched ClamAV container and image in a live
+check. ClamAV reported signature database 28209 dated 12 December.
+
+Trivy's 11 December advisory database returned zero high or critical OS matches
+for the four updated Alpine images. The API and scanner images each had 47 high
+matches with no listed fix and zero critical matches. The scans covered OS
+packages. Local evidence is in `outputs/alpine-security-20261211/live.json`,
+`outputs/release-browser-20261212.json` and `outputs/release-owner-check-20261212.json`.
+
+**Open before a real-user release.** The installed service runs on loopback.
+Real-site onboarding and a verified-domain scan need a participating site and
+a reachable installation. Recovery from a backup held off this computer still
+needs a destination and rehearsal. The request classifier stays disabled until
+independently labeled requests support a false-positive estimate. Additional
+accessibility and operating limits appear in the release-gate table below.
 
 On 11 December a temporary synthetic owner on the installed HTTPS stack
 connected a local Flask app through Shield's WSGI sensor. An ordinary request

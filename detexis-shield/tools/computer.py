@@ -267,7 +267,7 @@ def main():
     elif args.action == "stop":
         compose("--profile", "malware", "--profile", "localtls", "stop")  # Preserve containers, credentials and volumes.
     elif args.action == "malware-start":
-        compose("--profile", "malware", "up", "-d", "--wait", "--wait-timeout", "240", "clamav")
+        compose("--profile", "malware", "up", "-d", "--no-recreate", "--wait", "--wait-timeout", "240", "clamav")
     elif args.action == "malware-stop":
         compose("--profile", "malware", "stop", "clamav")
     elif args.action == "backup":

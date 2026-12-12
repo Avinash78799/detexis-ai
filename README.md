@@ -1,7 +1,8 @@
-# Detexis
+# Detexis Shield
 
-Detexis Shield is the active product. This branch prepares migration from the old
-manual network-feature prediction form to evidence-based website monitoring.
+Detexis Shield monitors a FastAPI or Flask website through a small Python
+sensor. The sensor sends redacted request events in the background. Site owners
+can open an alert, inspect the requests that triggered it and record a decision.
 
 Watch a site owner follow a canary alert from the live request feed to a saved
 incident review. The 37-second recording uses the local application and
@@ -15,7 +16,7 @@ Shield includes authenticated ingestion, ASGI/WSGI sensors, 12 detection heurist
 RQ workers, incident correlation, baselines, alerts, an isolated verified-domain
 scanner and an authenticated HTMX dashboard. ML evaluation tooling is implemented;
 real-data model validation and production deployment remain acceptance work.
-The sensor never blocks requests. See the [evidence/status matrix](detexis-shield/STATUS.md).
+The sensor runs in monitor mode. See the [verified release results and open work](detexis-shield/RELEASE-READINESS.md).
 
 Use [computer hosting](detexis-shield/COMPUTER-HOSTING.md) for the chosen free,
 computer-hosted instance. See [migration and rollback](MIGRATION.md) before

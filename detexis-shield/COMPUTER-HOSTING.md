@@ -18,7 +18,9 @@ origin. See [release readiness](RELEASE-READINESS.md) for deployment evidence.
 
 The signed-in workspace also links to [on-demand threat analysis](THREAT-ANALYSIS.md).
 Request inspection is included. File-signature scanning is an optional separate
-ClamAV engine: use `python tools/computer.py malware-start` after normal startup.
+ClamAV engine. Run `python tools/computer.py malware-start` after normal startup.
+This creates the engine on first use. On later starts it keeps the installed
+container, including its patched image and signature volume.
 It requires additional memory and signature updates; unavailable scans never
 produce a safety verdict. See that guide for limits and privacy behavior.
 

@@ -89,16 +89,20 @@ def test_other_shell_database_password_does_not_override_saved_instance(monkeypa
     assert "POSTGRES_PASSWORD" not in observed
 
 
-def test_stop_includes_both_optional_services_without_removing_data(monkeypatch, tmp_path):
+@pytest.mark.parametrize(("action", "expected"), [
+    ("stop", ("--profile", "malware", "--profile", "localtls", "stop")),
+    ("malware-start", ("--profile", "malware", "up", "-d", "--no-recreate", "--wait", "--wait-timeout", "240", "clamav")),
+])
+def test_operator_commands_preserve_existing_containers(monkeypatch, tmp_path, action, expected):
     calls = []
     saved = tmp_path / "saved.env"
     saved.write_text("POSTGRES_PASSWORD=" + "a"*64)
     monkeypatch.setattr(computer, "ENV", saved)
     monkeypatch.setattr(computer, "command", lambda *args, **kwargs: "")
     monkeypatch.setattr(computer, "compose", lambda *args, **kwargs: calls.append(args))
-    monkeypatch.setattr("sys.argv", ["computer.py", "stop"])
+    monkeypatch.setattr("sys.argv", ["computer.py", action])
     computer.main()
-    assert calls == [("--profile","malware","--profile","localtls","stop")]
+    assert calls == [expected]
 
 
 def test_local_https_start_is_explicit_and_never_installs_host_trust(monkeypatch, tmp_path, capsys):
