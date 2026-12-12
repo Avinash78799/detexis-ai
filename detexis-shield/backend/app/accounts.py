@@ -492,4 +492,10 @@ def site_feed(site_id: str, request: Request, user=Depends(owner), db=Depends(ge
     site = db.scalar(select(Site).where(Site.id == site_id, Site.owner_id == user.id))
     if site is None:
         raise HTTPException(404, "Website not found")
-    return templates.TemplateResponse(request=request, name="feed.html", context={**context(db, site), "workspace_url": "/app"})
+    page = "text/html" in request.headers.get("accept", "") and request.headers.get("hx-request") != "true"
+    return templates.TemplateResponse(
+        request=request,
+        name="dashboard.html" if page else "feed.html",
+        context={**context(db, site), "workspace_url": "/app", "feed_url": f"/app/sites/{site.id}/feed"},
+        headers={"Vary": "Accept, HX-Request"},
+    )

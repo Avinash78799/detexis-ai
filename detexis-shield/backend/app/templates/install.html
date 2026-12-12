@@ -3,12 +3,12 @@
 <body><main><a href="/app" class="brand">◈ DETEXIS <strong>SHIELD</strong></a><p class="eyebrow">CONNECT YOUR APPLICATION</p><h1>From requests to visibility.</h1><p class="subtitle">Install once in your Python application. Send redacted request events to your Shield workspace.</p><p><a href="/app">← Your workspace</a></p>
 <nav aria-label="Installation steps"><a href="#prepare">1. Prepare</a> · <a href="#framework">2. Add middleware</a> · <a href="#confirm">3. Confirm connection</a></nav>
 <section id="prepare" class="account-card"><h2>1. Prepare your application</h2><p>You need a persistent Python 3.10+ application using FastAPI, Starlette or Flask, and outbound HTTPS access to your Shield service. In your workspace, add the exact website hostname you own or have permission to monitor. Save the sensor key and site salt displayed once. Domain scans require separate ownership verification.</p><p>Install SDK 0.1.4 in your application's virtual environment using Git and pip. Restart your application after upgrading its sensor.</p>
-<pre><code>python -m pip install --upgrade "detexis-shield @ git+https://github.com/Avinash78799/detexis-ai.git@6e75bcb0a0025e5480ae506545310944f9c6d6d6#subdirectory=detexis-shield/sensor-sdk"</code></pre>
+<pre tabindex="0" role="region" aria-label="Sensor installation command"><code>python -m pip install --upgrade "detexis-shield @ git+https://github.com/Avinash78799/detexis-ai.git@6e75bcb0a0025e5480ae506545310944f9c6d6d6#subdirectory=detexis-shield/sensor-sdk"</code></pre>
 <p>Set these values using your hosting provider's secret/environment settings. Restart the application after changing them.</p><dl><dt><code>SHIELD_URL</code></dt><dd>Your Shield workspace's HTTPS origin, without <code>/app</code> or a trailing path. A temporary tunnel URL changes when restarted; use a stable service URL for real monitoring.</dd><dt><code>SHIELD_API_KEY</code></dt><dd>The <code>dxs_…</code> key for this website. Keep it on the server and out of Git, browser JavaScript and support messages.</dd><dt><code>SHIELD_SALT</code></dt><dd>The stable private salt saved at website creation. Use the same value across this website's processes. To replace a lost salt, generate a new value with <code>python -c "import secrets; print(secrets.token_urlsafe(32))"</code> and save it in your secret settings. Replacing it changes IP correlation identities.</dd></dl>
 <p><strong>Using Shield on this computer?</strong> Set <code>SHIELD_URL</code> to <code>https://localhost:8443</code> and <code>SHIELD_CA_FILE</code> to the absolute path of this instance’s reviewed public root certificate. The examples use that certificate only for the sensor’s HTTPS connections. Leave <code>SHIELD_CA_FILE</code> unset when your Shield service uses a publicly trusted certificate. A sensor on another computer needs a Shield address it can reach.</p>
 <p>The snippets read environment variables. They do not load a <code>.env</code> file automatically. Do not paste credentials into these source files.</p></section>
 <section id="framework" class="account-card"><h2>2. Add the middleware</h2><p>Choose the example for your framework. Add the middleware once in an existing app, or save one complete example below as <code>app.py</code>.</p>
-<h3 id="fastapi">FastAPI / Starlette</h3><pre data-python="fastapi"><code>import os
+<h3 id="fastapi">FastAPI / Starlette</h3><pre data-python="fastapi" tabindex="0" role="region" aria-labelledby="fastapi"><code>import os
 from fastapi import FastAPI
 from detexis_shield import ShieldMiddleware
 
@@ -26,7 +26,7 @@ app.add_middleware(
 def home():
     return {"ok": True}
 </code></pre><p>For this complete example, install <code>fastapi uvicorn</code>, then run <code>python -m uvicorn app:app --port 9000</code>. In an existing Starlette app, use the same <code>app.add_middleware(...)</code> call.</p>
-<h3 id="flask">Flask / WSGI</h3><pre data-python="flask"><code>import os
+<h3 id="flask">Flask / WSGI</h3><pre data-python="flask" tabindex="0" role="region" aria-labelledby="flask"><code>import os
 from flask import Flask
 from detexis_shield import ShieldWSGIMiddleware
 

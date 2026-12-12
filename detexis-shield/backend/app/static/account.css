@@ -9,7 +9,9 @@ select,textarea{display:block;width:100%;max-width:600px;margin-top:10px;padding
 .account-removal{border-color:#78545f}.account-removal summary{cursor:pointer;padding:8px 0;color:#ffbfbd}.account-removal summary:focus-visible{outline:2px solid #baf9e2;outline-offset:3px}.danger{background:#f4b5b5;color:#341719;border-color:#f4b5b5}#delete-status{color:#f2cf91}
 .section-heading{flex-wrap:wrap}.section-heading #refresh-sites{margin:0;font-size:13px}
 
-.account-shell summary{cursor:pointer}.account-shell summary:focus-visible{outline:2px solid #baf9e2;outline-offset:3px}
+.account-card summary { cursor: pointer; min-height: 28px; padding-block: 4px; }
+.account-card summary:focus-visible,
+pre[tabindex]:focus-visible { outline: 2px solid #baf9e2; outline-offset: 3px; }
 
 .attention-card{margin:24px 0 0;border-left:3px solid #91e7c6}
 .attention-card #refresh-attention{margin:0;font-size:13px}

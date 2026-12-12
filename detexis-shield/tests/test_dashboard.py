@@ -182,6 +182,15 @@ def test_owner_dashboard_distinguishes_installation_and_processing_states():
         assert initial.status_code == 200
         assert "Open the sensor installation guide" in initial.text
 
+        feed_path = path + "/feed"
+        direct = client.get(feed_path, headers={"Accept": "text/html"})
+        assert '<html lang="en">' in direct.text
+        assert "<title>Detexis Shield" in direct.text
+        assert f'hx-get="{feed_path}"' in direct.text
+        refresh = client.get(feed_path, headers={"Accept": "text/html", "HX-Request": "true"})
+        assert refresh.text.startswith('<section class="summary">')
+        assert "Live request feed" in refresh.text
+
         sensor_headers = {"X-API-Key": site["api_key"]}
         assert client.post("/v1/heartbeat", headers=sensor_headers).status_code == 200
         assert "The sensor has checked in" in client.get(path + "/feed").text

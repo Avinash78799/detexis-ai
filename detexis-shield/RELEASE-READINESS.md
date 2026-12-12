@@ -13,6 +13,18 @@ replaying its last session cookie returned HTTP 401. These checks used trusted
 loopback HTTPS, PostgreSQL and Redis. The local Python suite passed 596 tests
 with eight skipped, and all 61 JavaScript tests passed.
 
+An accessibility audit of the installed workspace used Chrome at 390 and
+1280 pixels. Across 20 page and viewport combinations, the automated
+WCAG 2.2 A and AA checks reported 32 rule matches before the fixes and zero
+afterward. The update enlarged disclosure controls, made the SDK examples
+keyboard-scrollable and served a complete titled page on direct owner-feed
+navigation. HTMX still receives the feed fragment. Keyboard checks exercised
+the recovery panel, horizontal command scrolling and feed refresh. The lowest
+measured contrast for dashboard summary text was 5.05:1 across the gradient
+stops. The rest of the screen-reader and interaction review remains open.
+Raw results are in `outputs/shield-accessibility/before.json` and
+`outputs/shield-accessibility/after.json`. [axe-core rules and scope](https://github.com/dequelabs/axe-core/blob/develop/doc/API.md)
+
 The computer runs patched PostgreSQL, Redis, Caddy and ClamAV images. A fresh
 database backup restored on the candidate PostgreSQL image before activation.
 The final rollout preserved volume mounts and all PostgreSQL table checksums.
