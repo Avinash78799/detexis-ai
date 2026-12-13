@@ -252,6 +252,7 @@ def logout(request: Request, response: Response, user=Depends(owner), db=Depends
 
 class NewSite(BaseModel):
     domain: str = Field(max_length=253)
+    setup: Literal["sensor", "scan"] = "sensor"
 
 
 @router.get("/sites")
@@ -265,6 +266,7 @@ def sites(user=Depends(owner), db=Depends(get_db)):
         state = verification_status(site, now)
         result.append({"id": site.id, "domain": site.domain, "last_heartbeat": site.last_heartbeat,
                        "verified": state == "verified", "verification_status": state,
+                       "scan_only": site.settings.get("scan_only", False),
                        "dkim_selectors": site.settings.get("dkim_selectors", []), "canary_paths": site.honeytokens})
     return result
 
@@ -280,13 +282,17 @@ def add_site(body: NewSite, user=Depends(owner), db=Depends(get_db)):
         raise HTTPException(409, "This workspace supports up to ten websites")
     if db.scalar(select(Site).where(Site.owner_id == user.id, Site.domain == domain)):
         raise HTTPException(409, "This website is already in your workspace")
-    site = Site(domain=domain, owner_id=user.id)
+    scan_only = body.setup == "scan"
+    site = Site(domain=domain, owner_id=user.id, settings={"scan_only": True} if scan_only else {})
     db.add(site)
     db.flush()
-    raw, prefix, hashed = new_api_key()
-    db.add(ApiKey(site_id=site.id, prefix=prefix, key_hash=hashed))
+    result = {"id": site.id, "domain": site.domain}
+    if not scan_only:
+        raw, prefix, hashed = new_api_key()
+        db.add(ApiKey(site_id=site.id, prefix=prefix, key_hash=hashed))
+        result.update(api_key=raw, site_salt=secrets.token_urlsafe(32))
     db.commit()
-    return {"id": site.id, "domain": site.domain, "api_key": raw, "site_salt": secrets.token_urlsafe(32)}
+    return result
 
 
 def owned_site(db, user, site_id, *, lock=True):
@@ -407,14 +413,21 @@ def list_keys(site_id: str, user=Depends(owner), db=Depends(get_db)):
 
 @router.post("/sites/{site_id}/keys", status_code=201)
 def create_key(site_id: str, user=Depends(owner), db=Depends(get_db)):
-    owned_site(db, user, site_id)
+    site = owned_site(db, user, site_id)
     if db.scalar(select(func.count()).select_from(ApiKey).where(ApiKey.site_id == site_id, ApiKey.revoked.is_(False))) >= 5:
         raise HTTPException(409, "Revoke an unused key first; five active keys are allowed")
     raw, prefix, hashed = new_api_key()
     key = ApiKey(site_id=site_id, prefix=prefix, key_hash=hashed)
     db.add(key)
+    db.flush()
+    result = {"id": key.id, "prefix": prefix, "api_key": raw}
+    if site.settings.get("scan_only"):
+        settings = dict(site.settings)
+        del settings["scan_only"]
+        site.settings = settings
+        result["site_salt"] = secrets.token_urlsafe(32)
     db.commit()
-    return {"id": key.id, "prefix": prefix, "api_key": raw}
+    return result
 
 
 @router.post("/sites/{site_id}/keys/{key_id}/revoke", status_code=204)

@@ -11,7 +11,20 @@
   <p id="attention-status" role="status" aria-live="polite" aria-atomic="true">Checking for open alerts…</p>
   <ul id="attention-items"></ul>
 </section>
-<div class="workspace-grid"><div class="workspace-main"><section class="account-card connect-card"><h2>Connect a website</h2><form id="site-form"><label>Website hostname<input name="domain" placeholder="example.com" required maxlength="253" autocomplete="off" aria-describedby="site-domain-help"></label><p id="site-domain-help" class="subtitle">Add a site you own or have permission to monitor. Scanning requires ownership verification.</p><button>Add website</button></form></section>
+<div class="workspace-grid"><div class="workspace-main">
+<section class="account-card connect-card"><h2>Connect a website</h2>
+  <form id="site-form">
+    <label>Website hostname<input name="domain" placeholder="example.com" required maxlength="253" autocomplete="off" aria-describedby="site-domain-help"></label>
+    <p id="site-domain-help" class="subtitle">Add a site you own or have permission to monitor. Scanning requires ownership verification.</p>
+    <label>Setup
+      <select name="setup">
+        <option value="sensor">Request monitoring and domain scans</option>
+        <option value="scan">Domain scans only</option>
+      </select>
+    </label>
+    <button>Add website</button>
+  </form>
+</section>
 <section id="installation" class="account-card" hidden aria-labelledby="installation-heading">
   <h2 id="installation-heading">Save your sensor credentials</h2>
   <p>Save these values in your application’s server-side secret settings before leaving this page.</p>

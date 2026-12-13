@@ -289,7 +289,7 @@ function canarySettings(site, path) {
   return settings;
 }
 
-async function refreshSites() {
+async function refreshSites(verifySiteId) {
   const request = ++sitesRequest;
   node('sites-status').textContent = 'Loading websites…';
   let sites;
@@ -305,7 +305,7 @@ async function refreshSites() {
   if (!sites.length) {
     const empty = document.createElement('div'); empty.className = 'site-empty';
     const title = document.createElement('h3'); title.textContent = 'Start with one website.';
-    const description = document.createElement('p'); description.textContent = 'Add its hostname above to get your private sensor credentials. Requests will appear after you install the middleware.';
+    const description = document.createElement('p'); description.textContent = 'Enter a hostname above to set up request monitoring or domain scans.';
     empty.append(title, description); node('sites').append(empty);
   }
   for (const site of sites) {
@@ -322,7 +322,7 @@ async function refreshSites() {
       const heartbeatSummary = site.last_heartbeat
         ? 'Heartbeat last received ' + new Date(site.last_heartbeat).toLocaleString()
         : 'Awaiting first sensor heartbeat';
-      state.textContent = verification + ' · ' + heartbeatSummary;
+      state.textContent = verification + ' · ' + (site.scan_only ? 'Domain scans only' : heartbeatSummary);
     }
     updateSiteState();
     card.append(header, state);
@@ -428,14 +428,21 @@ async function refreshSites() {
           }
           panel.append(row);
         }
-        const create = document.createElement('button'); create.textContent = 'Create replacement key';
-        create.setAttribute('aria-label', 'Create replacement key for ' + site.domain);
+        const create = document.createElement('button');
+        create.textContent = site.scan_only ? 'Create sensor key' : 'Create replacement key';
+        create.setAttribute('aria-label', create.textContent + ' for ' + site.domain);
         create.addEventListener('click', async () => {
           create.disabled = true;
           const issuanceCsrf = csrf;
           try {
             const issued = await api(path, {}); const secret = document.createElement('pre');
             if (csrf !== issuanceCsrf || removedSites.has(site.id)) return;
+            if (issued.site_salt) {
+              const heading = showInstallation(site.domain, site.id, issued);
+              await refreshSites();
+              if (csrf === issuanceCsrf && !removedSites.has(site.id)) heading.focus();
+              return;
+            }
             secret.textContent = 'Save this key now; it is shown once:\n' + issued.api_key;
             const saved = document.createElement('section');
             saved.setAttribute('data-site-id', site.id);
@@ -564,11 +571,32 @@ async function refreshSites() {
       }));
       verificationPanel.append(instructions, generate, confirmOwnership, proof, download);
     }
-    if (!site.verified) showVerification();
-    card.append(connection, manage, verify, connectionPanel, keyStatus, panel, verificationPanel,
-      scanSettings(site, path), canarySettings(site, path), siteRemoval(site, card));
+    const verifyNow = site.id === verifySiteId;
+    if (!site.verified) showVerification(verifyNow);
+    if (!site.scan_only) card.append(connection);
+    card.append(manage, verify);
+    if (!site.scan_only) card.append(connectionPanel);
+    card.append(keyStatus, panel, verificationPanel, scanSettings(site, path));
+    if (!site.scan_only) card.append(canarySettings(site, path));
+    card.append(siteRemoval(site, card));
     node('sites').append(card);
+    if (verifyNow) verify.focus();
   }
+}
+
+function showInstallation(domain, siteId, credentials) {
+  const section = document.createElement('section');
+  section.setAttribute('data-site-id', siteId);
+  const heading = document.createElement('h3');
+  heading.textContent = domain;
+  heading.tabIndex = -1;
+  const values = document.createElement('pre');
+  values.textContent = 'SHIELD_URL=' + location.origin + '\nSHIELD_API_KEY=' + credentials.api_key
+    + '\nSHIELD_SALT=' + credentials.site_salt;
+  section.append(heading, values);
+  node('installation-list').append(section);
+  node('installation').hidden = false;
+  return heading;
 }
 node('refresh-attention').addEventListener('click', refreshAttention);
 node('dismiss-recovery-code').addEventListener('click', () => {
@@ -608,17 +636,13 @@ for (const id of ['auth-form','site-form','recover-form','recovery-form','passwo
       const creationCsrf = csrf;
       const data = await api('sites', body);
       if (csrf !== creationCsrf || removedSites.has(data.id)) return;
-      const saved = document.createElement('section');
-      saved.setAttribute('data-site-id', data.id);
-      const heading = document.createElement('h3');
-      heading.textContent = data.domain;
-      heading.tabIndex = -1;
-      const credentials = document.createElement('pre');
-      credentials.textContent = 'SHIELD_URL=' + location.origin + '\nSHIELD_API_KEY=' + data.api_key + '\nSHIELD_SALT=' + data.site_salt;
-      saved.append(heading, credentials);
-      node('installation-list').append(saved);
-      node('installation').hidden = false;
-      event.target.reset(); await refreshSites();
+      event.target.reset();
+      if (!data.api_key) {
+        await refreshSites(data.id);
+        return;
+      }
+      const heading = showInstallation(data.domain, data.id, data);
+      await refreshSites();
       if (csrf === creationCsrf) heading.focus();
     }
   } catch (error) {node('message').textContent = error.message;}

@@ -1,5 +1,5 @@
 <section class="summary">
-  <article><span>Sensor heartbeat</span><strong>{{ sensor_status }}</strong><small>Last received: {{ site.last_heartbeat or 'never' }}</small></article>
+  <article><span>Sensor heartbeat</span>{% if site.settings.get('scan_only') %}<strong>Domain scans only</strong>{% else %}<strong>{{ sensor_status }}</strong><small>Last received: {{ site.last_heartbeat or 'never' }}</small>{% endif %}</article>
   <article><span>Recent incidents</span><strong>{{ incidents|length }} <small>shown</small></strong></article>
   <article><span>Domain verification</span><strong>{{ verification_status }}</strong></article>
   <article><span>In-app alerts</span><strong>{% if workspace_url %}<a href="/app/inbox">Review incident inbox</a>{% else %}<a href="#incidents">Review incidents here</a>{% endif %}</strong><small>Latest external alert: {{ external_delivery }}</small></article>
@@ -9,7 +9,9 @@
 {% for incident in incidents %}<article class="incident"><span class="badge {{ incident.severity }}">{{ incident.severity }}</span><strong>{% if workspace_url %}<a href="/app/inbox?incident={{ incident.id }}">{{ incident.rules|join(', ') }}</a>{% else %}{{ incident.rules|join(', ') }}{% endif %}</strong><span class="badge">{{ incident.status|replace('_', ' ') }}</span><span>{{ incident.event_count }} events · {{ incident.last_seen }}</span>{% if incident.reported_correlations %}<p>{% for label in incident.reported_correlations %}{{ correlation_labels.get(label, label|replace('_', ' ')) }}{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}</article>{% else %}<div class="empty">No incidents yet. Normal traffic still appears below.</div>{% endfor %}</section>
 <section id="requests"><h2>Live request feed <small>Latest 50 requests</small></h2>
 <p class="subtitle">
-{% if traffic_status == 'waiting' and not site.last_heartbeat %}
+{% if site.settings.get('scan_only') %}
+This website is set up for <a href="#scans">domain scans</a>. To add request monitoring, create a sensor key in the workspace.
+{% elif traffic_status == 'waiting' and not site.last_heartbeat %}
 Install and start the Python sensor, then open a page on your site. <a href="/app/install">Open the sensor installation guide</a>.
 {% elif traffic_status == 'waiting' %}
 The sensor has checked in, but Shield has no recent request events. Open a page on the monitored site and refresh this feed.

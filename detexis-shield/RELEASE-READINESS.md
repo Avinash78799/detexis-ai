@@ -40,6 +40,14 @@ trusted local HTTPS. All five jobs in the corresponding pull-request run
 passed, including the separate-runner synthetic backup restore.
 [GitHub Actions results](https://github.com/Avinash78799/detexis-ai/actions/runs/49127499875)
 
+Static-site owners can choose **Domain scans only** at enrollment. Shield opens
+ownership verification without issuing sensor credentials. On the installed
+release, Chrome at 390 pixels checked focus on the verification control,
+generation of a downloadable proof, refusal to scan an unverified site, and
+optional later creation of a sensor key and salt. The test key authenticated
+successfully and the synthetic account was removed.
+Local results are in `outputs/shield-scan-only/browser-result.json`.
+
 The computer runs patched PostgreSQL, Redis, Caddy and ClamAV images. A fresh
 database backup restored on the candidate PostgreSQL image before activation.
 The final rollout preserved volume mounts and all PostgreSQL table checksums.

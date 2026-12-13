@@ -17,6 +17,34 @@ def register(client, name):
     return {**ORIGIN, "X-CSRF-Token": response.json()["csrf_token"]}
 
 
+def test_scan_only_site_issues_no_sensor_key_until_monitoring_is_enabled():
+    with TestClient(app, base_url="https://testserver") as client:
+        headers = register(client, "scan-only-owner")
+        created = client.post("/app/api/sites", headers=headers,
+                              json={"domain": "scan-only.example", "setup": "scan"})
+        assert created.status_code == 201
+        site = created.json()
+        assert set(site) == {"id", "domain"}
+        path = f"/app/api/sites/{site['id']}"
+        assert client.get(path + "/keys").json() == []
+        assert client.get("/app/api/sites").json()[0]["scan_only"] is True
+        page = client.get(f"/app/sites/{site['id']}")
+        assert "This website is set up for" in page.text
+        assert client.post(path + "/scans", headers=headers, json={}).status_code == 403
+        assert client.post(path + "/verification", headers=headers, json={}).status_code == 200
+
+        issued = client.post(path + "/keys", headers=headers, json={})
+        assert issued.status_code == 201
+        key = issued.json()
+        assert key["site_salt"]
+        assert client.get("/v1/config", headers={"X-API-Key": key["api_key"]}).status_code == 200
+        assert client.get("/app/api/sites").json()[0]["scan_only"] is False
+        replacement = client.post(path + "/keys", headers=headers, json={})
+        assert replacement.status_code == 201
+        assert "site_salt" not in replacement.json()
+        assert client.post(path + "/scans", headers=headers, json={}).status_code == 403
+
+
 def test_expired_scan_proof_is_distinct_from_session_and_never_verified_state():
     from datetime import datetime, timedelta, timezone
     from app.models import Site

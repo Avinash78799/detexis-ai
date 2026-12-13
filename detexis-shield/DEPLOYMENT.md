@@ -96,7 +96,10 @@ future work; use the provided persistent demo for initial end-to-end monitoring.
 
 ## Ownership verification, including vercel.app
 
-Add the exact hostname in the signed-in workspace, then open **Verify domain & scan**.
+Add the exact hostname in the signed-in workspace. Choose **Domain scans only**
+for a static site or any site you want to scan without installing the sensor.
+The workspace opens **Verify domain & scan** for that site. To add request
+monitoring later, open **Manage sensor keys** and choose **Create sensor key**.
 Choose **Generate new proof** to get a TXT record and a fixed HTTPS URL. For
 the file method, choose **Download verification file** and publish
 `detexis-shield.txt` under `/.well-known/` on that hostname. Open the HTTPS URL
