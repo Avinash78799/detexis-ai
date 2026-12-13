@@ -1,4 +1,4 @@
-# Release readiness, 12 December 2026
+# Release readiness, 13 December 2026
 
 **Local release verified.** Open the [workspace](https://localhost:8443/app)
 on the hosting computer. On 12 December, a Flask sensor sent an ordinary request
@@ -21,9 +21,24 @@ keyboard-scrollable and served a complete titled page on direct owner-feed
 navigation. HTMX still receives the feed fragment. Keyboard checks exercised
 the recovery panel, horizontal command scrolling and feed refresh. The lowest
 measured contrast for dashboard summary text was 5.05:1 across the gradient
-stops. The rest of the screen-reader and interaction review remains open.
+stops.
 Raw results are in `outputs/shield-accessibility/before.json` and
 `outputs/shield-accessibility/after.json`. [axe-core rules and scope](https://github.com/dequelabs/axe-core/blob/develop/doc/API.md)
+
+On 13 December, a separate Chrome window on the hosting computer exercised the
+installed release with NVDA 2026.3.2. NVDA announced all eleven checked labels
+across sign-in, website onboarding, ownership proof, the SDK guide, and review of
+a synthetic incident. Creating a website moved focus to its credentials heading.
+Opening the incident moved focus to its detail heading. The fixture account
+was then removed. This check covers selected Chrome and NVDA workflows.
+Other browser and assistive-technology combinations still need coverage.
+Local results are in `outputs/shield-accessibility/nvda-audit/result.json`.
+
+The website card now downloads the ownership proof as `detexis-shield.txt`.
+Chrome at 390 pixels verified keyboard download and exact file contents over
+trusted local HTTPS. All five jobs in the corresponding pull-request run
+passed, including the separate-runner synthetic backup restore.
+[GitHub Actions results](https://github.com/Avinash78799/detexis-ai/actions/runs/49127499875)
 
 The computer runs patched PostgreSQL, Redis, Caddy and ClamAV images. A fresh
 database backup restored on the candidate PostgreSQL image before activation.
