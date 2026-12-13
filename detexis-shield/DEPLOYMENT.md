@@ -97,8 +97,11 @@ future work; use the provided persistent demo for initial end-to-end monitoring.
 ## Ownership verification, including vercel.app
 
 Add the exact hostname in the signed-in workspace, then open **Verify domain & scan**.
-Choose **Generate new proof** to get a TXT record and a fixed HTTPS URL. Publish
-either proof, then choose **Confirm published proof**. You can reopen the website
+Choose **Generate new proof** to get a TXT record and a fixed HTTPS URL. For
+the file method, choose **Download verification file** and publish
+`detexis-shield.txt` under `/.well-known/` on that hostname. Open the HTTPS URL
+shown by Shield to check that the file is live. Then choose
+**Confirm published proof**. You can reopen the website
 card later and confirm the same proof. Generating a new one replaces the previous proof.
 Verification lasts seven days and attempts have a one-minute cooldown.
 

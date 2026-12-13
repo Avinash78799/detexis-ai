@@ -388,7 +388,7 @@ test('alerts stay available during refresh and temporary failure, then clear on 
   assert.match(app.get('attention-status').textContent, /Reload the workspace/);
 });
 
-test('a published verification proof can be confirmed after refresh without rotation', async () => {
+test('a verification file includes only its site proof and stays valid after refresh', async () => {
   const app = await workspace(path => {
     if (path.endsWith('/verification')) return {
       record:'_detexis.first.example', value:'fixture-proof', http_url:'https://first.example/.well-known/detexis-shield.txt',
@@ -399,10 +399,16 @@ test('a published verification proof can be confirmed after refresh without rota
   });
   const current = label => app.created.filter(item => item.attrs['aria-label'] === label + ' for first.example').at(-1);
   const open = app.named('Verify domain & scan for first.example');
+  const download = current('Download verification file');
+  assert.equal(download.hidden, true);
   await open.handlers.click();
   assert.equal(open.attrs['aria-expanded'], 'true');
   assert.equal(app.calls.filter(call => call.path.endsWith('/verification')).length, 0);
   await current('Generate new proof').handlers.click();
+  assert.equal(download.hidden, false);
+  assert.equal(download.download, 'detexis-shield.txt');
+  assert.equal(decodeURIComponent(download.href.split(',')[1]), 'fixture-proof\n');
+  assert.equal(app.named('Download verification file for second.example').hidden, true);
   await app.get('refresh-sites').handlers.click();
   const reopened = app.created.filter(item => item.attrs['aria-label'] === 'Verify domain & scan for first.example').at(-1);
   await reopened.handlers.click();

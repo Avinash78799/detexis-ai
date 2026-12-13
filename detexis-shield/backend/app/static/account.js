@@ -515,6 +515,14 @@ async function refreshSites() {
       const instructions = document.createElement('p');
       instructions.textContent = 'Already published a Shield proof? Confirm it here. Generate a new proof only if you need to replace it.';
       const proof = document.createElement('pre'); proof.hidden = true;
+      proof.tabIndex = 0;
+      proof.setAttribute('role', 'region');
+      proof.setAttribute('aria-label', 'Ownership proof for ' + site.domain);
+      const download = document.createElement('a');
+      download.textContent = 'Download verification file';
+      download.setAttribute('aria-label', download.textContent + ' for ' + site.domain);
+      download.download = 'detexis-shield.txt';
+      download.hidden = true;
       const generate = document.createElement('button'); generate.textContent = 'Generate new proof';
       const confirmOwnership = document.createElement('button'); confirmOwnership.textContent = 'Confirm published proof';
       generate.setAttribute('aria-label', 'Generate new proof for ' + site.domain);
@@ -535,8 +543,11 @@ async function refreshSites() {
         status.textContent = 'Generating a new ownership proof…';
         const challenge = await api(path + '/verification', {});
         proof.textContent = 'TXT name: ' + challenge.record + '\nValue: ' + challenge.value + '\nAlternative HTTPS file: ' + challenge.http_url;
+        download.href = 'data:text/plain;charset=utf-8,' + encodeURIComponent(challenge.value + '\n');
         proof.hidden = false;
-        status.textContent = 'Publish this TXT record in your DNS or serve the value at the exact HTTPS URL, then confirm it. A new proof replaces any previous one.';
+        download.hidden = false;
+        if (document.activeElement === document.body) download.focus();
+        status.textContent = 'Publish the TXT record in DNS or upload the downloaded file under .well-known at the website root. Then confirm the published proof.';
       }));
       confirmOwnership.addEventListener('click', () => verifyAction(async () => {
         status.textContent = 'Checking the published proof…';
@@ -551,7 +562,7 @@ async function refreshSites() {
         verificationPanel.replaceChildren(status);
         verify.focus();
       }));
-      verificationPanel.append(instructions, generate, confirmOwnership, proof);
+      verificationPanel.append(instructions, generate, confirmOwnership, proof, download);
     }
     if (!site.verified) showVerification();
     card.append(connection, manage, verify, connectionPanel, keyStatus, panel, verificationPanel,
