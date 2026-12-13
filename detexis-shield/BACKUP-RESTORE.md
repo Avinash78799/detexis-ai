@@ -10,6 +10,23 @@ omit its rows, so owners sign in again after recovery. The verifier reports
 the restored application. Passwords, recovery codes and sensor keys keep their
 backed-up state.
 
+## Separate-runner recovery rehearsal, 12 December 2026
+
+The pull-request workflow built a disposable Shield instance, added one
+synthetic owner and website, issued a sensor key and accepted one event over
+verified HTTPS. It stopped the database writers before taking a snapshot.
+A second GitHub runner downloaded the archive, checksum and table fingerprints,
+then ran the normal restore verifier against a fresh PostgreSQL container with
+networking disabled. The archive matched the SHA-256 recorded by the writer,
+and all restored table fingerprints matched. Browser sessions were excluded.
+[Passing backup-restore job](https://github.com/Avinash78799/detexis-ai/actions/runs/48954321404/job/150569040497)
+
+Only disposable fixture data went into the CI artifact. To verify recovery
+of the actual installation, choose an encrypted backup destination off the
+hosting computer and copy the archive and its checksum together. Run the
+isolated verifier against the copy. Keep the database dump and installation
+credentials private.
+
 ## Monitoring history rehearsal, 7 December 2026
 
 Two local PostgreSQL restores of a disposable four-site fixture verified
