@@ -75,6 +75,34 @@ single-worker run failed.
 This is a measured configuration, not a capacity guarantee for every computer,
 traffic pattern or enabled feature. See `MULTITENANT-PERFORMANCE.md`.
 
+## Build patched service images
+
+The optional `docker-compose.computer-patches.yml` layer builds PostgreSQL,
+Redis, Caddy and ClamAV from the recorded upstream digests. The build applies
+the package upgrades available on each image's Alpine branch. The package
+versions can change as Alpine publishes updates. The commands below build
+local images for review.
+
+```powershell
+$patchCompose = @(
+    'compose', '-p', 'shield-patch-build',
+    '-f', 'docker-compose.yml',
+    '-f', 'docker-compose.computer.yml',
+    '-f', 'docker-compose.malware.yml',
+    '-f', 'docker-compose.local-tls.yml',
+    '-f', 'docker-compose.computer-patches.yml',
+    '--profile', 'localtls', '--profile', 'malware'
+)
+docker @patchCompose config --quiet
+docker @patchCompose build --no-cache db redis localproxy clamav
+```
+
+Review the resulting image advisories and start a disposable instance with a
+separate Compose project, volumes and loopback ports. To use the built images
+for an existing installation, add the patch layer to the saved release
+configuration and retain the installed images for rollback. Restore a fresh
+backup in isolation before replacing the PostgreSQL container.
+
 ## Connect a website from the local workspace
 
 1. On first installation, export and review the local HTTPS certificate and

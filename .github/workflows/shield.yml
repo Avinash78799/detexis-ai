@@ -62,6 +62,7 @@ jobs:
       - run: docker compose config --quiet
       - run: docker compose -f docker-compose.yml -f docker-compose.validation.yml config --quiet
       - run: docker compose -f docker-compose.yml -f docker-compose.computer.yml -f docker-compose.malware.yml --profile malware config --quiet
+      - run: docker compose -f docker-compose.yml -f docker-compose.computer.yml -f docker-compose.malware.yml -f docker-compose.local-tls.yml -f docker-compose.computer-patches.yml --profile localtls --profile malware config --quiet
   windows-helpers:
     if: github.event_name == 'pull_request'
     runs-on: windows-latest

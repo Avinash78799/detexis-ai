@@ -53,7 +53,7 @@ python tools/computer.py status
 
 On an existing installation, use `malware-start` to enable the engine.
 
-The overlay `docker-compose.malware.yml` uses the official ClamAV 1.4.6 image,
+The overlay `docker-compose.malware.yml` uses the official ClamAV 1.4.7 image,
 an unprivileged user, separate internal API link and update-egress network, no
 published port, no DB/Redis network or secrets, dropped capabilities, a CPU cap
 and 2800 MiB memory cap. The engine is optional so normal monitoring can start
