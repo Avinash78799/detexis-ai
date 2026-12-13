@@ -27,7 +27,12 @@ try {
     if ($shieldReady.ok -ne $true) { throw 'Unexpected readiness response.' }
 } catch { throw 'Shield API is not ready. Restore/start the existing computer instance first.' }
 Invoke-ShieldNative -Program docker -Arguments ($shieldCompose + @('config','--quiet'))
-Invoke-ShieldNative -Program docker -Arguments ($shieldCompose + @('up','-d','--no-build','--no-deps','localproxy'))
+$existingProxy = ((Invoke-ShieldNative -Program docker -Arguments ($shieldCompose + @('ps','--all','--quiet','localproxy'))) -join "`n").Trim()
+if ($existingProxy) {
+    Invoke-ShieldNative -Program docker -Arguments @('start',$existingProxy) | Out-Null
+} else {
+    Invoke-ShieldNative -Program docker -Arguments ($shieldCompose + @('up','-d','--no-build','--no-deps','--no-recreate','localproxy'))
+}
 $shieldProxy = ((Invoke-ShieldNative -Program docker -Arguments ($shieldCompose + @('ps','-q','localproxy'))) -join "`n").Trim()
 if (-not $shieldProxy) { throw 'Local proxy container was not found.' }
 $shieldPorts = ((Invoke-ShieldNative -Program docker -Arguments @('inspect',$shieldProxy,'--format','{{json .HostConfig.PortBindings}}')) -join "`n").Trim()

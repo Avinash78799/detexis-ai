@@ -48,26 +48,35 @@ optional later creation of a sensor key and salt. The test key authenticated
 successfully and the synthetic account was removed.
 Local results are in `outputs/shield-scan-only/browser-result.json`.
 
-The computer runs patched PostgreSQL, Redis, Caddy and ClamAV images. A fresh
-database backup restored on the candidate PostgreSQL image before activation.
-The final rollout preserved volume mounts and all PostgreSQL table checksums.
-An earlier attempt rolled back after detecting a PostgreSQL health-check change.
-The running database now uses the repository's TCP readiness check. The standard
-malware-start command retained the patched ClamAV container and image in a live
-check. ClamAV reported signature database 28209 dated 12 December.
+The computer runs the 13 December PostgreSQL, Redis, Caddy and ClamAV patch
+builds. A fresh backup restored on the candidate database before activation.
+PostgreSQL table checksums, service mounts and trusted HTTPS passed after
+activation. The queue was empty after a synthetic SDK smoke test produced an
+incident in 4.11 seconds and revoked the fixture's key on account deletion.
+ClamAV 1.4.7 reported signature database 28210 dated 13 December.
+
+Re-exporting the local HTTPS certificate now starts the installed proxy in
+place. The Windows helper tests cover an existing proxy and first setup. A live
+check preserved the Caddy image, container and start time, exported a root
+matching the previous copy, and verified the localhost certificate chain using
+that exported root. API, scanner, malware engine and three workers passed the
+readiness checks. Local evidence: `outputs/patch-rebuild-20261213/services-activation.json`
+and `outputs/release-owner-check-20261213-patched-services.json`.
 
 Trivy's 11 December advisory database returned zero high or critical OS matches
 for the four updated Alpine images. The API and scanner images each had 47 high
 matches with no listed fix and zero critical matches. The scans covered OS
-packages. Local evidence is in `outputs/alpine-security-20261211/live.json`,
-`outputs/release-browser-20261212.json` and `outputs/release-owner-check-20261212.json`.
+packages. The advisory database could not be refreshed for the 13 December
+rebuilds. Local scan reports are in `outputs/patch-rebuild-20261213`.
 
 **Open before a real-user release.** The installed service runs on loopback.
-Real-site onboarding and a verified-domain scan need a participating site and
-a reachable installation. Recovery from a backup held off this computer still
-needs a destination and rehearsal. The request classifier stays disabled until
-independently labeled requests support a false-positive estimate. Additional
-accessibility and operating limits appear in the release-gate table below.
+YatraAI is the permitted scan-only pilot. Its HTTPS verification file returned
+404 on 13 December, so the scan remains pending publication. Remote SDK
+onboarding needs a reachable Shield installation and a participating backend.
+Recovery from a backup held off this computer still needs a destination and
+rehearsal. The request classifier stays disabled until independently labeled
+requests support a false-positive estimate. Additional accessibility and
+operating limits appear in the release-gate table below.
 
 On 11 December a temporary synthetic owner on the installed HTTPS stack
 connected a local Flask app through Shield's WSGI sensor. An ordinary request

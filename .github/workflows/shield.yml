@@ -78,11 +78,8 @@ jobs:
         run: ./tests/test_local_update.ps1
       - name: Verify exact loopback-only HTTPS bindings
         run: ./tests/test_local_tls_ports.ps1
-      - name: Parse local HTTPS startup helper
-        run: |
-          $tokens=$null; $errors=$null
-          [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'tools/start_local_https.ps1'),[ref]$tokens,[ref]$errors) | Out-Null
-          if ($errors.Count) { throw ($errors | Out-String) }
+      - name: Verify HTTPS startup preserves the installed proxy
+        run: ./tests/test_start_local_https.ps1
   local-https:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest

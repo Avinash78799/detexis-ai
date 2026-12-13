@@ -29,7 +29,9 @@ without publishing any listener; configured bindings alone are insufficient.
 ## Start the prepared proxy
 
 The reviewed PowerShell helper starts only the optional proxy and exports its
-public root, without installing trust:
+public root. If a proxy container already exists, the helper starts that
+container with its installed image and certificate volume. It does not install
+trust:
 
 ```powershell
 ./tools/start_local_https.ps1 -CertificateDirectory C:\PRIVATE\ShieldCertificates
@@ -44,7 +46,7 @@ it does not install certificate trust or establish signed-in browser acceptance.
 For manual startup, from this directory after the computer instance is healthy:
 
 ```powershell
-docker compose -p detexis-shield-computer --env-file .computer.env -f docker-compose.yml -f docker-compose.computer.yml -f docker-compose.malware.yml -f docker-compose.local-tls.yml --profile localtls up -d --no-build --no-deps localproxy
+docker compose -p detexis-shield-computer --env-file .computer.env -f docker-compose.yml -f docker-compose.computer.yml -f docker-compose.malware.yml -f docker-compose.local-tls.yml --profile localtls up -d --no-build --no-deps --no-recreate localproxy
 ```
 
 This may pull the pinned official Caddy image. Keep the existing .computer.env
