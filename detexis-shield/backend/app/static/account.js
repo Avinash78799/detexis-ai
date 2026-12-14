@@ -647,7 +647,9 @@ for (const id of ['auth-form','site-form','recover-form','recovery-form','passwo
   try {
     const body = Object.fromEntries(new FormData(event.target));
     if (id === 'auth-form') {
-      await showWorkspace(await api(event.submitter?.value || 'login', body)); event.target.reset();
+      const action = event.submitter?.value || 'login';
+      if (action !== 'register') delete body.invite_code;
+      await showWorkspace(await api(action, body)); event.target.reset();
     } else if (id === 'recover-form') {
       const loading = showWorkspace(await api('recover', body));
       event.target.reset();

@@ -1,7 +1,8 @@
 # Running Shield
 
-The current chosen target is the owner's computer. Start with
-[COMPUTER-HOSTING.md](COMPUTER-HOSTING.md); obtaining a cloud server is not required.
+For a private installation on your computer, start with
+[COMPUTER-HOSTING.md](COMPUTER-HOSTING.md). To invite external testers using a
+separate computer-hosted instance, see [BETA-DEPLOYMENT.md](BETA-DEPLOYMENT.md).
 
 The existing app at https://detexis.vercel.app/ is Detexis AI. Shield is a separate
 long-running service with PostgreSQL, Redis, workers and an isolated scanner. Root

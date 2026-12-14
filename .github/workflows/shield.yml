@@ -60,6 +60,11 @@ jobs:
           node-version: '22'
       - run: node --test tests/*.test.cjs
       - run: docker compose config --quiet
+      - name: Validate the invite-only beta configuration
+        env:
+          POSTGRES_PASSWORD: synthetic-ci-database-setting
+          SHIELD_BETA_INVITE_SECRET: synthetic-ci-invite-setting-for-config-checks
+        run: docker compose -p detexis-shield-beta -f docker-compose.yml -f docker-compose.beta.yml config --quiet
       - run: docker compose -f docker-compose.yml -f docker-compose.validation.yml config --quiet
       - run: docker compose -f docker-compose.yml -f docker-compose.computer.yml -f docker-compose.malware.yml --profile malware config --quiet
       - run: docker compose -f docker-compose.yml -f docker-compose.computer.yml -f docker-compose.malware.yml -f docker-compose.local-tls.yml -f docker-compose.computer-patches.yml --profile localtls --profile malware config --quiet

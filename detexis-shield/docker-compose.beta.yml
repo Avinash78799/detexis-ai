@@ -1,0 +1,24 @@
+# Separate project and database for the invite-only public pilot.
+services:
+  db:
+    ports: !reset []
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a separate beta database password}
+  redis:
+    ports: !reset []
+    restart: unless-stopped
+    command: ["redis-server", "--maxmemory", "256mb", "--maxmemory-policy", "noeviction"]
+  api:
+    environment:
+      SHIELD_BETA_INVITE_SECRET: ${SHIELD_BETA_INVITE_SECRET:?Set a private beta invitation secret}
+    ports: !override ["127.0.0.1:18088:8000"]
+    restart: unless-stopped
+  worker:
+    restart: unless-stopped
+  maintenance:
+    restart: unless-stopped
+    environment:
+      RETENTION_DAYS: '7'
+  scanner:
+    restart: unless-stopped

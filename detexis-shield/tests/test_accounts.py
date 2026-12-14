@@ -17,6 +17,27 @@ def register(client, name):
     return {**ORIGIN, "X-CSRF-Token": response.json()["csrf_token"]}
 
 
+def test_beta_registration_requires_an_invitation_for_the_email(monkeypatch):
+    from app.accounts import beta_invite
+
+    secret = "fixture-beta-secret-that-is-more-than-32-characters"
+    monkeypatch.setenv("SHIELD_BETA_INVITE_SECRET", secret)
+    email = "beta-invite@example.test"
+    password = "synthetic-long-beta-password"
+    invite = beta_invite(email, secret)
+    with TestClient(app, base_url="https://testserver") as client:
+        assert "Invitation code for new accounts" in client.get("/app").text
+        for fields in ({}, {"invite_code": "π"}, {"email": "other@example.test", "invite_code": invite}):
+            result = client.post("/app/api/register", headers=ORIGIN,
+                                 json={"email": email, "password": password, **fields})
+            assert result.status_code == 403
+        registered = client.post("/app/api/register", headers=ORIGIN,
+                                 json={"email": email.upper(), "password": password, "invite_code": invite})
+        assert registered.status_code == 201 and registered.json()["recovery_code"]
+        logged_in = client.post("/app/api/login", headers=ORIGIN, json={"email": email, "password": password})
+        assert logged_in.status_code == 200
+
+
 def test_scan_only_site_issues_no_sensor_key_until_monitoring_is_enabled():
     with TestClient(app, base_url="https://testserver") as client:
         headers = register(client, "scan-only-owner")

@@ -1,6 +1,7 @@
 """Owner authentication is independent of sensor API keys."""
 import hashlib
 import hmac
+import os
 import re
 import secrets
 from datetime import datetime, timedelta, timezone
@@ -43,6 +44,14 @@ class Credentials(BaseModel):
         if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", value):
             raise ValueError("Enter a valid email address")
         return value
+
+
+class Registration(Credentials):
+    invite_code: str = Field(default="", max_length=64)
+
+
+def beta_invite(email, secret):
+    return hmac.new(secret.encode(), ("shield-beta:" + email).encode(), hashlib.sha256).hexdigest()
 
 
 def same_origin(request):
@@ -105,9 +114,14 @@ def owner(request: Request, db=Depends(get_db)):
 
 
 @router.post("/register", status_code=201)
-def register(body: Credentials, request: Request, response: Response, db=Depends(get_db), redis=Depends(get_redis)):
+def register(body: Registration, request: Request, response: Response, db=Depends(get_db), redis=Depends(get_redis)):
     same_origin(request)
     throttle(request, redis)
+    secret = os.getenv("SHIELD_BETA_INVITE_SECRET", "")
+    if secret:
+        code = body.invite_code.strip().lower()
+        if len(secret) < 32 or not re.fullmatch(r"[0-9a-f]{64}", code) or not hmac.compare_digest(beta_invite(body.email, secret), code):
+            raise HTTPException(403, "Beta registration requires an invitation code for this email address")
     recovery = secrets.token_urlsafe(32)
     user = User(email=body.email, password_hash=hasher.hash(body.password), recovery_hash=digest("recovery:" + recovery))
     db.add(user)
@@ -473,7 +487,8 @@ def scan_domain(site_id: str, user=Depends(owner), db=Depends(get_db), redis=Dep
 @pages.get("/app")
 def account_page(request: Request):
     from .dashboard import templates
-    return templates.TemplateResponse(request=request, name="account.html", context={})
+    return templates.TemplateResponse(request=request, name="account.html",
+                                      context={"invite_only": bool(os.getenv("SHIELD_BETA_INVITE_SECRET"))})
 
 
 @pages.get("/app/install")
