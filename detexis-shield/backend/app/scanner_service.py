@@ -25,11 +25,16 @@ def verify_page(body: VerificationInput):
     try:
         domain = domain_name(body.domain)
         result = fetch(f"https://{domain}/.well-known/detexis-shield.txt", domain)
-        valid = result["status"] == 200 and len(result["body"]) <= 4096 and hmac.compare_digest(
-            hashlib.sha256(result["body"].strip()).hexdigest(), body.expected_hash)
-        return {"verified": valid}
     except Exception:
-        return {"verified": False}
+        return {"verified": False, "reason": "unreachable"}
+    if result["status"] in (404, 410):
+        return {"verified": False, "reason": "missing"}
+    if result["status"] != 200:
+        return {"verified": False, "reason": "http_status"}
+    content = result["body"]
+    if len(content) > 4096 or not hmac.compare_digest(hashlib.sha256(content.strip()).hexdigest(), body.expected_hash):
+        return {"verified": False, "reason": "mismatch"}
+    return {"verified": True}
 
 
 @app.post("/scan")

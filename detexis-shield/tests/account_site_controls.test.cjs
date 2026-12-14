@@ -71,6 +71,24 @@ test('a scan cooldown shows the remaining wait and a site-scoped history link', 
   assert.ok(app.created.some(item => item.textContent === 'Try again in 2 minutes. '));
 });
 
+test('a failed domain confirmation keeps the public proof link and explains when to retry', async () => {
+  let attempts = 0;
+  const app = await workspace(path => {
+    assert.equal(path, 'sites/a/verify');
+    if (++attempts === 1) throw new Error('The HTTPS proof file was not found.');
+    throw Object.assign(new Error('verification cooldown'), {status:429,retryAfterSeconds:23});
+  }, undefined, [{id:'a',domain:'first.example',verified:false}]);
+  const confirm = app.named('Confirm published proof for first.example');
+  const proof = app.named('Open the public proof file for first.example (new tab)');
+  assert.equal(proof.href, 'https://first.example/.well-known/detexis-shield.txt');
+  await confirm.handlers.click();
+  assert.ok(app.created.some(item => item.textContent === 'The HTTPS proof file was not found.'));
+  await confirm.handlers.click();
+  assert.ok(app.created.some(item => item.textContent === 'Try again in 23 seconds.'));
+  assert.equal(confirm.disabled, false);
+  assert.ok(app.named('Verify domain & scan for first.example'));
+});
+
 test('site actions have distinct names and connection panels expose loading, failure and retry', async () => {
   let reject, succeed = false;
   const app = await workspace(() => succeed ? {

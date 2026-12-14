@@ -521,6 +521,14 @@ async function refreshSites(verifySiteId) {
       verificationPanel.replaceChildren(status);
       const instructions = document.createElement('p');
       instructions.textContent = 'Already published a Shield proof? Confirm it here. Generate a new proof only if you need to replace it.';
+      const publishedFile = document.createElement('a');
+      publishedFile.textContent = 'Open the public proof file';
+      publishedFile.href = `https://${site.domain}/.well-known/detexis-shield.txt`;
+      publishedFile.target = '_blank';
+      publishedFile.rel = 'noopener noreferrer';
+      publishedFile.setAttribute('aria-label', `Open the public proof file for ${site.domain} (new tab)`);
+      const publishedFileRow = document.createElement('p');
+      publishedFileRow.append(publishedFile);
       const proof = document.createElement('pre'); proof.hidden = true;
       proof.tabIndex = 0;
       proof.setAttribute('role', 'region');
@@ -540,7 +548,9 @@ async function refreshSites(verifySiteId) {
         try {
           await action();
         } catch (error) {
-          status.textContent = error.message;
+          status.textContent = error.status === 429 && error.retryAfterSeconds > 0
+            ? `Try again in ${Math.ceil(error.retryAfterSeconds)} seconds.`
+            : error.message;
         } finally {
           generate.disabled = false;
           confirmOwnership.disabled = false;
@@ -569,7 +579,7 @@ async function refreshSites(verifySiteId) {
         verificationPanel.replaceChildren(status);
         verify.focus();
       }));
-      verificationPanel.append(instructions, generate, confirmOwnership, proof, download);
+      verificationPanel.append(instructions, generate, confirmOwnership, publishedFileRow, proof, download);
     }
     const verifyNow = site.id === verifySiteId;
     if (!site.verified) showVerification(verifyNow);

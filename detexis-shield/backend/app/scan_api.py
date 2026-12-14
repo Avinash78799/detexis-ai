@@ -21,6 +21,15 @@ from .worker import utc
 
 router = APIRouter()
 
+HTTP_PROOF_ERRORS = {
+    "missing": "No matching DNS proof was found. The HTTPS proof file was not found. Publish the current file at the exact URL, then try again.",
+    "mismatch": "No matching DNS proof was found. The HTTPS file does not match this website's current proof. Upload the current file, then try again.",
+    "unreachable": "No matching DNS proof was found. Shield could not reach the HTTPS proof URL. Check that it opens over HTTPS, then try again.",
+    "http_status": "No matching DNS proof was found. The HTTPS proof URL must return HTTP 200. Check that the file is publicly accessible, then try again.",
+    "unavailable": "The HTTPS proof check is temporarily unavailable. Try again shortly.",
+}
+UNCONFIRMED_PROOF = "No matching proof was found in DNS or in the HTTPS file. Check the published value and try again."
+
 
 @router.post("/v1/domain/verification")
 def start_verification(site=Depends(legacy_site), db=Depends(get_db)):
@@ -43,9 +52,12 @@ def verify_http(domain, expected_hash):
             response = http.post(os.getenv("SCANNER_SERVICE_URL", "http://scanner:8001") + "/verify",
                                  json={"domain": domain, "expected_hash": expected_hash})
             response.raise_for_status()
-            return response.json().get("verified") is True
+            result = response.json()
+            if result.get("verified") is True:
+                return None
+            return HTTP_PROOF_ERRORS.get(result.get("reason"), UNCONFIRMED_PROOF)
     except Exception:
-        return False
+        return HTTP_PROOF_ERRORS["unavailable"]
 
 
 @router.post("/v1/domain/verify")
@@ -63,8 +75,10 @@ def confirm_verification(site=Depends(legacy_site), db=Depends(get_db), redis=De
     except Exception:
         values = []
     dns_verified = any(hmac.compare_digest(hashlib.sha256(value.encode()).hexdigest(), expected_hash) for value in values)
-    if not dns_verified and not verify_http(domain, expected_hash):
-        raise HTTPException(422, "verification token not found in DNS or the well-known HTTPS file")
+    if not dns_verified:
+        proof_error = verify_http(domain, expected_hash)
+        if proof_error is not None:
+            raise HTTPException(422, proof_error)
     # The lookup can outlive a challenge rotation. Verify only the challenge checked above.
     confirmed = db.scalar(update(Site).where(
         Site.id == site_id, Site.domain == domain, Site.verification_hash == expected_hash,

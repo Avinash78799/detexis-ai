@@ -173,7 +173,7 @@ def test_cannot_verify_with_another_domains_token(monkeypatch):
     with TestClient(app) as client:
         client.post("/v1/domain/verification", headers=headers)
         monkeypatch.setattr("app.scan_api.txt", lambda name: ["dxs-verification=wrong"])
-        monkeypatch.setattr("app.scan_api.verify_http", lambda *args: False)
+        monkeypatch.setattr("app.scan_api.verify_http", lambda *args: "No matching HTTPS proof")
         assert client.post("/v1/domain/verify", headers=headers).status_code == 422
 
 
@@ -201,7 +201,6 @@ def test_rotated_challenge_cannot_be_verified_by_an_in_flight_lookup(monkeypatch
             return [challenge["value"]]
 
         monkeypatch.setattr("app.scan_api.txt", complete_old_lookup)
-        monkeypatch.setattr("app.scan_api.verify_http", lambda *_args: False)
         response = client.post(f"{verification}/verify", headers=headers)
         assert len(rotations) == 1 and rotations[0].status_code == 200
         assert rotations[0].json()["value"] != challenge["value"]
@@ -213,7 +212,7 @@ def test_vercel_style_domain_can_verify_using_https_file(monkeypatch):
     _, key = make_site("detexis.vercel.app")
     headers = {"X-API-Key": key}
     monkeypatch.setattr("app.scan_api.txt", lambda name: [])
-    monkeypatch.setattr("app.scan_api.verify_http", lambda *args: True)
+    monkeypatch.setattr("app.scan_api.verify_http", lambda *args: None)
     with TestClient(app) as client:
         challenge = client.post("/v1/domain/verification", headers=headers).json()
         assert challenge["http_url"] == "https://detexis.vercel.app/.well-known/detexis-shield.txt"
@@ -230,7 +229,41 @@ def test_isolated_http_verification_checks_exact_body_and_fixed_path(monkeypatch
     assert verify_page(challenge) == {"verified": True}
     assert fetcher.call_args.args[0] == "https://example.com/.well-known/detexis-shield.txt"
     fetcher.return_value = {"status": 200, "body": b"reflected correct substring"}
-    assert verify_page(challenge) == {"verified": False}
+    assert verify_page(challenge) == {"verified": False, "reason": "mismatch"}
+
+
+@pytest.mark.parametrize(("status", "reason"), [(404, "missing"), (403, "http_status"), (None, "unreachable")])
+def test_https_proof_failure_reaches_owner_with_an_actionable_message(monkeypatch, status, reason):
+    from app.scanner_service import verify_page, VerificationInput
+
+    transport = Mock(return_value={"status": status, "body": b""})
+    if status is None:
+        transport.side_effect = TimeoutError("private socket details")
+    monkeypatch.setattr("app.scanner_service.fetch", transport)
+
+    def post(_url, *, json):
+        result = verify_page(VerificationInput.model_validate(json))
+        assert result == {"verified": False, "reason": reason}
+        return Mock(json=lambda: result)
+
+    http = Mock(post=post)
+    client_factory = Mock()
+    client_factory.return_value.__enter__ = Mock(return_value=http)
+    client_factory.return_value.__exit__ = Mock(return_value=False)
+    monkeypatch.setattr("app.scan_api.httpx.Client", client_factory)
+    monkeypatch.setattr("app.scan_api.txt", lambda _name: [])
+
+    with TestClient(app, base_url="https://testserver") as client:
+        headers = register(client, f"proof-{reason}-owner")
+        site = client.post("/app/api/sites", headers=headers, json={"domain": "proof.example"}).json()
+        path = f"/app/api/sites/{site['id']}"
+        assert client.post(path + "/verification", headers=headers).status_code == 200
+        response = client.post(path + "/verify", headers=headers)
+        assert response.status_code == 422
+        message = response.json()["detail"]
+        expected = {"missing": "was not found", "http_status": "must return HTTP 200", "unreachable": "could not reach"}
+        assert expected[reason] in message and "private socket details" not in message
+        assert client.post(path + "/scans", headers=headers).status_code == 403
 
 
 def test_pinned_http_connects_to_vetted_ip_and_preserves_host_and_close_semantics(monkeypatch):
