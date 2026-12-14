@@ -1,0 +1,198 @@
+"""Check the invite-only beta or take and rehearse a private PostgreSQL backup."""
+import argparse
+from datetime import datetime, timezone
+import hashlib
+from http.client import HTTPException, HTTPSConnection
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+
+import computer
+import verify_backup
+
+PROJECT = "detexis-shield-beta"
+ROOT = computer.ROOT
+DEFAULT_DIR = Path.home() / ".detexis-shield" / "beta-backups"
+MIB = 1024 ** 2
+SERVICES = {"api", "worker", "maintenance", "scanner", "db", "redis"}
+ARCHIVE = re.compile(r"shield-(\d{8}T\d{6}Z)-[0-9a-f]{32}\.dump")
+SOURCE_SQL = """SELECT system_identifier, version_num FROM pg_control_system()
+                CROSS JOIN public.alembic_version"""
+# Only fixed commands and aggregate results cross the operator boundary.
+API_CHECK = computer.SCANNER_READINESS + """
+import os
+if len(os.getenv('SHIELD_BETA_INVITE_SECRET', '')) < 32:
+    raise RuntimeError('Invitation secret missing')
+print(json.dumps([int(os.environ['SHIELD_DAILY_EVENTS']), int(os.environ['SHIELD_DATABASE_PAUSE_MIB'])]))
+"""
+
+
+def docker(*args):
+    environment = {k: v for k, v in os.environ.items()
+                   if not k.upper().startswith(("COMPOSE_", "SHIELD_", "POSTGRES_"))}
+    result = subprocess.run(["docker", *args], cwd=ROOT, env=environment,
+                            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600)
+    if result.returncode:
+        # stderr can include service settings, request contents or SQL row values.
+        raise RuntimeError("Beta Docker operation failed. Check Docker, the beta project and .beta.env.")
+    return result.stdout.strip()
+
+
+def compose(*args, capture=True):
+    return docker("compose", "-p", PROJECT, "--env-file", ".beta.env",
+                  "-f", "docker-compose.yml", "-f", "docker-compose.beta.yml", *args)
+
+
+def database():
+    container = compose("ps", "-q", "db")
+    if not re.fullmatch("[0-9a-f]{64}", container):
+        raise RuntimeError("Expected one running beta database.")
+    image = docker("inspect", "--format", "{{.Image}}", container)
+    source = compose("exec", "-T", "db", "psql", "-XqAt", "-v", "ON_ERROR_STOP=1",
+                     "-U", "detexis", "-d", "detexis", "-c", SOURCE_SQL)
+    if not re.fullmatch(r"\d+\|\d{4}", source) or not re.fullmatch("sha256:[0-9a-f]{64}", image):
+        raise RuntimeError("Could not identify the running beta database.")
+    return hashlib.sha256(source.encode()).hexdigest(), source.split("|")[1], image
+
+
+def backup(folder):
+    folder = folder.resolve()
+    if folder.is_relative_to(ROOT.parent):
+        raise RuntimeError("Choose a private backup directory outside the repository.")
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    source, revision, image = database()
+    result = computer.create_backup(folder, run_compose=compose)
+    path = Path(result["backup"])
+    proof = verify_backup.verify_backup(path, result["sha256"], expected_revision=revision,
+                                        postgres_image=image)
+    if (not proof["restored"] or not proof["compared_with_recorded_sha256"]
+            or proof["browser_sessions_restored"] or database()[0] != source):
+        raise RuntimeError("Restore check failed or the beta database changed. No receipt written.")
+    receipt = {"project": PROJECT, "source": source, "migration": revision, "sha256": proof["sha256"]}
+    with path.with_suffix(".verified.json").open("x", encoding="ascii") as out:
+        json.dump(receipt, out)
+    return {**result, "restored": True, "migration": revision, "browser_sessions_restored": 0}
+
+
+def backup_age(folder, source, now):
+    # Derive the snapshot age from the dump name, never from the last copy time.
+    candidates = sorted(folder.glob("shield-*.dump"), reverse=True)
+    if not candidates:
+        raise RuntimeError("No beta backup found. Run the backup command.")
+    path = candidates[0]
+    match = ARCHIVE.fullmatch(path.name)
+    if not match:
+        raise RuntimeError("Unrecognized beta archive name. Check the backup directory.")
+    try:
+        created = datetime.strptime(match[1], "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc)
+        receipt = json.loads(path.with_suffix(".verified.json").read_text(encoding="ascii"))
+        checksum = path.with_suffix(".dump.sha256").read_text(encoding="ascii").strip()
+        if (not isinstance(receipt, dict) or receipt.get("project") != PROJECT
+                or receipt.get("source") != source or receipt.get("sha256") != checksum):
+            raise ValueError
+        with path.open("rb") as stream:
+            if verify_backup.checksum(stream) != checksum:
+                raise ValueError
+    except (ValueError, OSError):
+        raise RuntimeError("Latest backup has no matching restore receipt or checksum. Inspect it and back up again.") from None
+    age = (now - created).total_seconds()
+    if age < 0 or age > 86400:
+        raise RuntimeError("Latest verified backup is older than 24 hours or dated in the future.")
+    return int(age)
+
+
+def service_problems(rows):
+    problems = []
+    for service in sorted(SERVICES):
+        instances = [row for row in rows if row["Service"] == service]
+        if len(instances) != 1 or instances[0]["State"] != "running" or (
+                service != "scanner" and instances[0]["Health"] != "healthy"):
+            problems.append(f"Inspect the beta {service} service.")
+    ports = [(row["Service"], p["URL"], p["PublishedPort"], p["TargetPort"], p["Protocol"])
+             for row in rows for p in row.get("Publishers") or [] if p.get("PublishedPort")]
+    if ports != [("api", "127.0.0.1", 18088, 8000, "tcp")]:
+        problems.append("Check port mappings. Only the API should publish on 127.0.0.1:18088.")
+    return problems
+
+
+def entry_check(host):
+    if not re.fullmatch(r"[a-z0-9-]+\.[a-z0-9-]+\.ts\.net", host):
+        raise RuntimeError("Supply the beta Funnel hostname without a port or path.")
+    for path in ("/ready", "/app", "/app?join=1"):
+        connection = HTTPSConnection(host, 10000, timeout=10)
+        try:
+            connection.request("GET", path)
+            response = connection.getresponse()
+            body = response.read(256 * 1024)
+            if response.status != 200:
+                raise RuntimeError("Check the beta HTTPS endpoint and Funnel mapping.")
+            if path == "/ready" and json.loads(body) != {"ok": True}:
+                raise RuntimeError("Beta dependency readiness failed.")
+            if path == "/app" and (b"Request an invitation" not in body or b"mailto:" not in body):
+                raise RuntimeError("The public invitation request link is missing.")
+            if path.endswith("join=1") and b'name="invite_code"' not in body:
+                raise RuntimeError("The public join form is missing its invitation field.")
+        finally:
+            connection.close()
+
+
+def check(folder, host):
+    raw = compose("ps", "--all", "--format", "json")
+    rows = json.loads(raw) if raw.startswith("[") else [json.loads(line) for line in raw.splitlines()]
+    problems = service_problems(rows)
+    status = {"project": PROJECT, "host_free_bytes": shutil.disk_usage(ROOT).free,
+              "issues": problems, "https_checked": False}
+    if problems:
+        return status
+    if status["host_free_bytes"] < 2048 * MIB:
+        problems.append("Less than 2 GiB free on the project drive. Free space before adding sites.")
+    try:
+        source, status["migration"], _ = database()
+        status["verified_backup_age_seconds"] = backup_age(folder, source, datetime.now(timezone.utc))
+    except RuntimeError as error:
+        problems.append(str(error))
+    queue = computer.queue_status(run_compose=compose)
+    status["queue"] = queue
+    if queue["failed_registry_entries"] or (queue["oldest_pending_seconds"] or 0) >= 120:
+        problems.append("Inspect failed jobs and delayed events before inviting more users.")
+    if (queue["postgres_container_filesystem_available_bytes"] or 0) < 2048 * MIB:
+        problems.append("Check database disk space. Less than 2 GiB free or unavailable.")
+    try:
+        daily, pause = json.loads(compose("exec", "-T", "api", "python", "-c", API_CHECK))
+        status.update(daily_events=daily, database_pause_mib=pause)
+        if daily <= 0 or pause <= 0 or queue["postgres_database_bytes"] >= pause * MIB:
+            problems.append("Check the event budget and database pause threshold.")
+    except RuntimeError:
+        problems.append("Check scanner connectivity, invitation settings and event limits.")
+    try:
+        entry_check(host)
+        status["https_checked"] = True
+    except (HTTPException, OSError, ValueError, RuntimeError):
+        problems.append("Check the Funnel hostname, trusted HTTPS, /ready and invitation pages.")
+    return status
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", choices=("backup", "check"))
+    parser.add_argument("--backup-dir", type=Path, default=DEFAULT_DIR)
+    parser.add_argument("--host", help="Funnel hostname without port or path, required for check")
+    args = parser.parse_args()
+    if bool(args.host) != (args.action == "check"):
+        parser.error("Use --host only with check. It is required for that command.")
+    try:
+        report = backup(args.backup_dir) if args.action == "backup" else check(args.backup_dir, args.host)
+    except (OSError, subprocess.TimeoutExpired, ValueError, TypeError, KeyError, IndexError, RuntimeError) as error:
+        print(str(error) if isinstance(error, RuntimeError) else
+              "Beta operation failed. Check Docker, disk access and the beta configuration.", file=sys.stderr)
+        return 2
+    print(json.dumps(report, indent=2))
+    return int(bool(report.get("issues")))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

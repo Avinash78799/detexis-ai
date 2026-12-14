@@ -71,7 +71,8 @@ def check_schema(schema, expected_revision):
         raise RuntimeError("The restore contains unvalidated constraints or invalid indexes")
 
 
-def verify_backup(path, expected_sha256=None, *, expected_revision=None, expected_fingerprint=None):
+def verify_backup(path, expected_sha256=None, *, expected_revision=None, expected_fingerprint=None,
+                  postgres_image=None):
     if expected_revision is not None and not re.fullmatch(r"[0-9]{4}", expected_revision):
         raise ValueError("Expected revision must be a four-digit Shield migration")
     sidecar = path.with_name(path.name + ".sha256")
@@ -96,7 +97,7 @@ def verify_backup(path, expected_sha256=None, *, expected_revision=None, expecte
             "--name", "shield-backup-verify-" + uuid4().hex,
             "--label", "detexis.purpose=backup-verification",
             "-e", "POSTGRES_USER=detexis", "-e", "POSTGRES_DB=detexis",
-            "-e", "POSTGRES_HOST_AUTH_METHOD=trust", POSTGRES_IMAGE,
+            "-e", "POSTGRES_HOST_AUTH_METHOD=trust", postgres_image or POSTGRES_IMAGE,
         )
         if not re.fullmatch(r"[0-9a-f]{64}", container):
             raise RuntimeError("Docker did not return a disposable container ID")

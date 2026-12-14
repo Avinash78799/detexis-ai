@@ -20,6 +20,10 @@ flowchart LR
 
 ## Run and test
 
+For the public pilot, use [the invite-only beta guide](BETA-DEPLOYMENT.md).
+It covers the separate database, participant invitations, limits, health
+checks and verified backups.
+
 To use your computer as the host, follow [COMPUTER-HOSTING.md](COMPUTER-HOSTING.md).
 It provides a separate persistent instance, private credentials, status/log/backup
 commands and HTTPS-access guidance. The commands below are for development.

@@ -179,21 +179,22 @@ def rebuild_application(profiles, local_https):
             compose(*profiles, *create, "localproxy")
 
 
-def create_backup(folder):
+def create_backup(folder, *, run_compose=None):
+    run = run_compose or compose
     folder = folder.resolve()
     folder.mkdir(parents=True, exist_ok=True)
     name = 'shield-' + datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ') + '-' + uuid4().hex + '.dump'
     destination = folder / name
     checksum_file = destination.with_name(name + '.sha256')
     temporary = '/tmp/' + name
-    compose('exec', '-T', 'db', 'pg_dump', '-U', 'detexis', '-d', 'detexis', '-Fc',
-            '--exclude-table-data=public.browser_sessions', '-f', temporary)
-    checksum = compose('exec', '-T', 'db', 'sha256sum', temporary, capture=True).partition(' ')[0]
+    run('exec', '-T', 'db', 'pg_dump', '-U', 'detexis', '-d', 'detexis', '-Fc',
+        '--exclude-table-data=public.browser_sessions', '-f', temporary)
+    checksum = run('exec', '-T', 'db', 'sha256sum', temporary, capture=True).partition(' ')[0]
     if not re.fullmatch(r'[0-9a-f]{64}', checksum):
         raise RuntimeError('Could not read the source dump checksum. Container dump retained at ' + temporary)
     with TemporaryDirectory(dir=folder, prefix='.shield-backup-') as staging:
         partial = Path(staging) / 'archive.partial'
-        compose('cp', 'db:' + temporary, str(partial))
+        run('cp', 'db:' + temporary, str(partial))
         if not partial.is_file() or partial.stat().st_size == 0:
             raise RuntimeError('Backup copy is missing or empty. Container dump retained at ' + temporary)
         digest = hashlib.sha256()
@@ -206,15 +207,16 @@ def create_backup(folder):
         staged_checksum.write_text(checksum + '\n', encoding='ascii')
         partial.replace(destination)
         staged_checksum.replace(checksum_file)
-    compose('exec', '-T', 'db', 'rm', temporary)
+    run('exec', '-T', 'db', 'rm', temporary)
     return {'backup': str(destination), 'bytes': destination.stat().st_size, 'sha256': checksum,
             'checksum_file': str(checksum_file),
             'note': 'Local copy only. Keep private; copy off this computer and rehearse restoration.'}
 
 
-def queue_status():
+def queue_status(*, run_compose=None):
+    run = run_compose or compose
     # Read the database and Redis directly, even when the API or workers are down.
-    pending = compose(
+    pending = run(
         "exec", "-T", "-e", "PGOPTIONS=-c statement_timeout=5000", "db",
         "psql", "-X", "-qAt", "-v", "ON_ERROR_STOP=1", "-U", "detexis", "-d", "detexis",
         "-c", """SELECT json_build_object(
@@ -226,12 +228,12 @@ def queue_status():
         capture=True,
     )
     try:
-        disk = compose("exec", "-T", "db", "sh", "-c", 'df -kP "$PGDATA"', capture=True).splitlines()
+        disk = run("exec", "-T", "db", "sh", "-c", 'df -kP "$PGDATA"', capture=True).splitlines()
     except RuntimeError:
         disk = []
     # POSIX df reports 1024-byte blocks with -k. The mount point may contain spaces.
     available = re.fullmatch(r".+?\s+\d+\s+\d+\s+(\d+)\s+\d+%\s+.+", disk[-1]) if len(disk) >= 2 else None
-    waiting, started, failed = json.loads(compose(
+    waiting, started, failed = json.loads(run(
         "exec", "-T", "redis", "redis-cli", "-e", "--json", "EVAL_RO",
         "return {redis.call('LLEN', KEYS[1]), redis.call('ZCARD', KEYS[2]), redis.call('ZCARD', KEYS[3])}",
         "3", "rq:queue:shield", "rq:wip:shield", "rq:failed:shield", capture=True,
