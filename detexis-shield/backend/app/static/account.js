@@ -49,6 +49,7 @@ function clearWorkspace() {
   clearRecoveryCode();
   document.querySelector('.account-shell').classList.remove('signed-in');
   for (const id of ['auth-form', 'site-form', 'recovery-form', 'password-form', 'recover-form']) node(id).reset();
+  node('auth-feedback').textContent = '';
   node('auth').querySelector('input').focus();
 }
 async function checkReturningSession() {
@@ -74,7 +75,9 @@ async function showWorkspace(data) {
   showRecoveryCode(data.recovery_code);
   refreshAttention();
   await refreshSites();
-  const next = new URLSearchParams(location.search).get('next');
+  const params = new URLSearchParams(location.search);
+  if (params.get('join') === '1') window.history.replaceState(null, '', '/app');
+  const next = params.get('next');
   if (next && !data.recovery_code) {
     const target = new URL(next, location.origin);
     if (target.origin === location.origin && (['/app/inbox', '/app/analyze', '/app/detection', '/app/sensor-health'].includes(target.pathname) || /^\/app\/sites\/[0-9a-f-]+$/.test(target.pathname))) location.assign(target.pathname + target.search);
@@ -642,14 +645,17 @@ node('refresh-sites').addEventListener('click', async () => {
 });
 for (const id of ['auth-form','site-form','recover-form','recovery-form','password-form']) node(id).addEventListener('submit', async event => {
   event.preventDefault(); node('message').textContent = '';
+  node('auth-feedback').textContent = '';
   const buttons = [...event.target.querySelectorAll('button')]; buttons.forEach(b => b.disabled = true);
   if (id === 'password-form') changingPassword = true;
   try {
     const body = Object.fromEntries(new FormData(event.target));
     if (id === 'auth-form') {
-      const action = event.submitter?.value || 'login';
+      const action = event.submitter?.value || (body.invite_code ? 'register' : 'login');
       if (action !== 'register') delete body.invite_code;
-      await showWorkspace(await api(action, body)); event.target.reset();
+      const session = await api(action, body);
+      event.target.reset();
+      await showWorkspace(session);
     } else if (id === 'recover-form') {
       const loading = showWorkspace(await api('recover', body));
       event.target.reset();
@@ -678,7 +684,10 @@ for (const id of ['auth-form','site-form','recover-form','recovery-form','passwo
       await refreshSites();
       if (csrf === creationCsrf) heading.focus();
     }
-  } catch (error) {node('message').textContent = error.message;}
+  } catch (error) {
+    const inAuth = (id === 'auth-form' || id === 'recover-form') && !node('auth').hidden;
+    node(inAuth ? 'auth-feedback' : 'message').textContent = error.message;
+  }
   finally {
     if (id === 'password-form') changingPassword = false;
     buttons.forEach(b => b.disabled = false);
@@ -713,6 +722,7 @@ if (location.protocol !== 'https:') {
   node('message').textContent = 'Account actions require HTTPS. Open your Shield service’s HTTPS address to sign in, create an account or recover access. The installation and data-handling guides remain available here.';
   node('auth').querySelectorAll('input, button[type="submit"]').forEach(field => field.disabled = true);
 } else {
+  node('auth-controls').disabled = false;
   window.addEventListener('pagehide', clearRecoveryCode);
   window.addEventListener('focus', checkReturningSession);
   window.addEventListener('pageshow', event => {

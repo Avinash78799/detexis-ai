@@ -37,14 +37,22 @@ have no published ports. [Funnel CLI reference](https://tailscale.com/docs/refer
 
 ## Invite a participant
 
-Generate a code for the email address they want to use. Send it to that
-participant privately after they opt in. They create their own password and
-save their recovery code. The operator does not need either of those values.
+Visitors can choose **Request an invitation** to open their email client.
+Review requests manually. Reply privately to the same address after the
+participant opts in. Include the public link ending in `/app?join=1#auth`
+and a code generated in the running beta API. From the Shield directory run
 
 ```powershell
-$email = Read-Host 'Email for the invitation'
-docker @beta exec -T api python -c 'import os,sys; from app.accounts import beta_invite; print(beta_invite(sys.argv[1].strip().lower(),os.environ["SHIELD_BETA_INVITE_SECRET"]))' $email
+Read-Host 'Email for the invitation' | docker exec -i detexis-shield-beta-api-1 python -m app.invite
 ```
+
+Codes expire after 72 hours. The code is tied to the normalized email. Anyone
+with the code and address can register while it is valid if the account does
+not exist, including after deletion. Issuing another code does not revoke the
+first one. Rotating the invitation secret and recreating the API invalidates
+all open invitations. Invitations issued before the time-limited format need
+to be reissued. Never include codes in URLs or public posts. Participants
+choose their own password and save their own recovery code.
 
 Invite holders can add their own websites. Static sites can start with domain
 scans after proving ownership. Request monitoring uses the Python SDK on a

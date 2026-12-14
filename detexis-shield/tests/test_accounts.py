@@ -26,7 +26,7 @@ def test_beta_registration_requires_an_invitation_for_the_email(monkeypatch):
     password = "synthetic-long-beta-password"
     invite = beta_invite(email, secret)
     with TestClient(app, base_url="https://testserver") as client:
-        assert "Invitation code for new accounts" in client.get("/app").text
+        assert "Invitation code for new accounts" in client.get("/app?join=1").text
         for fields in ({}, {"invite_code": "π"}, {"email": "other@example.test", "invite_code": invite}):
             result = client.post("/app/api/register", headers=ORIGIN,
                                  json={"email": email, "password": password, **fields})

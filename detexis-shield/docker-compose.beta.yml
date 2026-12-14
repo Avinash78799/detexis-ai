@@ -20,5 +20,12 @@ services:
     restart: unless-stopped
     environment:
       RETENTION_DAYS: '7'
+      # The pilot uses the in-app inbox only, even if a host shell has local settings.
+      SHIELD_ALERT_TARGETS: ""
+      SMTP_HOST: ""
+      SMTP_FROM: ""
+      SMTP_USER: ""
+      SMTP_PASSWORD: ""
+      TELEGRAM_BOT_TOKEN: ""
   scanner:
     restart: unless-stopped

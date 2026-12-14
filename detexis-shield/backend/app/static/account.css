@@ -23,3 +23,46 @@ pre[tabindex]:focus-visible { outline: 2px solid #baf9e2; outline-offset: 3px; }
 .site-removal{margin-top:16px;padding-top:12px;border-top:1px solid #2c3b50;color:#ffbfbd}
 .site-removal p{color:#adbbce}
 .inbox-tools,.inbox-tools form{display:flex;align-items:end;flex-wrap:wrap;gap:12px}.inbox-tools button{margin:0}
+
+#auth-controls { min-width: 0; padding: 0; margin: 0; border: 0; }
+#auth-feedback { color: #ffc0aa; }
+#auth-feedback:empty { margin: 0; }
+#auth details { margin-top: 14px; color: #c4d2e3; font-size: 14px; }
+.beta { background: radial-gradient(ellipse at 15% 0, #10292b, transparent 54%), #0c1017; min-height: 100vh; }
+.beta .account-shell:not(.signed-in) { grid-template-rows: auto auto auto auto auto 1fr; row-gap: 0; padding-top: 36px; }
+.beta .account-shell:not(.signed-in) > .brand { margin-bottom: 40px; }
+.beta .account-shell:not(.signed-in) > .eyebrow { margin: 14px 0 6px; font-weight: 600; }
+.beta h1 span, .invite-request a { color: #92ebcc; }
+.beta .account-shell:not(.signed-in) > .subtitle { margin: 8px 0 12px; font-size: 16px; color: #b6c7d9; max-width: 48ch; }
+.beta-paths { grid-column: 1; grid-row: 5; max-width: 480px; }
+.signed-in .beta-paths { display: none; }
+.beta-paths > div { display: flex; gap: 16px; margin: 20px 0; }
+.beta-paths svg { flex: none; width: 24px; stroke: #91e7c6; fill: none; stroke-width: 1.6; stroke-linejoin: round; align-self: start; }
+.beta-paths p { margin: 0; color: #adbed1; line-height: 1.6; font-size: 14px; }
+.beta-paths strong { display: block; color: #e0eaf3; font-size: 16px; font-weight: 600; margin-bottom: 4px; }
+.beta-paths .beta-limit { border-top: 1px solid #2b3d4c; padding-top: 18px; font-size: 13px; }
+.beta .account-links { grid-column: 1; grid-row: 6; margin: 18px 0; line-height: 2; color: #b8cde0; }
+.beta #auth { grid-row: 2/7; background: #121c28; box-shadow: 0 18px 50px #03080f40; scroll-margin: 16px; }
+.beta #auth-title { margin: 24px 0 4px; font-size: 24px; letter-spacing: -.03em; }
+.auth-modes { display: grid; grid-template-columns: 1fr 1fr; background: #0b131e; padding: 4px; border-radius: 10px; margin: 0; overflow: visible; }
+.auth-modes a { text-align: center; font-weight: 600; font-size: 14px; padding: 10px 4px; white-space: normal; }
+.auth-modes [aria-current] { background: #233749; color: #b5f5dc; }
+.beta #auth input { font-size: 16px; padding: 11px; }
+.beta #auth label { font-size: 14px; color: #cfdae7; }
+.beta #auth-form .subtitle { margin: -10px 0 10px; }
+.beta #auth button { margin-right: 0; width: 100%; }
+.beta #auth button:enabled:hover { background: #aff4da; }
+.invite-request { padding-top: 18px; margin-top: 16px; border-top: 1px solid #304051; font-size: 15px; font-weight: 600; }
+.invite-request p { font-weight: 400; margin: 8px 0 0; overflow-wrap: anywhere; }
+@media (max-width: 850px) {
+  .beta .account-shell:not(.signed-in) { display: flex; flex-direction: column; max-width: 510px; padding-top: 24px; }
+  .beta .account-shell:not(.signed-in) > .brand { margin-bottom: 14px; }
+  .beta #auth { align-self: stretch; margin: 12px 0; }
+  .beta .beta-paths, .beta .account-links { order: 1; }
+}
+
+.invite-shortcut { display: none; }
+.beta .account-links a { display: inline-block; }
+@media (max-width: 850px) {
+  .beta .account-shell:not(.signed-in) > .invite-shortcut { display: block; color: #a7ebd3; font-size: 14px; margin-bottom: 6px; }
+}

@@ -4,6 +4,7 @@ import hmac
 import os
 import re
 import secrets
+import time
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlsplit
 from typing import Annotated, Literal
@@ -50,8 +51,28 @@ class Registration(Credentials):
     invite_code: str = Field(default="", max_length=64)
 
 
+INVITE_HOURS = 72
+
+
+def _signed_invite(email, secret, issued):
+    # Bind the issuance time and normalized address to the same authenticator.
+    stamp = f"{issued:08x}"
+    payload = f"shield-beta-v2:{stamp}:{email.strip().lower()}".encode()
+    return stamp + hmac.new(secret.encode(), payload, hashlib.sha256).hexdigest()[:56]
+
+
 def beta_invite(email, secret):
-    return hmac.new(secret.encode(), ("shield-beta:" + email).encode(), hashlib.sha256).hexdigest()
+    if len(secret) < 32:
+        raise ValueError("Beta registration needs a private invitation secret")
+    return _signed_invite(email, secret, int(time.time()))
+
+
+def valid_invite(email, secret, code):
+    if len(secret) < 32 or not re.fullmatch(r"[0-9a-f]{64}", code):
+        return False
+    issued = int(code[:8], 16)
+    return (0 <= time.time() - issued < INVITE_HOURS * 3600
+            and hmac.compare_digest(_signed_invite(email, secret, issued), code))
 
 
 def same_origin(request):
@@ -120,8 +141,8 @@ def register(body: Registration, request: Request, response: Response, db=Depend
     secret = os.getenv("SHIELD_BETA_INVITE_SECRET", "")
     if secret:
         code = body.invite_code.strip().lower()
-        if len(secret) < 32 or not re.fullmatch(r"[0-9a-f]{64}", code) or not hmac.compare_digest(beta_invite(body.email, secret), code):
-            raise HTTPException(403, "Beta registration requires an invitation code for this email address")
+        if not valid_invite(body.email, secret, code):
+            raise HTTPException(403, "Beta registration requires a valid invitation code for this email address. Check the address or request a new code.")
     recovery = secrets.token_urlsafe(32)
     user = User(email=body.email, password_hash=hasher.hash(body.password), recovery_hash=digest("recovery:" + recovery))
     db.add(user)
@@ -487,8 +508,11 @@ def scan_domain(site_id: str, user=Depends(owner), db=Depends(get_db), redis=Dep
 @pages.get("/app")
 def account_page(request: Request):
     from .dashboard import templates
-    return templates.TemplateResponse(request=request, name="account.html",
-                                      context={"invite_only": bool(os.getenv("SHIELD_BETA_INVITE_SECRET"))})
+    invite_only = bool(os.getenv("SHIELD_BETA_INVITE_SECRET"))
+    return templates.TemplateResponse(request=request, name="account.html", context={
+        "invite_only": invite_only, "joining": invite_only and request.query_params.get("join") == "1",
+        "invite_hours": INVITE_HOURS,
+    })
 
 
 @pages.get("/app/install")
@@ -501,8 +525,10 @@ def installation_page(request: Request):
 def data_handling_page(request: Request, redis=Depends(get_redis)):
     from .dashboard import templates
     from .maintenance_health import reported_retention_days
+    from .malware import configured
     return templates.TemplateResponse(request=request, name="data.html",
-                                      context={"retention_days": reported_retention_days(redis)})
+                                      context={"retention_days": reported_retention_days(redis),
+                                               "file_scanning": configured()})
 
 
 @pages.get("/app/analyze")
