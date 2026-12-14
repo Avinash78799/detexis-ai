@@ -11,6 +11,10 @@ services:
     command: ["redis-server", "--maxmemory", "256mb", "--maxmemory-policy", "noeviction"]
   api:
     environment:
+      SHIELD_DAILY_EVENTS: "5000"
+      SHIELD_DATABASE_PAUSE_MIB: "512"
+      INGEST_REQUESTS_PER_MINUTE: "120"
+      INGEST_EVENTS_PER_MINUTE: "1200"
       SHIELD_BETA_INVITE_SECRET: ${SHIELD_BETA_INVITE_SECRET:?Set a private beta invitation secret}
     ports: !override ["127.0.0.1:18088:8000"]
     restart: unless-stopped

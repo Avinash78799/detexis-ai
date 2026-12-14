@@ -11,6 +11,7 @@ from .models import Event, Site
 from .schemas import BatchIn, MAX_INGEST_QUERY_LENGTH
 from .redis_store import get_redis
 from .rate_limit import enforce_limit
+from .event_budget import check_batch
 from .body_limit import IngestBodyLimit
 from .dashboard import router as dashboard_router
 from .scan_api import router as scan_router
@@ -109,13 +110,16 @@ def ingest(batch: BatchIn, site: Site = Depends(current_site), db: Session = Dep
     # site_id always comes from the API key, never from the payload (tenant isolation).
     rows = []
     for event in batch.events:
-        row = event.model_dump()
+        # The worker derives numeric features from the sanitized request.
+        # Do not persist arbitrary client JSON in the queue's pending rows.
+        row = event.model_dump(exclude={"features"})
         # Older sensors may have missed sensitive fields in the submitted query.
         row["query_redacted"] = redact_query(event.query_redacted, max_len=MAX_INGEST_QUERY_LENGTH)
         row["site_id"] = site.id
         rows.append(row)
     site_id = site.id
     try:
+        check_batch(db, site, rows)
         inserted = insert_ignore(db, rows) if rows else []
     except IntegrityError:
         db.rollback()

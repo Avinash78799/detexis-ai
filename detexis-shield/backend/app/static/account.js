@@ -39,6 +39,7 @@ async function api(path, body) {
 function clearWorkspace() {
   ++sitesRequest;
   ++attentionRequest;
+  showEventUsage(null);
   removedSites.clear();
   csrf = '';
   node('workspace').hidden = true;
@@ -83,6 +84,24 @@ async function showWorkspace(data) {
     if (target.origin === location.origin && (['/app/inbox', '/app/analyze', '/app/detection', '/app/sensor-health'].includes(target.pathname) || /^\/app\/sites\/[0-9a-f-]+$/.test(target.pathname))) location.assign(target.pathname + target.search);
   }
 }
+function showEventUsage(usage) {
+  const panel = node('event-usage');
+  panel.textContent = '';
+  panel.hidden = !usage || !(usage.limit || usage.storage_paused);
+  if (panel.hidden) return;
+  const left = Math.max(0, usage.limit - usage.used);
+  const limited = usage.storage_paused || left < 100;
+  panel.className = limited ? 'limited' : '';
+  const counts = usage.limit
+    ? 'Workspace usage today: ' + usage.used.toLocaleString() + ' of ' + usage.limit.toLocaleString() + ' events. '
+    : '';
+  const detail = usage.storage_paused
+    ? 'Event storage paused. Contact the Shield operator. Heartbeats can continue while requests go unrecorded.'
+    : left === 0 ? 'Daily limit reached. New requests go unrecorded until 00:00 UTC.'
+    : limited ? 'Only ' + left + ' left. Larger batches may be lost until 00:00 UTC.'
+    : 'Shared across websites. Resets at 00:00 UTC.';
+  panel.textContent = counts + detail;
+}
 async function refreshAttention() {
   const request = ++attentionRequest;
   const list = node('attention-items');
@@ -93,6 +112,7 @@ async function refreshAttention() {
   try {
     const signals = await api('attention');
     if (request !== attentionRequest) return;
+    showEventUsage(signals.event_usage);
     const items = [];
     function add(label, href) {
       const item = document.createElement('li');
@@ -117,6 +137,7 @@ async function refreshAttention() {
       : 'No open high-priority incidents or heartbeat gaps.';
   } catch (error) {
     if (request !== attentionRequest) return;
+    showEventUsage(null);
     if (error.status === 401 || error.status === 403) {
       list.replaceChildren();
       status.textContent = 'Access to these alerts has expired or changed. Reload the workspace to check your session.';

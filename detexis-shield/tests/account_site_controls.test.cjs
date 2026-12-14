@@ -461,3 +461,27 @@ test('a verification file includes only its site proof and stays valid after ref
   const results = app.created.find(item => item.textContent === 'View scan status');
   assert.equal(results.href, '/app/sites/a#scan-fixture-scan');
 });
+
+test('workspace reports missing event coverage and clears stale usage after an error', async () => {
+  let usage = {used: 32, limit: 5000, storage_paused: false};
+  const app = await workspace(() => {}, () => {
+    if (!usage) throw new Error('offline');
+    return {incidents: [], gaps: [], event_usage: usage};
+  });
+  const panel = app.get('event-usage');
+  assert.match(panel.textContent, /32 of/);
+  const refresh = app.get('refresh-attention').handlers.click;
+  usage.used = 4995;
+  await refresh();
+  assert.match(panel.textContent, /Only 5 left/);
+  usage.used = 5000;
+  await refresh();
+  assert.match(panel.textContent, /go unrecorded/);
+  usage.storage_paused = true;
+  await refresh();
+  assert.match(panel.textContent, /storage paused/);
+  usage = null;
+  await refresh();
+  assert.equal(panel.hidden, true);
+  assert.equal(panel.textContent, '');
+});

@@ -30,8 +30,7 @@ tailscale funnel --bg --https=10000 http://127.0.0.1:18088
 ```
 
 Use an unused public HTTPS port. Keep any existing Funnel mappings intact.
-Verify `/ready` and open `/app` through the public HTTPS address. The app should
-show the invitation field. Check that a visitor with no valid invitation gets
+Verify `/ready` and open `/app` through the public HTTPS address. Choose **Use invitation** to see the registration form. Check that a visitor with no valid invitation gets
 an HTTP 403 when attempting registration. The database, queue and scanner should
 have no published ports. [Funnel CLI reference](https://tailscale.com/docs/reference/tailscale-cli/funnel)
 
@@ -58,6 +57,38 @@ Invite holders can add their own websites. Static sites can start with domain
 scans after proving ownership. Request monitoring uses the Python SDK on a
 persistent application server. Shield reports findings and alerts. The beta
 operates in monitor mode and lets owners review and remove their own data.
+
+## Traffic and storage limits
+
+The beta accepts 120 ingest requests and 1,200 submitted events per site in a
+60-second window. The limits count retries. The daily allowance is separate.
+`SHIELD_DAILY_EVENTS=5000` limits retained events received since midnight UTC
+across the owner's websites. It uses server receipt time. Retrying an accepted
+event ID on the same site uses no additional daily allowance. Deleting a site
+removes its stored events from the count. A new batch that would exceed the
+allowance gets HTTP 429 with a wait until midnight. No part of it is stored.
+The workspace shows usage when alerts refresh. The site dashboard also updates
+usage as the feed refreshes. Heartbeats alone cannot prove continuous coverage.
+
+`SHIELD_DATABASE_PAUSE_MIB=512` pauses new event ingestion with HTTP 503 when
+PostgreSQL reports that the beta database has reached 512 MiB. This threshold
+leaves room for other work. It is a soft stop, not a disk quota. Concurrent
+writes, pending jobs, logs, WAL, Docker images and backups can still consume
+space. Check Windows free space separately from the Linux VM. Before inviting
+another site, inspect both with PowerShell.
+
+```powershell
+Get-PSDrive -Name C | Select-Object Free
+docker exec detexis-shield-beta-db-1 psql -U detexis -d detexis -c 'SELECT pg_size_pretty(pg_database_size(current_database()));'
+```
+
+If storage pauses, stop onboarding, check retention and backups, and free
+space or expand storage before adjusting the threshold. PostgreSQL can reuse
+space after deletion without shrinking database files. The pause may persist
+after cleanup. Changes to the API environment require recreating the API with
+the deployment's original Compose files and overrides. Other installations
+leave these two optional limits unset. The SDK drops batches after its bounded
+retry window, so report potential monitoring gaps to participants.
 
 ## Pause public access
 

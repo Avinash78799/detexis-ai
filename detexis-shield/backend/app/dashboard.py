@@ -11,6 +11,7 @@ from sqlalchemy import select
 
 from .auth import current_site, legacy_site
 from .db import get_db
+from .event_budget import workspace_usage
 from .models import Alert, Event, Incident, Scan
 from .scan_jobs import verification_status
 
@@ -82,7 +83,8 @@ def context(db, site):
         traffic_status = "processed"
     else:
         traffic_status = "delayed" if age(oldest_pending) > timedelta(minutes=1) else "pending"
-    return {"site": site,
+    usage = workspace_usage(db, site.owner_id) if site.owner_id and not site.settings.get("scan_only") else None
+    return {"site": site, "event_usage": usage,
             "sensor_status": sensor_status, "verification_status": verification[verification_status(site, now)],
             "external_delivery": external_delivery,
             "traffic_status": traffic_status, "pending_count": sum(event.processed_at is None for event in events),

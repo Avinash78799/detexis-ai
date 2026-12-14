@@ -12,3 +12,17 @@
 .scan-result .scan-action { margin-top: 8px; line-height: 1.6; }
 .scan-action strong { color: #dce9f9; margin-inline-end: 5px; }
 .summary.scan-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+.event-usage { display: flex; gap: 12px 20px; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  padding: 16px 20px; background: #11242b; border-radius: 10px; border-left: 3px solid #91e7c6;
+  color: #c3d3e2; font-size: 14px; line-height: 1.6; margin-block: 18px; }
+.event-usage div { flex: 1 1 260px; }
+.event-usage p { margin: 0; max-width: 48ch; }
+.event-usage strong { color: #e7eff8; }
+.event-usage meter { display: block; width: 100%; max-width: 360px; height: 14px; margin-top: 4px; }
+.event-usage.limited { background: #30251b; border-color: #edbc76; color: #ffdaaa; }
+@media (max-width: 700px) {
+  .sidebar nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: visible; gap: 6px; }
+  .sidebar nav a { display: flex; align-items: center; min-height: 44px; padding: 8px; white-space: normal;
+    border: 1px solid #293746; color: #c5d9ed; font-size: 13px; overflow-wrap: anywhere; }
+}

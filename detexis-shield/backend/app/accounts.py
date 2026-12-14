@@ -19,6 +19,7 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 
 from .auth import new_api_key
 from .db import get_db
+from . import event_budget
 from .models import User, BrowserSession, Site, ApiKey, Event
 from .redis_store import get_redis
 from .safe_fetch import domain_name, UnsafeTarget
@@ -511,14 +512,15 @@ def account_page(request: Request):
     invite_only = bool(os.getenv("SHIELD_BETA_INVITE_SECRET"))
     return templates.TemplateResponse(request=request, name="account.html", context={
         "invite_only": invite_only, "joining": invite_only and request.query_params.get("join") == "1",
-        "invite_hours": INVITE_HOURS,
+        "invite_hours": INVITE_HOURS, "daily_events": event_budget.DAILY_EVENTS,
     })
 
 
 @pages.get("/app/install")
 def installation_page(request: Request):
     from .dashboard import templates
-    return templates.TemplateResponse(request=request, name="install.html", context={})
+    return templates.TemplateResponse(request=request, name="install.html",
+                                      context={"daily_events": event_budget.DAILY_EVENTS})
 
 
 @pages.get("/app/data")

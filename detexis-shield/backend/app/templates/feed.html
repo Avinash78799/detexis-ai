@@ -12,6 +12,20 @@
   <article><span>Domain verification</span><strong>{{ verification_status }}</strong></article>
   <article><span>In-app alerts</span><strong>{% if workspace_url %}<a href="/app/inbox">Review incident inbox</a>{% else %}<a href="#incidents">Review incidents here</a>{% endif %}</strong><small>Latest external alert: {{ external_delivery }}</small></article>
 </section>
+{% if event_usage %}
+{% set remaining = event_usage.limit - event_usage.used %}
+<section class="event-usage{% if event_usage.storage_paused or (event_usage.limit and remaining < 100) %} limited{% endif %}" aria-label="Workspace event usage">
+  {% if event_usage.limit %}
+    <div><strong>Workspace usage</strong> · {{ "{:,}".format(event_usage.used) }} of {{ "{:,}".format(event_usage.limit) }} events today
+      <meter min="0" max="{{ event_usage.limit }}" value="{{ event_usage.used }}" aria-label="Daily workspace event usage"></meter>
+    </div>
+  {% endif %}
+  {% if event_usage.storage_paused %}<p>Event storage paused. Contact the Shield operator. Heartbeats may still arrive while requests go unrecorded.</p>
+  {% elif event_usage.limit and remaining <= 0 %}<p>Daily limit reached. New requests go unrecorded until 00:00 UTC, even if the sensor is reporting.</p>
+  {% elif event_usage.limit and remaining < 100 %}<p>Only {{ remaining }} left. Larger batches may be lost until 00:00 UTC.</p>
+  {% elif event_usage.limit %}<p>Shared across websites. Resets at 00:00 UTC.</p>{% endif %}
+</section>
+{% endif %}
 {% endif %}
 {% if not scan_only or incidents %}
 <section id="incidents"><h2>Incidents <small>Grouped in five-minute windows</small></h2>
@@ -23,6 +37,8 @@
 <p class="subtitle">
 {% if scan_only %}
 These requests were recorded when this website had a sensor. To resume request monitoring, create a sensor key in the workspace.
+{% elif event_usage and (event_usage.storage_paused or (event_usage.limit and event_usage.used >= event_usage.limit)) %}
+This feed shows previously accepted requests. New events are paused.
 {% elif traffic_status == 'waiting' and not site.last_heartbeat %}
 Install and start the Python sensor, then open a page on your site. <a href="/app/install">Open the sensor installation guide</a>.
 {% elif traffic_status == 'waiting' %}

@@ -18,6 +18,7 @@
       <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>
       <p><strong>FastAPI, Starlette and Flask</strong>Install the sensor on your server to group suspicious requests into incidents and get in-app alerts.</p>
     </div>
+    {% if daily_events %}<p class="beta-limit">Each workspace can record up to {{ "{:,}".format(daily_events) }} sensor events per UTC day. Domain scans use a separate limit.</p>{% endif %}
     <p class="beta-limit">Connect only sites you own or have permission to monitor. This pilot runs on the operator’s computer and can go offline.</p>
   </div>
   {% else %}
@@ -66,6 +67,7 @@
     <button id="refresh-attention" type="button" class="secondary" aria-controls="attention-items">Refresh alerts</button>
   </div>
   <p id="attention-status" role="status" aria-live="polite" aria-atomic="true">Checking for open alerts…</p>
+  <p id="event-usage" role="status" aria-atomic="true" hidden></p>
   <ul id="attention-items"></ul>
 </section>
 <div class="workspace-grid"><div class="workspace-main">

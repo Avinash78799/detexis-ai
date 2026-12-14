@@ -11,6 +11,7 @@ from sqlalchemy import select, or_, and_, func
 
 from .accounts import owner, owned_site, throttle
 from .redis_store import get_redis
+from .event_budget import workspace_usage
 from .db import get_db
 from .models import Site, Incident, IncidentAction, Event, Scan, SensorHealthAlert
 
@@ -72,7 +73,9 @@ def attention(user=Depends(owner), db=Depends(get_db)):
         .order_by(SensorHealthAlert.opened_at.desc(), SensorHealthAlert.id)
         .limit(ATTENTION_LIMIT + 1)
     ).mappings().all()
-    return {"incidents": [dict(row) for row in incidents[:ATTENTION_LIMIT]],
+    usage = workspace_usage(db, user.id)
+    return {**({"event_usage": usage} if usage else {}),
+            "incidents": [dict(row) for row in incidents[:ATTENTION_LIMIT]],
             "gaps": [dict(row) for row in gaps[:ATTENTION_LIMIT]],
             "more_incidents": len(incidents) > ATTENTION_LIMIT,
             "more_gaps": len(gaps) > ATTENTION_LIMIT}

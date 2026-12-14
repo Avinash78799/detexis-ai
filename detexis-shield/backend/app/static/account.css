@@ -66,3 +66,7 @@ pre[tabindex]:focus-visible { outline: 2px solid #baf9e2; outline-offset: 3px; }
 @media (max-width: 850px) {
   .beta .account-shell:not(.signed-in) > .invite-shortcut { display: block; color: #a7ebd3; font-size: 14px; margin-bottom: 6px; }
 }
+
+.beta-paths .beta-limit + .beta-limit { margin-top: 8px; border: 0; padding: 0; }
+#event-usage { padding: 12px 16px; border-radius: 8px; background: #10292b; color: #c3e9e1; }
+#event-usage.limited { background: #30251b; color: #ffdaaa; }
