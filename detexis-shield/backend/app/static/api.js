@@ -1,7 +1,9 @@
 "use strict";
 window.shieldApi = async function(path, body, csrf = '') {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 15000);
+  // Confirmation may wait for both the DNS lookup and the isolated HTTPS probe.
+  const confirmingProof = /^sites\/[^/]+\/verify$/.test(path);
+  const timer = setTimeout(() => controller.abort(), confirmingProof ? 20000 : 15000);
   const removingSite = /^sites\/[^/]+\/delete$/.test(path);
   try {
     let response;

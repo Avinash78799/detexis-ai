@@ -5,12 +5,12 @@ const {runInNewContext} = require('node:vm');
 const {join} = require('node:path');
 
 function client(fetch) {
-  let timeout, cleared = false;
+  let timeout, timeoutMs, cleared = false;
   const context = {window: {}, fetch, AbortController,
-    setTimeout: fn => {timeout = fn; return 1;},
+    setTimeout: (fn, ms) => {timeout = fn; timeoutMs = ms; return 1;},
     clearTimeout: () => {cleared = true;}};
   runInNewContext(readFileSync(join(__dirname, '../backend/app/static/api.js'), 'utf8'), context);
-  return {request: context.window.shieldApi, expire: () => timeout(), cleared: () => cleared};
+  return {request: context.window.shieldApi, expire: () => timeout(), cleared: () => cleared, timeoutMs: () => timeoutMs};
 }
 const response = (status, data) => ({status, ok: status >= 200 && status < 300, json: async () => data});
 
@@ -32,6 +32,14 @@ test('server HTML and malformed responses produce useful errors', async () => {
   const malformed = client(async () => ({status: 200, ok: true, json: async () => {throw new Error('html');}}));
   await assert.rejects(malformed.request('sites'), /unexpected response/);
   await assert.rejects(malformed.request('sites', {domain:'fixture.example'}), /may have completed; refresh before retrying/);
+});
+
+test('proof confirmation allows time for both DNS and HTTPS checks', async () => {
+  const api = client(async () => response(200, {}));
+  await api.request('sites/fixture/verify', {});
+  assert.equal(api.timeoutMs(), 20000);
+  await api.request('sites/fixture/scans', {});
+  assert.equal(api.timeoutMs(), 15000);
 });
 
 test('session expiry differs from rejected sign-in credentials', async () => {
