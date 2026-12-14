@@ -11,3 +11,4 @@
 .scan-result .scan-priority { color: #f0cca0; }
 .scan-result .scan-action { margin-top: 8px; line-height: 1.6; }
 .scan-action strong { color: #dce9f9; margin-inline-end: 5px; }
+.summary.scan-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }

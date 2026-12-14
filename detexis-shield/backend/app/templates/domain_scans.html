@@ -1,0 +1,53 @@
+<section id="scans">
+  <h2>Domain scans</h2>
+  {% set names = {'tls': 'TLS certificate and connection', 'strict-transport-security': 'HSTS', 'content-security-policy': 'Content Security Policy', 'x-content-type-options': 'Content type protection', 'referrer-policy': 'Referrer Policy', 'frame_policy': 'Frame embedding protection', 'session_cookie_flags': 'Session cookie attributes', 'exposed_files': 'Exposed files', 'spf': 'SPF', 'dmarc': 'DMARC', 'dkim': 'DKIM'} %}
+  {% for scan in scans %}
+  <article class="incident scan-result" id="scan-{{ scan.id }}">
+    <strong>{{ {'unverified': 'Canceled', 'pending': 'Pending', 'complete': 'Completed', 'failed': 'Failed'}.get(scan.status, 'Status unavailable') }}</strong>
+    <span>{{ scan.created_at }}</span>
+    {% if scan.status == 'unverified' %}
+    <p>Domain verification changed or expired before this scan could run. Verify ownership if needed, then request a new scan.</p>
+    {% elif scan.status == 'pending' %}
+    <p>Shield has saved the scan request. It will run when a worker is available. Results appear here when ready.</p>
+    {% elif scan.status == 'failed' %}
+    <p>Shield could not complete this scan. Check that the verified hostname is reachable over HTTPS, then try again when the cooldown ends.</p>
+    {% elif scan.status == 'complete' %}
+    {% set findings = scan.result.findings | default([]) %}
+    {% set passed = findings | selectattr('passed', 'sameas', true) | list %}
+    {% set review = findings | selectattr('passed', 'sameas', false) | list %}
+    {% set unassessed = findings | rejectattr('passed', 'sameas', true) | rejectattr('passed', 'sameas', false) | list %}
+    {% if scan.result.score is defined and scan.result.score is not none %}
+    <p><strong>Configuration score {{ scan.result.score }}/100</strong> · {{ (passed | length) + (review | length) }} of {{ findings | length }} checks assessed</p>
+    <p>The score covers only the assessed website and DNS configuration checks.</p>
+    {% else %}
+    <p>Configuration score unavailable.</p>
+    {% endif %}
+    {% if findings %}
+    {% set priority = ['exposed_files', 'tls'] %}
+    {% set urgent = review | selectattr('check', 'in', priority) | list %}
+    {% set other_review = review | rejectattr('check', 'in', priority) | list %}
+    {% if urgent %}<p class="scan-priority">Review first: {% for finding in urgent %}{{ names[finding.check] }}{{ ', ' if not loop.last }}{% endfor %}.</p>{% endif %}
+    <details>
+      <summary>Review configuration checks ({{ review | length }} need review, {{ unassessed | length }} not assessed)</summary>
+      <ul class="scan-checks">
+        {% for finding in urgent + other_review + unassessed + passed %}
+        <li>
+          <strong>{{ names.get(finding.check, finding.check) }}</strong>
+          <span class="badge">{{ 'Passed' if finding.passed is sameas true else 'Needs review' if finding.passed is sameas false else 'Not assessed' }}</span>
+          <p>{{ finding.detail }}</p>
+          {% if finding.passed is sameas false and finding.check in scan_actions %}
+          <p class="scan-action"><strong>Next step</strong> {{ scan_actions[finding.check] }}</p>
+          {% elif finding.passed is none and finding.check == 'dkim' %}
+          <p class="scan-action"><strong>To assess</strong> Confirm your mail provider's active selectors in the website's scan settings and try again.</p>
+          {% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+    </details>
+    {% endif %}
+    {% endif %}
+  </article>
+  {% else %}
+  <div class="empty">{{ 'Request a scan from your workspace to review this domain’s configuration.' if verification_status == 'Verified' else 'Verify domain ownership before requesting a scan.' }}</div>
+  {% endfor %}
+</section>

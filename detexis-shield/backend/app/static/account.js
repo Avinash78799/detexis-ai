@@ -315,6 +315,7 @@ async function refreshSites(verifySiteId) {
     const card = document.createElement('section'); card.className = 'account-card site-card';
     const title = document.createElement('h3'); title.textContent = site.domain;
     const header = document.createElement('div'); header.className = 'site-card-header'; header.append(title, link);
+    link.id = 'site-dashboard-' + site.id;
     const state = document.createElement('p'); state.className = 'site-state';
     function updateSiteState() {
       const verification = site.verified ? 'Domain verified for scans'
@@ -412,7 +413,8 @@ async function refreshSites(verifySiteId) {
       manage.disabled = true;
       keyStatus.textContent = 'Loading sensor keys for ' + site.domain + '…';
       try {
-        const path = 'sites/' + encodeURIComponent(site.id) + '/keys';
+        const sitePath = 'sites/' + encodeURIComponent(site.id);
+        const path = sitePath + '/keys';
         const keys = await api(path); panel.replaceChildren();
         keyStatus.textContent = keys.length + (keys.length === 1 ? ' sensor key' : ' sensor keys') + ' for ' + site.domain;
         for (const key of keys) {
@@ -455,6 +457,25 @@ async function refreshSites(verifySiteId) {
             keyStatus.textContent = 'Replacement key created. Save the private key shown below; it is displayed once.';
           } catch (error) {node('message').textContent = error.message; create.disabled = false;}
         }); panel.append(create);
+        if (!site.scan_only && !keys.some(key => !key.revoked)) {
+          const scanOnly = document.createElement('button'); scanOnly.className = 'secondary';
+          scanOnly.textContent = 'Use domain scans only';
+          scanOnly.setAttribute('aria-label', 'Use domain scans only for ' + site.domain);
+          scanOnly.addEventListener('click', async () => {
+            const session = csrf;
+            scanOnly.disabled = true;
+            try {
+              await api(sitePath + '/scan-only', {});
+              if (csrf !== session || removedSites.has(site.id)) return;
+              await refreshSites();
+              if (csrf !== session || removedSites.has(site.id)) return;
+              node('sites-status').textContent = site.domain + ' is now set up for domain scans only.';
+              node(link.id)?.focus();
+            } catch (error) {keyStatus.textContent = error.message;}
+            finally {scanOnly.disabled = false;}
+          });
+          panel.append(scanOnly);
+        }
       } catch (error) {keyStatus.textContent = 'Sensor keys could not be loaded for ' + site.domain + '. ' + error.message;}
       finally {manage.disabled = false;}
     });

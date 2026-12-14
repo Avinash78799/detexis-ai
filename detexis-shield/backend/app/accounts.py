@@ -440,6 +440,18 @@ def revoke_key(site_id: str, key_id: int, user=Depends(owner), db=Depends(get_db
     db.commit()
 
 
+@router.post("/sites/{site_id}/scan-only")
+def set_scan_only(site_id: str, user=Depends(owner), db=Depends(get_db)):
+    site = owned_site(db, user, site_id)
+    active_key = db.scalar(select(ApiKey.id).where(ApiKey.site_id == site.id, ApiKey.revoked.is_(False)).limit(1))
+    if active_key is not None:
+        raise HTTPException(409, "Revoke the active sensor keys before switching to domain scans only")
+    if not site.settings.get("scan_only"):
+        site.settings = {**site.settings, "scan_only": True}
+        db.commit()
+    return {"scan_only": True}
+
+
 @router.post("/sites/{site_id}/verification")
 def verification_challenge(site_id: str, user=Depends(owner), db=Depends(get_db)):
     from .scan_api import start_verification

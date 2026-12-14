@@ -29,7 +29,8 @@ def test_scan_only_site_issues_no_sensor_key_until_monitoring_is_enabled():
         assert client.get(path + "/keys").json() == []
         assert client.get("/app/api/sites").json()[0]["scan_only"] is True
         page = client.get(f"/app/sites/{site['id']}")
-        assert "This website is set up for" in page.text
+        assert 'id="scans"' in page.text and "DOMAIN SCANS ONLY" in page.text
+        assert 'id="requests"' not in page.text and 'id="incidents"' not in page.text
         assert client.post(path + "/scans", headers=headers, json={}).status_code == 403
         assert client.post(path + "/verification", headers=headers, json={}).status_code == 200
 
@@ -43,6 +44,39 @@ def test_scan_only_site_issues_no_sensor_key_until_monitoring_is_enabled():
         assert replacement.status_code == 201
         assert "site_salt" not in replacement.json()
         assert client.post(path + "/scans", headers=headers, json={}).status_code == 403
+
+
+def test_existing_site_can_switch_to_scan_only_after_revoking_all_keys():
+    from datetime import datetime, timezone
+    from app.models import Scan, Site
+
+    with TestClient(app, base_url="https://testserver") as client, TestClient(app, base_url="https://testserver") as other:
+        headers = register(client, "convert-scan-only-owner")
+        other_headers = register(other, "convert-scan-only-other")
+        site = client.post("/app/api/sites", headers=headers, json={"domain": "convert-scan-only.example"}).json()
+        path = f"/app/api/sites/{site['id']}"
+        telemetry = event()
+        assert client.post("/v1/events", headers={"X-API-Key": site["api_key"]},
+                           json={"events": [telemetry]}).status_code == 202
+        assert client.post(path + "/scan-only", headers=headers).status_code == 409
+        assert other.post(path + "/scan-only", headers=other_headers).status_code == 404
+        with SessionLocal() as db:
+            enrolled = db.get(Site, site["id"])
+            enrolled.verified_at = datetime.now(timezone.utc)
+            enrolled.verification_hash = "0" * 64
+            enrolled.settings = {"dkim_selectors": ["mail"]}
+            db.add(Scan(site_id=site["id"], status="complete", result={"score": 80, "findings": []}))
+            db.commit()
+        key = client.get(path + "/keys").json()[0]
+        assert client.post(f"{path}/keys/{key['id']}/revoke", headers=headers).status_code == 204
+        for _ in range(2):
+            assert client.post(path + "/scan-only", headers=headers).json() == {"scan_only": True}
+        account_site = client.get("/app/api/sites").json()[0]
+        assert account_site["verified"] and account_site["scan_only"] and account_site["dkim_selectors"] == ["mail"]
+        page = client.get(f"/app/sites/{site['id']}").text
+        assert "Configuration score 80/100" in page and "Recorded requests" in page
+        assert page.index('id="scans"') < page.index('id="requests"')
+        assert client.get(path + "/keys").json()[0]["revoked"] is True
 
 
 def test_expired_scan_proof_is_distinct_from_session_and_never_verified_state():

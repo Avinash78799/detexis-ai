@@ -89,6 +89,22 @@ test('a failed domain confirmation keeps the public proof link and explains when
   assert.ok(app.named('Verify domain & scan for first.example'));
 });
 
+test('a site without active sensor keys can switch to domain scans only', async () => {
+  const sites = [{id:'a',domain:'first.example',verified:true}];
+  const app = await workspace(path => {
+    if (path === 'sites/a/keys') return [{id:7,prefix:'test',revoked:true}];
+    assert.equal(path, 'sites/a/scan-only');
+    sites[0].scan_only = true;
+    return {scan_only:true};
+  }, undefined, sites);
+  await app.named('Manage sensor keys for first.example').handlers.click();
+  await app.named('Use domain scans only for first.example').handlers.click();
+  const [card] = app.get('sites').children;
+  assert.match(card.children[1].textContent, /Domain verified for scans · Domain scans only/);
+  assert.match(app.get('sites-status').textContent, /first\.example is now set up for domain scans only/);
+  assert.equal(card.children.some(item => item.textContent === 'Check sensor connection'), false);
+});
+
 test('site actions have distinct names and connection panels expose loading, failure and retry', async () => {
   let reject, succeed = false;
   const app = await workspace(() => succeed ? {
