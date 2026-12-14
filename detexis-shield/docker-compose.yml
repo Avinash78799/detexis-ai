@@ -94,7 +94,7 @@ services:
     build:
       context: .
       dockerfile: backend/Dockerfile.scanner
-    networks: [scan_link, scan_egress]
+    networks: [scan_link, scan_egress_dual]
     read_only: true
     tmpfs: [/tmp:size=16m]
     mem_limit: 256m
@@ -108,4 +108,5 @@ networks:
   control: {internal: true}
   scan_link: {internal: true}
   app_egress: {}
-  scan_egress: {}
+  scan_egress_dual:
+    enable_ipv6: true

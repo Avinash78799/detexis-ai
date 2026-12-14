@@ -1,3 +1,4 @@
+import ssl
 import time
 from unittest.mock import Mock
 
@@ -45,6 +46,24 @@ def test_mixed_dns_answers_refused_before_connection():
     with pytest.raises(UnsafeTarget):
         fetch("https://example.com/", "example.com", resolver=lambda host: ["8.8.8.8", "10.0.0.1"], transport=transport)
     transport.assert_not_called()
+
+
+def test_scanner_retries_vetted_ipv6_after_an_ipv4_connect_timeout():
+    ipv6 = "2606:4700::1111"
+    success = {"status": 200, "headers": [], "body": b"fixture", "tls": None}
+    transport = Mock(side_effect=[TimeoutError("IPv4 unreachable"), success])
+    addresses = ["8.8.8.8", "1.1.1.1", ipv6]
+    assert fetch("https://example.com/", "example.com", resolver=lambda _: addresses, transport=transport) == success
+    assert [call.args[2] for call in transport.call_args_list] == ["8.8.8.8", ipv6]
+    assert transport.call_args_list[0].args[3] == transport.call_args_list[1].args[3]
+
+
+def test_scanner_does_not_retry_an_invalid_tls_certificate():
+    transport = Mock(side_effect=ssl.SSLCertVerificationError("untrusted certificate"))
+    addresses = ["8.8.8.8", "2606:4700::1111"]
+    with pytest.raises(ssl.SSLCertVerificationError):
+        fetch("https://example.com/", "example.com", resolver=lambda _: addresses, transport=transport)
+    assert transport.call_count == 1
 
 
 @pytest.mark.parametrize("answers", [["168.63.129.16"], ["8.8.8.8", "168.63.129.16"]])

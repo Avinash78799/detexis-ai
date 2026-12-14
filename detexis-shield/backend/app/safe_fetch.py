@@ -163,6 +163,25 @@ def pinned_request(parsed, port, address, deadline):
         sock.close()
 
 
+def fetch_from_addresses(parsed, port, addresses, deadline, transport):
+    # Limit retries while giving both address families a chance on single-stack
+    # hosts. Every address in the DNS response has already been checked.
+    unique = list(dict.fromkeys(addresses))
+    ipv4 = [address for address in unique if ":" not in address][:2]
+    ipv6 = [address for address in unique if ":" in address][:2]
+    candidates = ipv4[:1] + ipv6[:1] + ipv4[1:] + ipv6[1:]
+    for index, address in enumerate(candidates):
+        if time.monotonic() >= deadline:
+            raise TimeoutError("scan deadline exceeded")
+        try:
+            return transport(parsed, port, address, deadline)
+        except ssl.SSLError:
+            raise
+        except OSError:
+            if index == len(candidates) - 1:
+                raise
+
+
 def fetch(url, verified_domain, *, deadline=None, resolver=None, transport=None):
     deadline = time.monotonic() + 12 if deadline is None else deadline
     resolver = resolve_public if resolver is None else resolver
@@ -178,7 +197,7 @@ def fetch(url, verified_domain, *, deadline=None, resolver=None, transport=None)
         # Validate injected resolver outputs too; no mixed public/private RRset allowed.
         if not addresses or any(not public_ip(address) for address in addresses):
             raise UnsafeTarget("nonpublic DNS answer")
-        result = transport(parsed, port, addresses[0], deadline)
+        result = fetch_from_addresses(parsed, port, addresses, deadline, transport)
         if result["status"] not in {301, 302, 303, 307, 308}:
             return result
         location = next((v for k, v in result["headers"] if k.lower() == "location"), None)
