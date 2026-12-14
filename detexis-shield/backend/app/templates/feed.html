@@ -1,11 +1,11 @@
-{% set scan_only = site.settings.get('scan_only') %}
-{% if scan_only %}
+{%- set scan_only = site.settings.get('scan_only') -%}
+{% if scan_only -%}
 <section class="summary scan-summary">
   <article><span>Domain verification</span><strong>{{ verification_status }}</strong>{% if workspace_url %}<small><a href="{{ workspace_url }}#sites">Manage domain scans</a></small>{% endif %}</article>
   <article><span>Recent scans</span><strong>{{ scans|length }}</strong><small>Showing the latest five</small></article>
 </section>
 {% include "domain_scans.html" %}
-{% else %}
+{% else -%}
 <section class="summary">
   <article><span>Sensor heartbeat</span><strong>{{ sensor_status }}</strong><small>Last received: {{ site.last_heartbeat or 'never' }}</small></article>
   <article><span>Recent incidents</span><strong>{{ incidents|length }} <small>shown</small></strong></article>
