@@ -5,6 +5,18 @@ send heartbeats and read sensor configuration. Use the signed-in workspace to
 view monitoring history or manage domain verification and scans. Existing
 SDK installations keep using the same key.
 
+SDK 0.1.5 reports delivery problems on the next successful heartbeat.
+The sender attaches two decimal counts when needed. `X-Shield-Overflow`
+counts events skipped because the queue was full. `X-Shield-Unconfirmed`
+counts events the sender abandoned without a successful response. The
+collector may already have accepted some of those events. Only a response
+with HTTP 200 and `delivery_recorded: true` acknowledges the snapshot.
+Later drops remain pending. Reports contain no request samples or process
+identifiers. They can be repeated after a lost response. Only the latest
+nonzero report for a site is displayed, never a total across processes.
+Older sensors, shutdown losses and processes that never reconnect may
+leave no report. The in-process `dropped` counter remains cumulative.
+
 SDK 0.1.2 adds the optional `outage_retry_window` setting for ASGI and WSGI.
 For example, `outage_retry_window=30` lets a failed batch make spaced retries
 within 30 seconds of its first send attempt. Existing short retry settings
@@ -18,7 +30,7 @@ queue drops new telemetry, and closing the process discards unsent events.
 The retry window can be set up to 120 seconds and does not make the buffer
 durable. Size it for the rate and available memory on each application worker.
 
-The website installation pin, SDK 0.1.4, was exercised with actual FastAPI
+The previous installation pin, SDK 0.1.4, was exercised with actual FastAPI
 and Flask hosts on Windows and a trusted loopback HTTPS collector. The
 collector returned 503 for 38 seconds with a 30-second retry window. Each
 host returned 70 successful responses. Each sensor delivered 41 unique

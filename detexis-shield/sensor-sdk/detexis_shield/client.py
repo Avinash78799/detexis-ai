@@ -65,6 +65,9 @@ class ShieldClient:
         self.honeytoken_paths = frozenset({"/.env", "/admin-backup"})
         self.q: queue.Queue = queue.Queue(maxsize=max_buffer)
         self._dropped = 0
+        self._overflow = 0
+        self._reported_overflow = 0
+        self._reported_unconfirmed = 0
         self._state_lock = threading.Lock()
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._run, daemon=True)
@@ -78,6 +81,7 @@ class ShieldClient:
             try:
                 self.q.put_nowait(event)
             except queue.Full:
+                self._overflow += 1
                 self._dropped += 1  # drop, never wait for buffer space
 
     @property
@@ -117,10 +121,7 @@ class ShieldClient:
                     if self._stop.is_set():
                         break
                     if now - heartbeat >= 60:
-                        try:
-                            http.post(f"{self.api_url}/v1/heartbeat", headers=self.headers)
-                        except Exception:
-                            pass
+                        self._heartbeat(http)
                         heartbeat = time.monotonic()
                     try:
                         batch.append(self.q.get(timeout=0.5))
@@ -145,6 +146,26 @@ class ShieldClient:
                         self._dropped += 1
                     except queue.Empty:
                         break
+
+    def _heartbeat(self, http):
+        # Only this sender thread advances acknowledgements. Never hold
+        # the submit lock during network I/O, including retries.
+        with self._state_lock:
+            overflow = self._overflow
+            unconfirmed = self._dropped - overflow
+        headers = self.headers.copy()
+        pending = (overflow - self._reported_overflow, unconfirmed - self._reported_unconfirmed)
+        if any(pending):
+            headers["X-Shield-Overflow"] = str(pending[0])
+            headers["X-Shield-Unconfirmed"] = str(pending[1])
+        try:
+            response = http.post(f"{self.api_url}/v1/heartbeat", headers=headers)
+            if any(pending) and response.status_code == 200 and response.json().get("delivery_recorded") is True:
+                # New drops during the HTTP call belong to the next heartbeat.
+                self._reported_overflow = overflow
+                self._reported_unconfirmed = unconfirmed
+        except Exception:
+            pass  # Keep these counts for the next heartbeat.
 
     def _sync_config(self, http):
         if self._stop.is_set():

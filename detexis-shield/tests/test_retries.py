@@ -250,3 +250,47 @@ def test_shutdown_discards_partial_batch_without_sending(sender, monkeypatch):
     http.post.assert_not_called()
     assert sender.q.empty()
     assert sender.dropped == 2
+
+
+def test_heartbeat_reports_only_unacknowledged_counts_without_blocking_submit(sender):
+    import queue
+
+    sender.q = queue.Queue(maxsize=1)
+    sender.submit({"path": "/private-path"})
+    sender.submit({"path": "/private-drop"})
+    sender._drop(2)
+    attempts = []
+
+    def handle(request):
+        assert request.url.path == "/v1/heartbeat" and not request.content
+        assert "private" not in str(request.headers)
+        attempts.append((request.headers.get("X-Shield-Overflow"), request.headers.get("X-Shield-Unconfirmed")))
+        if len(attempts) == 1:
+            raise httpx.ConnectError("offline")
+        if len(attempts) == 2:
+            return httpx.Response(200, json={"ok": True})  # older collector
+        if len(attempts) == 3:
+            return httpx.Response(503, json={"delivery_recorded": True})
+        if len(attempts) == 4:
+            assert sender._state_lock.acquire(blocking=False)
+            sender._state_lock.release()
+            sender.submit({"path": "/later-drop"})
+        return httpx.Response(200, json={"ok": True, "delivery_recorded": True})
+
+    with httpx.Client(transport=httpx.MockTransport(handle)) as http:
+        for _ in range(6):
+            sender._heartbeat(http)
+    assert attempts == [("1", "2")] * 4 + [("1", "0"), (None, None)]
+    assert sender.dropped == 4
+    assert set(sender.headers) == {"X-API-Key", "Content-Type"}
+
+
+def test_failed_batch_is_unconfirmed_even_when_server_may_have_stored_it(sender):
+    sender.max_retries = 0
+    http = Mock()
+    http.post.side_effect = [httpx.ReadTimeout("lost reply"), httpx.Response(200, json={"delivery_recorded": True})]
+    sender._send(http, [{"event_id": "one"}, {"event_id": "two"}])
+    sender._heartbeat(http)
+    assert http.post.call_args.kwargs["headers"]["X-Shield-Unconfirmed"] == "2"
+    assert http.post.call_args.kwargs["headers"]["X-Shield-Overflow"] == "0"
+    assert sender.dropped == 2
