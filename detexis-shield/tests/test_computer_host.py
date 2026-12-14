@@ -149,12 +149,41 @@ def test_start_does_not_rebuild_an_existing_release_without_the_flag(monkeypatch
     computer.prepare_env(saved, False)
     original = saved.read_text()
     calls = []
-    monkeypatch.setattr(computer, "compose", lambda *args, **kwargs: calls.append(args))
+    monkeypatch.setattr(computer, "compose", lambda *args, **kwargs: calls.append(("compose", *args)))
+    monkeypatch.setattr(computer, "rebuild_application", lambda *args: calls.append(("rebuild", *args)))
     monkeypatch.setattr(computer, "check_api_ready", lambda: None)
     monkeypatch.setattr("sys.argv", ["computer.py", "start", "--local-https", "--rebuild"])
     computer.main()
-    assert calls == [("--profile", "localtls", "up", "--build", "-d", "--wait")]
+    if saved_resource == "container":
+        assert calls == [("rebuild", ["--profile", "localtls"], True)]
+    else:
+        assert calls == [("compose", "--profile", "localtls", "up", "--build", "-d", "--wait")]
     assert saved.read_text() == original
+
+
+@pytest.mark.parametrize("proxy_installed", [True, False])
+def test_application_rebuild_does_not_reconcile_installed_datastores_or_proxy(monkeypatch, proxy_installed):
+    calls = []
+
+    def compose(*args, capture=False):
+        assert args[:2] == ("--profile", "localtls")
+        subcommand = args[2:]
+        if capture:
+            assert subcommand == ("ps", "--all", "--services")
+            return "db\nredis\nlocalproxy\n" if proxy_installed else "db\n"
+        calls.append(subcommand)
+
+    monkeypatch.setattr(computer, "compose", compose)
+    computer.rebuild_application(["--profile", "localtls"], local_https=True)
+    update = ("up", "-d", "--no-build", "--pull", "never", "--no-deps", "--wait")
+    create = ("up", "-d", "--no-build", "--no-deps", "--no-recreate", "--wait")
+    assert calls[0] == ("build", "api", "scanner", "worker", "maintenance")
+    if proxy_installed:
+        assert calls[1:] == [("start", "--wait", "db", "redis"), (*update, "api", "scanner"),
+                             (*update, "worker", "maintenance"), ("start", "localproxy")]
+    else:
+        assert calls[1:] == [("start", "--wait", "db"), (*create, "redis"), (*update, "api", "scanner"),
+                             (*update, "worker", "maintenance"), (*create, "localproxy")]
 
 
 def test_compose_lifecycle_loads_the_local_proxy_definition(monkeypatch):

@@ -149,6 +149,36 @@ def resume_existing(local_https=False, malware=False, ca_file=None):
         print("Local workspace: https://localhost:8443/app")
 
 
+def rebuild_application(profiles, local_https):
+    """Update checkout-built services while keeping installed infrastructure."""
+    application = ("api", "scanner", "worker", "maintenance")
+    existing = set(compose(*profiles, "ps", "--all", "--services", capture=True).splitlines())
+    compose(*profiles, "build", *application)
+
+    # Start installed datastores directly so Compose never reconciles them
+    # against the default image tags. Create a missing service as on first setup.
+    datastores = ("db", "redis")
+    retained = [name for name in datastores if name in existing]
+    missing = [name for name in datastores if name not in existing]
+    create = ("up", "-d", "--no-build", "--no-deps", "--no-recreate", "--wait")
+    if retained:
+        compose(*profiles, "start", "--wait", *retained)
+    if missing:
+        compose(*profiles, *create, *missing)
+
+    # Wait for the API's migrations before starting queue consumers. Explicit
+    # targets and --no-deps keep the already-running datastore images in place.
+    replace = ("up", "-d", "--no-build", "--pull", "never", "--no-deps", "--wait")
+    compose(*profiles, *replace, "api", "scanner")
+    compose(*profiles, *replace, "worker", "maintenance")
+
+    if local_https:
+        if "localproxy" in existing:
+            compose(*profiles, "start", "localproxy")
+        else:
+            compose(*profiles, *create, "localproxy")
+
+
 def create_backup(folder):
     folder = folder.resolve()
     folder.mkdir(parents=True, exist_ok=True)
@@ -223,7 +253,7 @@ def main():
     parser.add_argument("--local-https", action="store_true", help="Include the optional loopback HTTPS proxy")
     parser.add_argument("--with-malware", action="store_true", help="Include the existing optional ClamAV container")
     parser.add_argument("--ca-file", type=Path, help="Reviewed PEM root certificate for the local HTTPS check (default: system trust)")
-    parser.add_argument("--rebuild", action="store_true", help="Build from the checkout even when this project already exists")
+    parser.add_argument("--rebuild", action="store_true", help="Rebuild checkout services and keep installed infrastructure")
     args = parser.parse_args()
     if args.local_https and args.action not in {"start", "resume", "verify"}:
         parser.error("--local-https applies only to start, resume, or verify")
@@ -244,7 +274,10 @@ def main():
                                "settings, or start --rebuild to intentionally build from the checkout.")
         prepare_env(ENV, existing_volume)
         profiles = ["--profile", "localtls"] if args.local_https else []
-        compose(*profiles, "up", "--build", "-d", "--wait")
+        if containers:
+            rebuild_application(profiles, args.local_https)
+        else:
+            compose(*profiles, "up", "--build", "-d", "--wait")
         check_api_ready()
         print("Computer instance started. API: http://127.0.0.1:8000/ready")
         print("Account UI requires HTTPS; see COMPUTER-HOSTING.md. Keep .computer.env private and back it up.")

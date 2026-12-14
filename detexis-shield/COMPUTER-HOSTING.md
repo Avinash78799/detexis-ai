@@ -33,8 +33,17 @@ python tools/computer.py status
 ```
 
 On an existing installation, use `resume` to keep the deployed images and
-settings. To intentionally build from the checkout, run
-`python tools/computer.py start --local-https --rebuild`.
+settings. On Windows, the update helper takes a backup before rebuilding the
+API, workers, maintenance and scanner from the checkout.
+
+```powershell
+./tools/update_local.ps1 -BackupDirectory C:\PRIVATE\ShieldBackups
+```
+
+The helper runs `python tools/computer.py start --local-https --rebuild` after
+the backup succeeds. The application rebuild reuses installed PostgreSQL,
+Redis and local proxy containers. The optional ClamAV service keeps its own
+lifecycle.
 
 With `--local-https`, resume also verifies the certificate for `localhost` and
 requests `https://localhost:8443/ready` through the proxy. It uses system trust

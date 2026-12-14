@@ -1,4 +1,4 @@
-# Release readiness, 13 December 2026
+# Release readiness, 14 December 2026
 
 **Local release verified.** Open the [workspace](https://localhost:8443/app)
 on the hosting computer. On 12 December, a Flask sensor sent an ordinary request
@@ -62,6 +62,14 @@ matching the previous copy, and verified the localhost certificate chain using
 that exported root. API, scanner, malware engine and three workers passed the
 readiness checks. Local evidence: `outputs/patch-rebuild-20261213/services-activation.json`
 and `outputs/release-owner-check-20261213-patched-services.json`.
+
+On 14 December, a disposable stack rebuilt the API, scanner, worker and
+maintenance images through the standard update command. The existing patched
+PostgreSQL, Redis and Caddy containers retained their images and start times.
+The optional ClamAV container was also preserved. The Caddy root matched before
+and after the rebuild. The original HTTPS session, sensor key and Redis marker
+still worked after the update. The rehearsal used synthetic data and cached
+application base images. Evidence: `outputs/shield-update-fixture-01bf1187/result.json`.
 
 Trivy's 11 December advisory database returned zero high or critical OS matches
 for the four updated Alpine images. The API and scanner images each had 47 high
