@@ -98,8 +98,8 @@ jobs:
         run: |
           docker compose -p shield-local-https-ci -f docker-compose.yml -f docker-compose.validation.yml -f docker-compose.local-tls.yml --profile localtls config --quiet
           docker run --rm -v "$PWD/Caddyfile.local:/etc/caddy/Caddyfile:ro" caddy:2.11.9 caddy validate --config /etc/caddy/Caddyfile
-      - name: Start disposable API, maintenance and local TLS proxy
-        run: docker compose -p shield-local-https-ci -f docker-compose.yml -f docker-compose.validation.yml -f docker-compose.local-tls.yml --profile localtls up --build -d --wait api maintenance localproxy
+      - name: Start disposable API, maintenance, scanner and local TLS proxy
+        run: docker compose -p shield-local-https-ci -f docker-compose.yml -f docker-compose.validation.yml -f docker-compose.local-tls.yml --profile localtls up --build -d --wait api maintenance scanner localproxy
       - name: Verify TLS and authenticated account flow without installing trust
         run: |
           docker cp shield-local-https-ci-localproxy-1:/data/caddy/pki/authorities/local/root.crt "$RUNNER_TEMP/shield-local-root.crt"
@@ -114,15 +114,22 @@ jobs:
           docker exec "$container" python -m app.maintenance_health
       - name: Audit the installed API and scanner image dependencies
         run: |
-          docker build --file backend/Dockerfile.scanner --tag shield-ci-scanner .
           docker exec shield-local-https-ci-api-1 python -m pip check
-          docker run --rm --network none --entrypoint python shield-ci-scanner -m pip check
+          docker exec shield-local-https-ci-scanner-1 python -m pip check
           docker exec shield-local-https-ci-api-1 python -m pip list --format=freeze --exclude detexis-shield > "$RUNNER_TEMP/shield-api.txt"
-          docker run --rm --network none --entrypoint python shield-ci-scanner -m pip list --format=freeze > "$RUNNER_TEMP/shield-scanner.txt"
+          docker exec shield-local-https-ci-scanner-1 python -m pip list --format=freeze > "$RUNNER_TEMP/shield-scanner.txt"
           python -m venv "$RUNNER_TEMP/shield-runtime-audit"
           "$RUNNER_TEMP/shield-runtime-audit/bin/python" -m pip install pip-audit==2.10.1
           "$RUNNER_TEMP/shield-runtime-audit/bin/python" -m pip_audit --strict --no-deps --disable-pip -r "$RUNNER_TEMP/shield-api.txt"
           "$RUNNER_TEMP/shield-runtime-audit/bin/python" -m pip_audit --strict --no-deps --disable-pip -r "$RUNNER_TEMP/shield-scanner.txt"
+      - name: Verify the API reaches the isolated scanner
+        run: |
+          docker exec shield-local-https-ci-api-1 python -c '
+          import json
+          from urllib.request import ProxyHandler, build_opener
+          with build_opener(ProxyHandler({})).open("http://scanner:8001/openapi.json", timeout=5) as response:
+              assert {"/scan", "/verify"} <= json.load(response)["paths"].keys()
+          '
       - name: Capture a synthetic backup for a separate runner
         id: backup
         run: |
