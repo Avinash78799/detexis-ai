@@ -485,3 +485,13 @@ test('workspace reports missing event coverage and clears stale usage after an e
   assert.equal(panel.hidden, true);
   assert.equal(panel.textContent, '');
 });
+
+test('a delivery issue links to its site report even when there are no heartbeat gaps', async () => {
+  const app = await workspace(() => {}, () => ({
+    incidents: [], gaps: [], delivery_issues: [{site_id: 'first', domain: 'first.example', overflow: 2, unconfirmed: 4}]
+  }));
+  const link = app.get('attention-items').children[0].children[0];
+  assert.equal(link.href, '/app/sensor-health#delivery-first');
+  assert.equal(link.textContent, 'Delivery issue on first.example');
+  assert.match(app.get('attention-status').textContent, /sensor issues/);
+});

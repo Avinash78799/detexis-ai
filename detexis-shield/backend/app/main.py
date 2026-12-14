@@ -1,7 +1,8 @@
 from datetime import datetime, timezone
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from sqlalchemy.orm import Session
-from sqlalchemy.orm.exc import StaleDataError
+from sqlalchemy import select
+from .delivery import REPORT_KEY
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.dialects import postgresql, sqlite
 from detexis_shield.redact import redact_query
@@ -55,7 +56,7 @@ async def account_navigation_errors(request, exc):
 @app.exception_handler(RequestValidationError)
 async def private_request_validation_errors(request, exc):
     # Validation details can contain entire inputs, including telemetry or credentials.
-    if request.method == "POST" and (request.url.path == "/v1/events" or request.url.path.startswith("/app/api/")):
+    if request.method == "POST" and (request.url.path in {"/v1/events", "/v1/heartbeat"} or request.url.path.startswith("/app/api/")):
         return JSONResponse({"detail": "Invalid request. Check the submitted fields and try again."}, status_code=422)
     return await request_validation_exception_handler(request, exc)
 
@@ -145,12 +146,23 @@ def config(site: Site = Depends(current_site)):
 
 
 @app.post("/v1/heartbeat")
-def heartbeat(site: Site = Depends(current_site), db: Session = Depends(get_db)):
-    site.last_heartbeat = datetime.now(timezone.utc)
-    db.add(site)
-    try:
-        db.commit()
-    except StaleDataError:
-        db.rollback()
+def heartbeat(site: Site = Depends(current_site), db: Session = Depends(get_db),
+              overflow: str = Header("0", alias="X-Shield-Overflow", pattern=r"^[0-9]{1,15}$"),
+              unconfirmed: str = Header("0", alias="X-Shield-Unconfirmed", pattern=r"^[0-9]{1,15}$")):
+    # Authentication read the site before this lock. Reload its settings so a
+    # concurrent scan configuration change cannot be overwritten by a report.
+    site = db.scalar(select(Site).where(Site.id == site.id).with_for_update(key_share=True)
+                     .execution_options(populate_existing=True))
+    if site is None:
         raise HTTPException(401, "invalid api key")
-    return {"ok": True}
+    site.last_heartbeat = datetime.now(timezone.utc)
+    result = {"ok": True}
+    if int(overflow) or int(unconfirmed):
+        # Repeated reports can follow a lost HTTP response. Never sum them.
+        site.settings = {**site.settings, REPORT_KEY: {
+            "received_at": site.last_heartbeat.isoformat(),
+            "overflow": int(overflow), "unconfirmed": int(unconfirmed),
+        }}
+        result["delivery_recorded"] = True
+    db.commit()
+    return result

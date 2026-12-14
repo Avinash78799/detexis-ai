@@ -20,6 +20,7 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 from .auth import new_api_key
 from .db import get_db
 from . import event_budget
+from .delivery import latest_issue
 from .models import User, BrowserSession, Site, ApiKey, Event
 from .redis_store import get_redis
 from .safe_fetch import domain_name, UnsafeTarget
@@ -431,6 +432,7 @@ def connection_status(site_id: str, user=Depends(owner), db=Depends(get_db)):
                   else "pending" if age(latest.received_at) <= 60 else "delayed")
     samples, baseline_ready = baseline_history(db, site, now.replace(minute=0, second=0, microsecond=0))
     return {"checked_at": now, "active_key": active_key, "heartbeat": heartbeat,
+            "delivery_issue": latest_issue(site, now),
             "last_heartbeat": site.last_heartbeat,
             "last_event_received_at": latest.received_at if latest else None,
             "recent_event_received": latest is not None and age(latest.received_at) <= 180,

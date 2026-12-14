@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import and_, or_, exists, select, func
 
 from .accounts import owner
+from .delivery import owner_issues
 from .db import SessionLocal, get_db
 from .models import Site, ApiKey, SensorHealthAlert
 
@@ -54,7 +55,8 @@ def health_feed(db, user, limit=100):
                                     SensorHealthAlert.id).limit(limit+1)).all()
     open_count = db.scalar(select(func.count()).select_from(SensorHealthAlert).join(Site, Site.id == SensorHealthAlert.site_id)
                            .where(Site.owner_id == user.id, SensorHealthAlert.resolved_at.is_(None)))
-    return {"alerts":[{"id":alert.id,"site_id":alert.site_id,"domain":domain,
+    return {"delivery_issues": owner_issues(db, user.id),
+            "alerts":[{"id":alert.id,"site_id":alert.site_id,"domain":domain,
                        "opened_at":aware(alert.opened_at),"last_heartbeat_at":aware(alert.heartbeat_at),
                        "resolved_at":aware(alert.resolved_at) if alert.resolved_at else None,
                        "resolution":alert.resolution} for alert,domain in rows[:limit]],

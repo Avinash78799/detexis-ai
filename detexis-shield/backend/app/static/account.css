@@ -70,3 +70,11 @@ pre[tabindex]:focus-visible { outline: 2px solid #baf9e2; outline-offset: 3px; }
 .beta-paths .beta-limit + .beta-limit { margin-top: 8px; border: 0; padding: 0; }
 #event-usage { padding: 12px 16px; border-radius: 8px; background: #10292b; color: #c3e9e1; }
 #event-usage.limited { background: #30251b; color: #ffdaaa; }
+
+.delivery-report { border-left: 3px solid #efba7b; }
+.delivery-report h3 { overflow-wrap: anywhere; }
+.delivery-report .eyebrow { color: #ffcf98; }
+.delivery-counts { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr)); }
+.delivery-counts div { border-radius: 9px; background: #0e1621; padding: 16px; }
+.delivery-counts dd { font-size: 24px; font-weight: 600; line-height: 1.2; color: #f6d4a9; margin: 8px 0 0; overflow-wrap: anywhere; }
+.delivery-report a { color: #a7ebd3; }

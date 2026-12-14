@@ -132,3 +132,57 @@ def test_health_navigation_requires_authentication_and_bounds_output():
         assert client.get("/app/api/sensor-health?limit=101").status_code == 422
     with pytest.raises(ValueError):
         check_sensor_health(at=datetime.now())
+
+
+def test_delivery_report_uses_authenticated_site_and_does_not_claim_an_attack():
+    from app.delivery import REPORT_KEY
+
+    with TestClient(app, base_url="https://testserver") as owner, TestClient(app, base_url="https://testserver") as other:
+        headers = register(owner, "delivery-first")
+        register(other, "delivery-other")
+        site = owner.post("/app/api/sites", headers=headers, json={"domain": "delivery.example"}).json()
+        sensor = {"X-API-Key": site["api_key"]}
+        report = {**sensor, "X-Shield-Overflow": "4", "X-Shield-Unconfirmed": "7"}
+        path = f"/app/api/sites/{site['id']}"
+        assert owner.post(path + "/scan-settings", headers=headers, json={"dkim_selectors": ["mail"]}).status_code == 200
+        for _ in range(2):
+            assert owner.post("/v1/heartbeat", headers=report).json()["delivery_recorded"]
+        # A healthy second worker must not erase the first process's report.
+        assert owner.post("/v1/heartbeat", headers=sensor).json() == {"ok": True}
+        info = owner.get(path + "/connection").json()
+        assert info["heartbeat"] == "reporting" and info["delivery_issue"]["overflow"] == 4
+        feed = owner.get("/app/api/sensor-health").json()
+        assert feed["open_count"] == 0 and not feed["alerts"]
+        assert len(feed["delivery_issues"]) == 1
+        issue = feed["delivery_issues"][0]
+        assert issue["site_id"] == site["id"] and issue["unconfirmed"] == 7
+        assert owner.get("/app/api/attention").json()["delivery_issues"] == [issue]
+        assert other.get("/app/api/attention").json()["delivery_issues"] == []
+        assert other.get("/app/api/sensor-health").json()["delivery_issues"] == []
+        assert other.get(path + "/connection").status_code == 404
+        assert "delivery.example" not in other.get("/app/sensor-health").text
+        assert "DELIVERY ISSUE" in owner.get("/app/sensor-health").text
+        assert "Monitoring may have gaps" in owner.get(f"/app/sites/{site['id']}/feed").text
+        with SessionLocal() as db:
+            row = db.get(Site, site["id"])
+            assert row.settings["dkim_selectors"] == ["mail"]
+            assert db.scalar(select(func.count()).select_from(Incident).where(Incident.site_id == site["id"])) == 0
+            old = datetime.now(timezone.utc) - timedelta(hours=24)
+            row.settings = {**row.settings, REPORT_KEY: {**row.settings[REPORT_KEY], "received_at": old.isoformat()}}
+            db.commit()
+        assert not owner.get("/app/api/attention").json()["delivery_issues"]
+        assert owner.get(path + "/connection").json()["delivery_issue"] is None
+        purge(7)
+        with SessionLocal() as db:
+            assert db.get(Site, site["id"]).settings == {"dkim_selectors": ["mail"]}
+
+
+def test_delivery_headers_reject_invalid_counts_without_echo_or_state_change():
+    site, key = make_site("invalid-delivery.example")
+    with TestClient(app) as client:
+        for invalid in ["-1", "1.1", "x-private-value", "1" * 16]:
+            result = client.post("/v1/heartbeat", headers={"X-API-Key": key, "X-Shield-Overflow": invalid})
+            assert result.status_code == 422 and invalid not in result.text
+        assert client.post("/v1/heartbeat", headers={"X-Shield-Unconfirmed": "1"}).status_code == 401
+        with SessionLocal() as db:
+            assert db.get(Site, site).last_heartbeat is None

@@ -12,6 +12,13 @@
   <article><span>Domain verification</span><strong>{{ verification_status }}</strong></article>
   <article><span>In-app alerts</span><strong>{% if workspace_url %}<a href="/app/inbox">Review incident inbox</a>{% else %}<a href="#incidents">Review incidents here</a>{% endif %}</strong><small>Latest external alert: {{ external_delivery }}</small></article>
 </section>
+{% if delivery_issue and workspace_url %}
+<section class="event-usage limited" aria-label="Sensor delivery issue">
+  <div><strong>Monitoring may have gaps</strong><br>Latest sensor report · {{ delivery_issue.received_at.strftime('%d %b, %H:%M UTC') }}</div>
+  <p>{{ delivery_issue.overflow }} skipped when the buffer filled · {{ delivery_issue.unconfirmed }} unconfirmed<br>
+  <a href="/app/sensor-health#delivery-{{ site.id }}">Review delivery issue →</a></p>
+</section>
+{% endif %}
 {% if event_usage %}
 {% set remaining = event_usage.limit - event_usage.used %}
 <section class="event-usage{% if event_usage.storage_paused or (event_usage.limit and remaining < 100) %} limited{% endif %}" aria-label="Workspace event usage">

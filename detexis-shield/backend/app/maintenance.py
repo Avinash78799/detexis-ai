@@ -10,6 +10,7 @@ from sqlalchemy import delete, select
 
 from .alerts import send_pending
 from .db import SessionLocal
+from .delivery import latest_issue, REPORT_KEY
 from .models import Alert, Event, HourBucket, Incident, Scan, BrowserSession, IncidentAction, SensorHealthAlert, Site
 from .worker import recover_pending
 
@@ -33,10 +34,12 @@ def purge(days=None):
             # Match worker/triage's Site -> Incident lock order. NO KEY UPDATE
             # permits ingest's foreign-key checks; skip active sites and retry
             # them on the next maintenance pass instead of blocking processing.
-            site = db.scalar(select(Site.id).where(Site.id == site_id)
+            site = db.scalar(select(Site).where(Site.id == site_id)
                              .with_for_update(key_share=True, skip_locked=True))
             if site is None:
                 continue
+            if REPORT_KEY in site.settings and latest_issue(site) is None:
+                site.settings = {key: value for key, value in site.settings.items() if key != REPORT_KEY}
             old = select(Incident.id).where(Incident.site_id == site_id, Incident.last_seen < cutoff)
             db.execute(delete(IncidentAction).where(IncidentAction.incident_id.in_(old)))
             db.execute(delete(Alert).where(Alert.incident_id.in_(old)))

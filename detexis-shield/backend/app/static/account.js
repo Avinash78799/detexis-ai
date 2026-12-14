@@ -129,12 +129,15 @@ async function refreshAttention() {
     for (const gap of signals.gaps) {
       add('Heartbeat overdue on ' + gap.domain, '/app/sensor-health#gap-' + encodeURIComponent(gap.id));
     }
+    for (const report of signals.delivery_issues || []) {
+      add('Delivery issue on ' + report.domain, '/app/sensor-health#delivery-' + encodeURIComponent(report.site_id));
+    }
     if (signals.more_incidents) add('View the full incident inbox', '/app/inbox');
     if (signals.more_gaps) add('View all sensor signals', '/app/sensor-health');
     list.replaceChildren(...items);
     status.textContent = list.children.length
-      ? 'Open high-priority incidents and heartbeat gaps.'
-      : 'No open high-priority incidents or heartbeat gaps.';
+      ? 'Review high-priority incidents and sensor issues.'
+      : 'No open high-priority incidents, heartbeat gaps or recent delivery reports.';
   } catch (error) {
     if (request !== attentionRequest) return;
     showEventUsage(null);
@@ -403,6 +406,12 @@ async function refreshSites(verifySiteId) {
           processingMessage = 'The latest event was processed. An earlier event is still waiting for processing.';
         }
         const messages = [status.active_key ? 'An active sensor key is available. Use the key assigned to this website.' : 'All sensor keys are revoked. Create a replacement key and update your application.', heartbeat[status.heartbeat], processingMessage];
+        if (status.delivery_issue) {
+          const issue = status.delivery_issue;
+          messages.push('Last delivery issue reported ' + new Date(issue.received_at).toLocaleString() +
+            '. Skipped when the buffer filled: ' + issue.overflow + '. Delivery unconfirmed: ' + issue.unconfirmed +
+            '. Open Sensor health for details.');
+        }
         const baseline = status.current_hour_baseline;
         if (baseline) {
           messages.push(baseline.ready
