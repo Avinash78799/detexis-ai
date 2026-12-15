@@ -1,5 +1,16 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Sensor health · Detexis Shield</title><link rel="stylesheet" href="/static/dashboard.css?v={{ asset_versions['dashboard.css'] }}"><link rel="stylesheet" href="/static/account.css?v={{ asset_versions['account.css'] }}"><link rel="stylesheet" href="/static/analyze.css?v={{ asset_versions['analyze.css'] }}"></head><body><a class="skip" href="#sensor-signals">Skip to sensor signals</a><main class="analysis-shell sensor-health"><header class="analysis-nav"><a class="brand" href="/app">◈ DETEXIS <strong>SHIELD</strong></a><a href="/app">← Workspace</a></header><p class="eyebrow">SENSOR HEALTH</p><h1>Sensor <span>health.</span></h1><p class="subtitle">{{ health.open_count }} open heartbeat gap{% if health.open_count != 1 %}s{% endif %}. Last checked <time datetime="{{ health.checked_at.isoformat() }}">{{ health.checked_at.strftime('%d %b %Y, %H:%M:%S') }} UTC</time>. This page updates when you refresh it.</p><p><a href="/app/sensor-health">Refresh sensor health →</a></p><section id="sensor-signals" tabindex="-1" aria-labelledby="signals-heading"><h2 id="signals-heading">Your sensor signals</h2>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Sensor health · Detexis Shield</title><link rel="stylesheet" href="/static/dashboard.css?v={{ asset_versions['dashboard.css'] }}"><link rel="stylesheet" href="/static/account.css?v={{ asset_versions['account.css'] }}"><link rel="stylesheet" href="/static/analyze.css?v={{ asset_versions['analyze.css'] }}"><link rel="icon" href="/static/mark.svg?v={{ asset_versions['mark.svg'] }}" type="image/svg+xml">
+<link rel="preload" href="/static/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
+<script src="/static/navigation.js?v={{ asset_versions['navigation.js'] }}" defer></script>
+</head><body class="page-sensor_health">
+{% set page = 'sensor_health' %}
+{% include '_navigation.html' %}
+<a class="skip" href="#sensor-signals">Skip to sensor signals</a><main id="content" class="analysis-shell sensor-health"><div class="page-title">
+  <p class="eyebrow">Monitoring</p>
+  <h1>Sensor <span>health</span></h1>
+  <p class="subtitle">{{ health.open_count }} open heartbeat gap{% if health.open_count != 1 %}s{% endif %}. Last checked <time datetime="{{ health.checked_at.isoformat() }}">{{ health.checked_at.strftime('%d %b %Y, %H:%M:%S') }} UTC</time>. This page updates when you refresh it.</p>
+</div>
+<p><a href="/app/sensor-health">Refresh sensor health →</a></p><section id="sensor-signals" tabindex="-1" aria-labelledby="signals-heading"><h2 id="signals-heading">Your sensor signals</h2>
 {% for report in health.delivery_issues %}
 <article id="delivery-{{ report.site_id }}" class="account-card delivery-report">
   <p class="eyebrow">DELIVERY ISSUE</p>

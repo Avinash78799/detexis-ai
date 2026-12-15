@@ -162,7 +162,7 @@ test('pagination gives named incident controls and focuses the first newly loade
   more.focus();
   await more.handlers.click();
   const [first, second] = app.get('inbox').children;
-  assert.equal(first.children.at(-1).attributes['aria-label'], 'Investigate incident for first.example at ' + at);
+  assert.equal(first.children.at(-1).attributes['aria-label'], 'Investigate incident for first.example at 2026-11-26 08:00:00 UTC');
   assert.equal(second.children[0].tabIndex, -1);
   assert.equal(app.document.activeElement, second.children[0]);
   assert.equal(more.hidden, true);

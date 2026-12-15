@@ -19,6 +19,8 @@ from .scan_jobs import verification_status
 router = APIRouter()
 basic = HTTPBasic(auto_error=False)
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
+
+
 def support_contact():
     address = os.getenv("SHIELD_SUPPORT_EMAIL", "").strip()
     if len(address) <= 254 and re.fullmatch(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,63}", address):
@@ -26,7 +28,16 @@ def support_contact():
     return None
 
 
+def utc_stamp(value: datetime):
+    # SQLite stores UTC values without a zone. PostgreSQL returns aware timestamps.
+    if value.tzinfo is not None:
+        value = value.astimezone(timezone.utc)
+    return value.strftime("%d %b %Y, %H:%M:%S")
+
+
+templates.env.filters["utc_stamp"] = utc_stamp
 templates.env.globals["support_contact"] = support_contact
+templates.env.globals["public_beta"] = lambda: bool(os.getenv("SHIELD_BETA_INVITE_SECRET"))
 templates.env.globals["scan_actions"] = {
     "exposed_files": "Remove the listed files from public hosting. If a file contained credentials, rotate them and review access logs.",
     "tls": "Check that your host serves a trusted certificate for this hostname and renew or replace it if needed.",
@@ -42,7 +53,8 @@ templates.env.globals["scan_actions"] = {
 }
 templates.env.globals["asset_versions"] = {
     name: hashlib.sha256((Path(__file__).parent / "static" / name).read_bytes()).hexdigest()[:12]
-    for name in ("dashboard.css", "dashboard.js", "account.css", "api.js", "account.js", "htmx.min.js", "inbox.js", "analyze.js", "analyze.css")
+    for name in ("dashboard.css", "dashboard.js", "account.css", "api.js", "account.js", "htmx.min.js", "inbox.js", "analyze.js", "analyze.css",
+                 "mark.svg", "navigation.js")
 }
 
 

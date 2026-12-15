@@ -1,0 +1,30 @@
+{% set legacy = page == 'dashboard' and not workspace_url %}
+{% set home = '/dashboard' if legacy else ('https://detexis-shield.netlify.app/' if public_beta() else '/app') %}
+<a class="skip" href="#{{ 'overview' if page == 'dashboard' else 'content' }}">Skip to content</a>
+<header class="mast">
+  <div class="mast-inner">
+    <a class="brand" href="{{ home }}"><img src="/static/mark.svg?v={{ asset_versions['mark.svg'] }}" width="29" height="32" alt="">detexis <span>shield</span></a>
+    {% if legacy %}
+      <span class="mode">Read-only dashboard</span>
+    {% else %}
+      <nav class="global-nav" aria-label="Shield">
+        {% for path, name in [('/app', 'Workspace'), ('/app/inbox', 'Incidents'), ('/app/sensor-health', 'Sensor health'), ('/app/analyze', 'Threat analysis')] %}
+          <a href="{{ path }}"{% if request.url.path == path %} aria-current="page"{% endif %}>{{ name }}</a>
+        {% endfor %}
+      </nav>
+      <details class="menu">
+        <summary><span>Resources</span><span>Menu</span></summary>
+        <nav aria-label="More destinations">
+          <a href="/app" class="narrow">Workspace</a>
+          <a href="/app/inbox" class="narrow">Incidents</a>
+          <a href="/app/sensor-health" class="narrow">Sensor health</a>
+          <a href="/app/analyze" class="narrow">Threat analysis</a>
+          <a href="/app/install">Install a sensor</a>
+          <a href="/app/detection">Detection coverage</a>
+          <a href="/app/data">Data and retention</a>
+          {% if support_contact() %}<a href="mailto:{{ support_contact() }}">Contact support ↗</a>{% endif %}
+        </nav>
+      </details>
+    {% endif %}
+  </div>
+</header>

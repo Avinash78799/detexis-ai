@@ -1,4 +1,15 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Incident inbox · Detexis Shield</title><link rel="stylesheet" href="/static/dashboard.css?v={{ asset_versions['dashboard.css'] }}"><link rel="stylesheet" href="/static/account.css?v={{ asset_versions['account.css'] }}"><script src="/static/api.js?v={{ asset_versions['api.js'] }}" defer></script><script src="/static/inbox.js?v={{ asset_versions['inbox.js'] }}" defer></script></head><body><main><a href="/app" class="brand">◈ DETEXIS <strong>SHIELD</strong></a><p class="eyebrow">INCIDENT INBOX</p><h1>Signals worth your attention.</h1><p class="subtitle">Review evidence, record decisions and follow up across your websites. All times are UTC.</p><p><a href="/app">← Your workspace</a></p><p id="message" role="status" aria-live="polite"></p><div class="inbox-tools"><form method="get" action="/app/inbox" aria-label="Filter incidents">
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Incident inbox · Detexis Shield</title><link rel="stylesheet" href="/static/dashboard.css?v={{ asset_versions['dashboard.css'] }}"><link rel="stylesheet" href="/static/account.css?v={{ asset_versions['account.css'] }}"><script src="/static/api.js?v={{ asset_versions['api.js'] }}" defer></script><script src="/static/inbox.js?v={{ asset_versions['inbox.js'] }}" defer></script><link rel="icon" href="/static/mark.svg?v={{ asset_versions['mark.svg'] }}" type="image/svg+xml">
+<link rel="preload" href="/static/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
+<script src="/static/navigation.js?v={{ asset_versions['navigation.js'] }}" defer></script>
+</head><body class="page-inbox">
+{% set page = 'inbox' %}
+{% include '_navigation.html' %}
+<main id="content"><div class="page-title">
+  <p class="eyebrow">Incident inbox</p>
+  <h1>Review <span>incidents</span></h1>
+  <p class="subtitle">Review evidence, record decisions and follow up across your websites. All times are UTC.</p>
+</div>
+<p id="message" role="status" aria-live="polite"></p><div class="inbox-tools"><form method="get" action="/app/inbox" aria-label="Filter incidents">
   {% set active_status = request.query_params.get('status') %}
   <label>Incident status
     <select name="status">

@@ -9,6 +9,11 @@ async function api(path, body) {
   return window.shieldApi(path, body, csrf);
 }
 function text(tag, content) {const node = document.createElement(tag); node.textContent = content; return node;}
+function utcStamp(value) {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return value;
+  return date.toISOString().slice(0, 19).replace('T', ' ') + ' UTC';
+}
 async function load(reset = true) {
   const request = ++listRequest;
   const params = new URLSearchParams(!reset && cursor ? cursor : undefined);
@@ -27,9 +32,10 @@ async function load(reset = true) {
     const card = document.createElement('article'); card.className = 'account-card';
     const heading = text('h2',incident.domain);
     firstHeading ??= heading;
-    card.append(heading, text('p',incident.severity.toUpperCase() + ' · ' + statuses[incident.status] + ' · ' + incident.event_count + ' matching events'), text('p',incident.rules.join(', ')), text('p','Last seen: ' + incident.last_seen));
+    const lastSeen = utcStamp(incident.last_seen);
+    card.append(heading, text('p',incident.severity.toUpperCase() + ' · ' + statuses[incident.status] + ' · ' + incident.event_count + (incident.event_count === 1 ? ' matching event' : ' matching events')), text('p',incident.rules.join(', ')), text('p','Last seen: ' + lastSeen));
     const open = text('button','Investigate'); open.className = 'secondary';
-    open.setAttribute('aria-label', 'Investigate incident for ' + incident.domain + ' at ' + incident.last_seen);
+    open.setAttribute('aria-label', 'Investigate incident for ' + incident.domain + ' at ' + lastSeen);
     open.setAttribute('aria-controls', 'detail');
     open.addEventListener('click', () => show(incident.id).catch(error => el('message').textContent = error.message));
     card.append(open); el('inbox').append(card);
@@ -71,7 +77,7 @@ async function show(id, afterSave = false) {
   el('evidence').replaceChildren();
   for (const event of data.evidence) {
     const item = document.createElement('article'); item.className = 'incident';
-    item.append(text('strong',event.method + ' ' + event.path), text('p',event.ts + ' · HTTP ' + event.status));
+    item.append(text('strong',event.method + ' ' + event.path), text('p',utcStamp(event.ts) + ' · HTTP ' + event.status));
     for (const finding of event.findings) item.append(text('p',finding.rule_id + ' · ' + finding.cwe + ' · ' + finding.owasp + ' — ' + finding.reason));
     el('evidence').append(item);
   }

@@ -7,11 +7,27 @@
 {% include "domain_scans.html" %}
 {% else -%}
 <section class="summary">
-  <article><span>Sensor heartbeat</span><strong>{{ sensor_status }}</strong><small>Last received: {{ site.last_heartbeat or 'never' }}</small></article>
+  <article><span>Sensor heartbeat</span><strong>{{ sensor_status }}</strong><small>Last received: {{ site.last_heartbeat | utc_stamp if site.last_heartbeat else 'never' }}</small></article>
   <article><span>Recent incidents</span><strong>{{ incidents|length }} <small>shown</small></strong></article>
   <article><span>Domain verification</span><strong>{{ verification_status }}</strong></article>
   <article><span>In-app alerts</span><strong>{% if workspace_url %}<a href="/app/inbox">Review incident inbox</a>{% else %}<a href="#incidents">Review incidents here</a>{% endif %}</strong><small>Latest external alert: {{ external_delivery }}</small></article>
 </section>
+{% if events %}
+  {% set matches = events | selectattr('processed_at') | selectattr('findings') | list | length %}
+  <section class="activity" aria-labelledby="activity-title">
+    <h2 id="activity-title">Request activity <small>Latest {{ events | length }} recorded · oldest to newest</small></h2>
+    <div class="ribbon" aria-hidden="true">
+      {% for event in events | reverse %}
+      <i class="{{ 'pending' if not event.processed_at else 'flagged' if event.findings else 'reviewed' }}"></i>
+      {% endfor %}
+    </div>
+    <div class="legend">
+      <span><i class="flagged"></i>{{ matches }} with signals</span>
+      <span><i class="reviewed"></i>{{ events | length - pending_count - matches }} without signals</span>
+      <span><i class="pending"></i>{{ pending_count }} pending</span>
+    </div>
+  </section>
+{% endif %}
 {% if delivery_issue and workspace_url %}
 <section class="event-usage limited" aria-label="Sensor delivery issue">
   <div><strong>Monitoring may have gaps</strong><br>Latest sensor report · {{ delivery_issue.received_at.strftime('%d %b, %H:%M UTC') }}</div>
@@ -37,7 +53,7 @@
 {% if not scan_only or incidents %}
 <section id="incidents"><h2>Incidents <small>Grouped in five-minute windows</small></h2>
 {% set correlation_labels = {'recon_to_exploit': 'Reconnaissance observed before an exploit indicator', 'recon_and_exploit': 'Reconnaissance and exploit indicators observed (order unverified)', 'repeated_login_failures': 'Repeated login failures', 'flood': 'Request flood'} %}
-{% for incident in incidents %}<article class="incident"><span class="badge {{ incident.severity }}">{{ incident.severity }}</span><strong>{% if workspace_url %}<a href="/app/inbox?incident={{ incident.id }}">{{ incident.rules|join(', ') }}</a>{% else %}{{ incident.rules|join(', ') }}{% endif %}</strong><span class="badge">{{ incident.status|replace('_', ' ') }}</span><span>{{ incident.event_count }} events · {{ incident.last_seen }}</span>{% if incident.reported_correlations %}<p>{% for label in incident.reported_correlations %}{{ correlation_labels.get(label, label|replace('_', ' ')) }}{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}</article>{% else %}<div class="empty">No incidents yet. Normal traffic still appears below.</div>{% endfor %}</section>
+{% for incident in incidents %}<article class="incident"><span class="badge {{ incident.severity }}">{{ incident.severity }}</span><strong>{% if workspace_url %}<a href="/app/inbox?incident={{ incident.id }}">{{ incident.rules|join(', ') }}</a>{% else %}{{ incident.rules|join(', ') }}{% endif %}</strong><span class="badge">{{ incident.status|replace('_', ' ') }}</span><span>{{ incident.event_count }} event{{ '' if incident.event_count == 1 else 's' }} · {{ incident.last_seen | utc_stamp }}</span>{% if incident.reported_correlations %}<p>{% for label in incident.reported_correlations %}{{ correlation_labels.get(label, label|replace('_', ' ')) }}{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}</article>{% else %}<div class="empty">No incidents yet. Normal traffic still appears below.</div>{% endfor %}</section>
 {% endif %}
 {% if not scan_only or events %}
 <section id="requests"><h2>{{ 'Recorded requests' if scan_only else 'Live request feed' }} <small>Latest 50 requests</small></h2>
@@ -61,8 +77,8 @@ The requests shown are processed. Earlier requests for this website are still aw
 Shield analyzed all requests shown. Review any findings in the feed below.
 {% endif %}
 </p>
-<div class="table-wrap"><table><thead><tr><th>Received (UTC)</th><th>Method</th><th>Path</th><th>Status</th><th>Signals</th></tr></thead><tbody>
-{% for event in events %}<tr><td>{{ event.received_at }}</td><td>{{ event.method }}</td><td class="path">{{ event.path }}</td><td>{{ event.status }}</td><td>{% for finding in event.findings %}<span class="badge {{ finding.severity }}">{{ finding.rule_id }}</span>{% else %}{{ 'No rule match' if event.processed_at else 'Pending analysis' }}{% endfor %}</td></tr>{% else %}<tr><td colspan="5">No requests received yet.</td></tr>{% endfor %}
+<div class="table-wrap" role="region" aria-label="Recent requests" tabindex="0"><table><thead><tr><th>Received (UTC)</th><th>Method</th><th>Path</th><th>Status</th><th>Signals</th></tr></thead><tbody>
+{% for event in events %}<tr><td>{{ event.received_at | utc_stamp }}</td><td>{{ event.method }}</td><td class="path">{{ event.path }}</td><td>{{ event.status }}</td><td>{% for finding in event.findings %}<span class="badge {{ finding.severity }}">{{ finding.rule_id }}</span>{% else %}{{ 'No rule match' if event.processed_at else 'Pending analysis' }}{% endfor %}</td></tr>{% else %}<tr><td colspan="5">No requests received yet.</td></tr>{% endfor %}
 </tbody></table></div></section>
 {% endif %}
 {% if not scan_only %}{% include "domain_scans.html" %}{% endif %}

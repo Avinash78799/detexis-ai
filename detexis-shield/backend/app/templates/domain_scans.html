@@ -4,7 +4,7 @@
   {% for scan in scans %}
   <article class="incident scan-result" id="scan-{{ scan.id }}">
     <strong>{{ {'unverified': 'Canceled', 'pending': 'Pending', 'complete': 'Completed', 'failed': 'Failed'}.get(scan.status, 'Status unavailable') }}</strong>
-    <span>{{ scan.created_at }}</span>
+    <span>{{ scan.created_at | utc_stamp }}</span>
     {% if scan.status == 'unverified' %}
     <p>Domain verification changed or expired before this scan could run. Verify ownership if needed, then request a new scan.</p>
     {% elif scan.status == 'pending' %}

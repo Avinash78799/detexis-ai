@@ -1,7 +1,18 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Install your sensor · Detexis Shield</title><link rel="stylesheet" href="/static/dashboard.css?v={{ asset_versions['dashboard.css'] }}"><link rel="stylesheet" href="/static/account.css?v={{ asset_versions['account.css'] }}"></head>
-<body><main><a href="/app" class="brand">◈ DETEXIS <strong>SHIELD</strong></a><p class="eyebrow">CONNECT YOUR APPLICATION</p><h1>From requests to visibility.</h1><p class="subtitle">Install once in your Python application. Send redacted request events to your Shield workspace.</p><p><a href="/app">← Your workspace</a></p>
-<nav aria-label="Installation steps"><a href="#prepare">1. Prepare</a> · <a href="#framework">2. Add middleware</a> · <a href="#confirm">3. Confirm connection</a></nav>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Install your sensor · Detexis Shield</title><link rel="stylesheet" href="/static/dashboard.css?v={{ asset_versions['dashboard.css'] }}"><link rel="stylesheet" href="/static/account.css?v={{ asset_versions['account.css'] }}"><link rel="icon" href="/static/mark.svg?v={{ asset_versions['mark.svg'] }}" type="image/svg+xml">
+<link rel="preload" href="/static/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
+<script src="/static/navigation.js?v={{ asset_versions['navigation.js'] }}" defer></script>
+</head>
+<body class="page-install">
+{% set page = 'install' %}
+{% include '_navigation.html' %}
+<main id="content"><div class="page-title">
+  <p class="eyebrow">Setup guide</p>
+  <h1>Install your <span>sensor</span></h1>
+  <p class="subtitle">Install once in your Python application. Send redacted request events to your Shield workspace.</p>
+</div>
+
+<nav aria-label="Installation steps"><a href="#prepare">1. Prepare</a> <a href="#framework">2. Add middleware</a> <a href="#confirm">3. Confirm connection</a></nav>
 {% if daily_events %}<section class="account-card"><h2>Before you connect traffic</h2><p>All websites in this workspace share {{ "{:,}".format(daily_events) }} recorded events per UTC day. If a batch exceeds the remaining allowance, Shield declines the whole batch. Your site keeps serving requests and monitoring can have gaps. Check today’s usage on your website dashboard. The allowance resets at 00:00 UTC.</p></section>{% endif %}
 <section id="prepare" class="account-card"><h2>1. Prepare your application</h2><p>You need a persistent Python 3.10+ application using FastAPI, Starlette or Flask, and outbound HTTPS access to your Shield service. In your workspace, add the exact website hostname you own or have permission to monitor. Save the sensor key and site salt displayed once. Domain scans require separate ownership verification.</p><p>Install SDK 0.1.5 in your application's virtual environment using Git and pip. Restart your application after upgrading its sensor.</p>
 <pre tabindex="0" role="region" aria-label="Sensor installation command"><code>python -m pip install --upgrade "detexis-shield @ git+https://github.com/Avinash78799/detexis-ai.git@c03fa04e448bca9214114fe88bcabeab059232b4#subdirectory=detexis-shield/sensor-sdk"</code></pre>
