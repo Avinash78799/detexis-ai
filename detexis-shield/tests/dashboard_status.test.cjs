@@ -74,3 +74,36 @@ test('dashboard preserves feed focus and open details, including during an in-fl
   handlers.pause();
   assert.equal(prevented('htmx:beforeRequest', {}), false);
 });
+
+test('hidden tabs skip polls and only applied content is acknowledged', () => {
+  const handlers = {};
+  const feed = {contains: () => false, querySelector: () => null};
+  const status = {dataset: {}};
+  const button = {addEventListener() {}};
+  const nodes = {'feed': feed, 'feed-status': status, 'feed-updated': {},
+    'pause-feed': button, 'refresh-feed': button};
+  const listen = (name, fn) => {handlers[name] = fn;};
+  const document = {hidden: true, getElementById: id => nodes[id], addEventListener: listen,
+    body: {addEventListener: listen}};
+  let refreshes = 0;
+  runInNewContext(readFileSync(join(__dirname, '../backend/app/static/dashboard.js'), 'utf8'), {
+    document, window: {htmx: {trigger: () => refreshes++}},
+  });
+  const detail = {elt: feed, headers: {}, xhr: {status: 200, getResponseHeader: () => 'version1'}};
+  let skipped = false;
+  handlers['htmx:beforeRequest']({detail, preventDefault() {skipped = true;}});
+  assert.equal(skipped, true);
+  document.hidden = false;
+  handlers.visibilitychange();
+  assert.equal(refreshes, 1);
+  handlers['htmx:afterRequest']({detail});
+  handlers['htmx:configRequest']({detail});
+  assert.deepEqual(detail.headers, {});
+  handlers['htmx:afterSwap']({detail});
+  handlers['htmx:configRequest']({detail});
+  assert.equal(detail.headers['X-Shield-Feed'], 'version1');
+  handlers['htmx:timeout']({detail});
+  detail.xhr.status = 204;
+  handlers['htmx:afterRequest']({detail});
+  assert.equal(status.dataset.state, 'ok');
+});

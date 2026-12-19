@@ -5,6 +5,7 @@ import re
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import Response
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
@@ -86,10 +87,13 @@ def context(db, site):
         "failed": "External delivery failed",
     }.get(latest_alert, "No attempts recorded")
     # The feed and the site's oldest pending request share one database snapshot.
-    rows = db.execute(select(Event, Event.oldest_pending_at(site.id).label("oldest_pending_at"))
-                      .where(Event.site_id == site.id).order_by(Event.received_at.desc()).limit(50)).all()
-    events = [row.Event for row in rows]
-    oldest_pending = rows[0].oldest_pending_at if rows else None
+    # Keep unused telemetry and large JSON feature sets out of frequent reads.
+    events = db.execute(
+        select(Event.received_at, Event.method, Event.path, Event.status, Event.findings,
+               Event.processed_at, Event.oldest_pending_at(site.id).label("oldest_pending_at"))
+        .where(Event.site_id == site.id).order_by(Event.received_at.desc()).limit(50)
+    ).all()
+    oldest_pending = events[0].oldest_pending_at if events else None
     if not events:
         traffic_status = "waiting"
     elif oldest_pending is None:
@@ -111,9 +115,22 @@ def dashboard(request: Request, site=Depends(dashboard_site), db=Depends(get_db)
     return templates.TemplateResponse(request=request, name="dashboard.html", context=context(db, site))
 
 
+def feed_response(request, data):
+    # Recheck ownership and render fresh time-dependent warnings on every poll.
+    # The browser only acknowledges content it actually applied to the page.
+    response = templates.TemplateResponse(request=request, name="feed.html", context=data)
+    response.headers["Vary"] = "Accept, HX-Request, X-Shield-Feed"
+    if request.headers.get("hx-request") == "true":
+        version = hashlib.sha256(response.body).hexdigest()
+        response.headers["X-Shield-Feed"] = version
+        if request.headers.get("x-shield-feed") == version:
+            return Response(status_code=204, headers={"Vary": response.headers["Vary"], "X-Shield-Feed": version})
+    return response
+
+
 @router.get("/dashboard/feed")
 def feed(request: Request, site=Depends(dashboard_site), db=Depends(get_db)):
-    return templates.TemplateResponse(request=request, name="feed.html", context=context(db, site))
+    return feed_response(request, context(db, site))
 
 
 @router.get("/v1/incidents")

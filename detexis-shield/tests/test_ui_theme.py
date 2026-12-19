@@ -52,3 +52,18 @@ def test_request_ribbon_distinguishes_signals_processed_and_pending(isolated_red
         assert "2 without signals" in feed
         assert "1 pending" in feed
         assert site["api_key"] not in feed
+
+        headers = {"HX-Request": "true"}
+        first = client.get(url, headers=headers)
+        headers["X-Shield-Feed"] = first.headers["X-Shield-Feed"]
+        unchanged = client.get(url, headers=headers)
+        assert unchanged.status_code == 204 and not unchanged.content
+        assert unchanged.headers["cache-control"] == "no-store"
+        page = client.get(url, headers={"Accept": "text/html", "X-Shield-Feed": headers["X-Shield-Feed"]})
+        assert page.status_code == 200 and 'class="mast"' in page.text
+        seed(site["id"], "/new-request")
+        changed = client.get(url, headers=headers)
+        assert changed.status_code == 200 and "/new-request" in changed.text
+        assert changed.headers["X-Shield-Feed"] != headers["X-Shield-Feed"]
+        client.cookies.clear()
+        assert client.get(url, headers=headers).status_code == 401
