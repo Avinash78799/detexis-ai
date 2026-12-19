@@ -1,0 +1,185 @@
+from datetime import datetime, timedelta, timezone
+import hashlib
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+
+@pytest.fixture
+def ops(monkeypatch):
+    monkeypatch.syspath_prepend("tools")
+    import beta_ops
+
+    monkeypatch.setattr(beta_ops.computer, "compose", lambda *a, **kw: pytest.fail("Private instance accessed"))
+    monkeypatch.setattr(beta_ops.subprocess, "run", lambda *a, **kw: pytest.fail("Real Docker command"))
+    monkeypatch.setattr(beta_ops, "HTTPSConnection", lambda *a, **kw: pytest.fail("Real network request"))
+    return beta_ops
+
+
+def test_only_beta_project_and_no_inherited_overrides(ops, monkeypatch):
+    def run(args, **kwargs):
+        assert args == ["docker", "compose", "-p", "detexis-shield-beta", "--env-file", ".beta.env",
+                        "-f", "docker-compose.yml", "-f", "docker-compose.beta.yml", "ps"]
+        assert not any(name.startswith(("COMPOSE_", "POSTGRES_", "SHIELD_")) for name in kwargs["env"])
+        return SimpleNamespace(returncode=1, stderr="private row", stdout="private setting")
+
+    for name in ("COMPOSE_PROJECT_NAME", "POSTGRES_PASSWORD", "SHIELD_BETA_INVITE_SECRET"):
+        monkeypatch.setenv(name, "private")
+    monkeypatch.setattr(ops.subprocess, "run", run)
+    with pytest.raises(RuntimeError, match="Beta Docker") as error:
+        ops.compose("ps")
+    assert "private" not in str(error.value)
+
+
+def test_refuses_to_publish_into_checkout(ops):
+    with pytest.raises(RuntimeError, match="outside"):
+        ops.backup(Path.cwd() / "public")
+
+
+@pytest.fixture
+def snapshot(ops, monkeypatch, tmp_path):
+    path = tmp_path / ("shield-20261214T120000Z-" + "a" * 32 + ".dump")
+    data = b"PGDMPsynthetic"
+    digest = hashlib.sha256(data).hexdigest()
+
+    def create(folder, *, run_compose):
+        assert folder == tmp_path.resolve() and run_compose is ops.compose
+        path.write_bytes(data)
+        path.with_suffix(".dump.sha256").write_text(digest + "\n", encoding="ascii")
+        return {"backup": str(path), "sha256": digest}
+
+    def verify(archive, checksum, *, expected_revision, postgres_image):
+        assert archive == path and checksum == digest
+        assert expected_revision == "0012" and postgres_image == "pinned image"
+        return proof
+
+    proof = dict(restored=True, compared_with_recorded_sha256=True, browser_sessions_restored=0, sha256=digest)
+    monkeypatch.setattr(ops, "database", lambda: ("beta", "0012", "pinned image"))
+    monkeypatch.setattr(ops.computer, "create_backup", create)
+    monkeypatch.setattr(ops.verify_backup, "verify_backup", verify)
+    return path, proof
+
+
+@pytest.mark.parametrize("fault", ["sessions", "source", "sidecar", "restore"])
+def test_never_certifies_bad_restore(ops, snapshot, monkeypatch, fault):
+    path, proof = snapshot
+    if fault == "source":
+        databases = iter([ops.database(), ("other", "0012", "pinned image")])
+        monkeypatch.setattr(ops, "database", lambda: next(databases))
+    elif fault == "sessions":
+        proof["browser_sessions_restored"] = 1
+    elif fault == "sidecar":
+        proof["compared_with_recorded_sha256"] = False
+    else:
+        proof["restored"] = False
+    with pytest.raises(RuntimeError, match="No receipt"):
+        ops.backup(path.parent)
+    assert path.exists() and not path.with_suffix(".verified.json").exists()
+
+
+@pytest.mark.parametrize("fault", ["damaged", "foreign", "checksum", "stale", "future", "missing", "newer"])
+def test_only_recent_verified_backup_for_this_cluster_counts(ops, snapshot, fault):
+    path, _ = snapshot
+    now = datetime(2026, 12, 14, 12, 1, tzinfo=timezone.utc)
+    source = "beta"
+    assert ops.backup(path.parent)["restored"]
+    assert ops.backup_age(path.parent, source, now) == 60
+    if fault == "damaged":
+        path.write_bytes(b"PGDMPdamaged")
+    elif fault == "foreign":
+        source = "different cluster or migration"
+    elif fault == "checksum":
+        path.with_suffix(".dump.sha256").write_text("0" * 64)
+    elif fault == "stale":
+        now += timedelta(days=1)
+    elif fault == "future":
+        now -= timedelta(hours=1)
+    elif fault == "missing":
+        path.with_suffix(".verified.json").unlink()
+    else:
+        path.with_name(path.name.replace("120000Z", "120030Z")).write_bytes(b"incomplete")
+    with pytest.raises(RuntimeError, match="Latest"):
+        ops.backup_age(path.parent, source, now)
+
+
+@pytest.fixture
+def services(ops):
+    rows = [dict(Service=name, Health="healthy" if name != "scanner" else "", State="running",
+                 Publishers=[]) for name in sorted(ops.SERVICES)]
+    rows[0]["Publishers"].append(dict(URL="127.0.0.1", PublishedPort=18088, TargetPort=8000, Protocol="tcp"))
+    return rows
+
+
+def test_health_and_port_exposure(ops, services):
+    assert not ops.service_problems(services)
+    services[0]["Publishers"][0]["URL"] = "0.0.0.0"
+    services[-1]["Health"] = "unhealthy"
+    services[1]["Publishers"].append(dict(URL="127.0.0.1", PublishedPort=5432, TargetPort=5432, Protocol="tcp"))
+    assert len(ops.service_problems(services)) == 2
+    assert len(ops.service_problems([])) == 7
+
+
+@pytest.mark.parametrize("healthy", [True, False])
+def test_report_surfaces_operational_failures(ops, monkeypatch, services, tmp_path, healthy):
+    def compose(*args):
+        if args[0] == "ps":
+            return "\n".join(json.dumps(row) for row in services)
+        assert args == ("exec", "-T", "api", "python", "-c", ops.API_CHECK)
+        return "[5000,512]"
+
+    def queue(*, run_compose):
+        assert run_compose is compose
+        return dict(failed_registry_entries=0, oldest_pending_seconds=None if healthy else 120,
+                    postgres_database_bytes=(511 if healthy else 512) * ops.MIB,
+                    postgres_container_filesystem_available_bytes=4096 * ops.MIB if healthy else None)
+
+    monkeypatch.setattr(ops, "compose", compose)
+    monkeypatch.setattr(ops, "entry_check", lambda host: None)
+    monkeypatch.setattr(ops, "database", lambda: ("beta", "0012", "image"))
+    monkeypatch.setattr(ops, "backup_age", lambda *args: 7)
+    monkeypatch.setattr(ops.shutil, "disk_usage", lambda path: SimpleNamespace(free=(4096 if healthy else 1024) * ops.MIB))
+    monkeypatch.setattr(ops.computer, "queue_status", queue)
+    status = ops.check(tmp_path, "test.example.ts.net")
+    assert status["https_checked"]
+    assert len(status["issues"]) == (0 if healthy else 4)
+
+
+@pytest.mark.parametrize("host", ["http://a.b.ts.net", "localhost", "example.com", "a.b.ts.net/path", "a.b.ts.net:80"])
+def test_rejects_wrong_endpoint_without_network(ops, host):
+    with pytest.raises(RuntimeError, match="hostname"):
+        ops.entry_check(host)
+
+
+@pytest.mark.parametrize("bad", ["redirect", "ready", "join", "request", None])
+def test_https_check_uses_direct_requests_and_fails_closed(ops, monkeypatch, bad):
+    class Connection:
+        def __init__(self, host, port, timeout):
+            assert (host, port, timeout) == ("a.b.ts.net", 10000, 10)
+
+        def request(self, method, path):
+            assert method == "GET"
+            self.path = path
+
+        def getresponse(self):
+            return self
+
+        status = 302 if bad == "redirect" else 200
+
+        def read(self, size):
+            if self.path == "/ready":
+                return b'{"ok":false}' if bad == "ready" else b'{"ok":true}'
+            if self.path == "/app":
+                return b"" if bad == "request" else b"Request an invitation mailto:"
+            return b"" if bad == "join" else b'name="invite_code"'
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(ops, "HTTPSConnection", Connection)
+    if bad:
+        with pytest.raises(RuntimeError):
+            ops.entry_check("a.b.ts.net")
+    else:
+        ops.entry_check("a.b.ts.net")

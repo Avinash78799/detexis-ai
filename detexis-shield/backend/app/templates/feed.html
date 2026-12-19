@@ -1,0 +1,84 @@
+{%- set scan_only = site.settings.get('scan_only') -%}
+{% if scan_only -%}
+<section class="summary scan-summary">
+  <article><span>Domain verification</span><strong>{{ verification_status }}</strong>{% if workspace_url %}<small><a href="{{ workspace_url }}#sites">Manage domain scans</a></small>{% endif %}</article>
+  <article><span>Recent scans</span><strong>{{ scans|length }}</strong><small>Showing the latest five</small></article>
+</section>
+{% include "domain_scans.html" %}
+{% else -%}
+<section class="summary">
+  <article><span>Sensor heartbeat</span><strong>{{ sensor_status }}</strong><small>Last received: {{ site.last_heartbeat | utc_stamp if site.last_heartbeat else 'never' }}</small></article>
+  <article><span>Recent incidents</span><strong>{{ incidents|length }} <small>shown</small></strong></article>
+  <article><span>Domain verification</span><strong>{{ verification_status }}</strong></article>
+  <article><span>In-app alerts</span><strong>{% if workspace_url %}<a href="/app/inbox">Review incident inbox</a>{% else %}<a href="#incidents">Review incidents here</a>{% endif %}</strong><small>Latest external alert: {{ external_delivery }}</small></article>
+</section>
+{% if events %}
+  {% set matches = events | selectattr('processed_at') | selectattr('findings') | list | length %}
+  <section class="activity" aria-labelledby="activity-title">
+    <h2 id="activity-title">Request activity <small>Latest {{ events | length }} recorded · oldest to newest</small></h2>
+    <div class="ribbon" aria-hidden="true">
+      {% for event in events | reverse %}
+      <i class="{{ 'pending' if not event.processed_at else 'flagged' if event.findings else 'reviewed' }}"></i>
+      {% endfor %}
+    </div>
+    <div class="legend">
+      <span><i class="flagged"></i>{{ matches }} with signals</span>
+      <span><i class="reviewed"></i>{{ events | length - pending_count - matches }} without signals</span>
+      <span><i class="pending"></i>{{ pending_count }} pending</span>
+    </div>
+  </section>
+{% endif %}
+{% if delivery_issue and workspace_url %}
+<section class="event-usage limited" aria-label="Sensor delivery issue">
+  <div><strong>Monitoring may have gaps</strong><br>Latest sensor report · {{ delivery_issue.received_at.strftime('%d %b, %H:%M UTC') }}</div>
+  <p>{{ delivery_issue.overflow }} skipped when the buffer filled · {{ delivery_issue.unconfirmed }} unconfirmed<br>
+  <a href="/app/sensor-health#delivery-{{ site.id }}">Review delivery issue →</a></p>
+</section>
+{% endif %}
+{% if event_usage %}
+{% set remaining = event_usage.limit - event_usage.used %}
+<section class="event-usage{% if event_usage.storage_paused or (event_usage.limit and remaining < 100) %} limited{% endif %}" aria-label="Workspace event usage">
+  {% if event_usage.limit %}
+    <div><strong>Workspace usage</strong> · {{ "{:,}".format(event_usage.used) }} of {{ "{:,}".format(event_usage.limit) }} events today
+      <meter min="0" max="{{ event_usage.limit }}" value="{{ event_usage.used }}" aria-label="Daily workspace event usage"></meter>
+    </div>
+  {% endif %}
+  {% if event_usage.storage_paused %}<p>Event storage paused. Contact the Shield operator. Heartbeats may still arrive while requests go unrecorded.</p>
+  {% elif event_usage.limit and remaining <= 0 %}<p>Daily limit reached. New requests go unrecorded until 00:00 UTC, even if the sensor is reporting.</p>
+  {% elif event_usage.limit and remaining < 100 %}<p>Only {{ remaining }} left. Larger batches may be lost until 00:00 UTC.</p>
+  {% elif event_usage.limit %}<p>Shared across websites. Resets at 00:00 UTC.</p>{% endif %}
+</section>
+{% endif %}
+{% endif %}
+{% if not scan_only or incidents %}
+<section id="incidents"><h2>Incidents <small>Grouped in five-minute windows</small></h2>
+{% set correlation_labels = {'recon_to_exploit': 'Reconnaissance observed before an exploit indicator', 'recon_and_exploit': 'Reconnaissance and exploit indicators observed (order unverified)', 'repeated_login_failures': 'Repeated login failures', 'flood': 'Request flood'} %}
+{% for incident in incidents %}<article class="incident"><span class="badge {{ incident.severity }}">{{ incident.severity }}</span><strong>{% if workspace_url %}<a href="/app/inbox?incident={{ incident.id }}">{{ incident.rules|join(', ') }}</a>{% else %}{{ incident.rules|join(', ') }}{% endif %}</strong><span class="badge">{{ incident.status|replace('_', ' ') }}</span><span>{{ incident.event_count }} event{{ '' if incident.event_count == 1 else 's' }} · {{ incident.last_seen | utc_stamp }}</span>{% if incident.reported_correlations %}<p>{% for label in incident.reported_correlations %}{{ correlation_labels.get(label, label|replace('_', ' ')) }}{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}</article>{% else %}<div class="empty">No incidents yet. Normal traffic still appears below.</div>{% endfor %}</section>
+{% endif %}
+{% if not scan_only or events %}
+<section id="requests"><h2>{{ 'Recorded requests' if scan_only else 'Live request feed' }} <small>Latest 50 requests</small></h2>
+<p class="subtitle">
+{% if scan_only %}
+These requests were recorded when this website had a sensor. To resume request monitoring, create a sensor key in the workspace.
+{% elif event_usage and (event_usage.storage_paused or (event_usage.limit and event_usage.used >= event_usage.limit)) %}
+This feed shows previously accepted requests. New events are paused.
+{% elif traffic_status == 'waiting' and not site.last_heartbeat %}
+Install and start the Python sensor, then open a page on your site. <a href="/app/install">Open the sensor installation guide</a>.
+{% elif traffic_status == 'waiting' %}
+The sensor has checked in, but Shield has no recent request events. Open a page on the monitored site and refresh this feed.
+{% elif traffic_status in ('pending', 'delayed') %}
+{% if pending_count %}
+{{ pending_count }} {{ 'request is' if pending_count == 1 else 'requests are' }} awaiting analysis in this feed.
+{% else %}
+The requests shown are processed. Earlier requests for this website are still awaiting analysis.
+{% endif %}
+{% if traffic_status == 'delayed' %}The oldest pending request for this website has waited more than a minute. If this continues, ask your Shield operator to check the workers.{% endif %}
+{% else %}
+Shield analyzed all requests shown. Review any findings in the feed below.
+{% endif %}
+</p>
+<div class="table-wrap" role="region" aria-label="Recent requests" tabindex="0"><table><thead><tr><th>Received (UTC)</th><th>Method</th><th>Path</th><th>Status</th><th>Signals</th></tr></thead><tbody>
+{% for event in events %}<tr><td>{{ event.received_at | utc_stamp }}</td><td>{{ event.method }}</td><td class="path">{{ event.path }}</td><td>{{ event.status }}</td><td>{% for finding in event.findings %}<span class="badge {{ finding.severity }}">{{ finding.rule_id }}</span>{% else %}{{ 'No rule match' if event.processed_at else 'Pending analysis' }}{% endfor %}</td></tr>{% else %}<tr><td colspan="5">No requests received yet.</td></tr>{% endfor %}
+</tbody></table></div></section>
+{% endif %}
+{% if not scan_only %}{% include "domain_scans.html" %}{% endif %}

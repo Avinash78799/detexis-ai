@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="theme-color" content="#0a0920">
+  <title>Detexis Shield | Website security monitoring</title>
+  <meta name="description" content="See suspicious requests, review incidents and check website settings. Free, invite-only monitoring for Python applications and verified static websites.">
+  <link rel="icon" href="mark.svg" type="image/svg+xml">
+  <link rel="preload" href="dm-sans.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="shield.css">
+  <script src="shield.js" defer></script>
+</head>
+<body id="top">
+<a class="skip" href="#main">Skip to content</a>
+<header>
+  <div class="notice"><span>Detexis Shield is in free beta</span><a href="#join">Request access</a></div>
+  <div class="nav frame">
+    <a class="brand" href="#top" aria-label="Detexis Shield home"><img src="mark.svg" alt="" width="29" height="32">detexis<span>shield</span></a>
+    <button id="toggle" type="button" aria-controls="navigation" aria-expanded="false">Menu</button>
+    <nav id="navigation" aria-label="Main">
+      <details><summary>Platform</summary><div class="drop">
+        <a href="#monitor">Request monitoring<small>Explore an example incident</small></a>
+        <a href="#numbers">Performance<small>See the SDK measurements</small></a>
+        <a href="#faq">Privacy and limits<small>Understand beta coverage</small></a>
+      </div></details>
+      <details><summary>Integrations</summary><div class="drop">
+        <a href="#asgi">FastAPI &amp; Starlette<small>Add ASGI middleware</small></a>
+        <a href="#flask">Flask<small>Connect a WSGI app</small></a>
+        <a href="#static">Static websites<small>Verify a domain without an SDK</small></a>
+      </div></details>
+      <details><summary>Resources</summary><div class="drop">
+        <a href="https://tuf.tailf5963e.ts.net:10000/app/install">Installation guide <span aria-hidden="true">→</span></a>
+        <a href="https://tuf.tailf5963e.ts.net:10000/app/data">Data and retention <span aria-hidden="true">→</span></a>
+        <a href="mailto:shield.org787@gmail.com">Contact support <span aria-hidden="true">→</span></a>
+      </div></details>
+      <a href="#faq">FAQ</a>
+    </nav>
+    <a class="signin" href="https://tuf.tailf5963e.ts.net:10000/app#auth">Sign in <span aria-hidden="true">→</span></a>
+  </div>
+</header>
+<main id="main">
+  <section class="hero" aria-labelledby="headline">
+    <div aria-hidden="true" class="curtain"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <div class="intro">
+      <p class="label">Website security monitoring</p>
+      <h1 id="headline">Spot suspicious activity<br>on <em>your website</em></h1>
+      <p class="lead">Detexis Shield turns suspicious requests into incidents you can investigate. Check your site’s security settings and get alerts without blocking visitors.</p>
+      <a class="button" href="#monitor">Explore Shield <span aria-hidden="true">→</span></a>
+    </div>
+  </section>
+  <section class="compat" aria-labelledby="works">
+    <h2 id="works">Connect the site you already run</h2>
+    <div class="platforms frame">
+      <a href="#asgi"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="16"/><path d="M19 4 8 18h7l-3 10 12-15h-8Z" fill="#f6f6fb"/></svg>FastAPI</a>
+      <a href="#asgi"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="m16 0 3 11 11-4-8 9 8 9-11-4-3 11-3-11-11 4 8-9-8-9 11 4Z"/></svg>Starlette</a>
+      <a href="#flask"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M10 3h12m-9 0v10L4 27q-1 2 3 2h18q4 0 3-2l-9-14V3M9 19h14" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>Flask</a>
+      <a href="#static"><svg viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><circle cx="16" cy="16" r="14"/><ellipse cx="16" cy="16" rx="6" ry="14"/><path d="M2 16h28"/></svg>Static sites</a>
+    </div>
+  </section>
+  <section class="frame tour block" id="monitor" aria-labelledby="review">
+    <h2 id="review">What can Shield tell you?</h2>
+    <div class="showcase">
+      <div class="questions">
+        <div class="choice"><h3><button type="button" aria-controls="answer-requests" aria-expanded="true" data-view="requests">Which requests deserve a closer look?</button></h3>
+          <p id="answer-requests">Shield groups related requests into one incident. See which route was requested, when it happened and how the server responded.</p></div>
+        <div class="choice"><h3><button type="button" aria-controls="answer-canary" aria-expanded="false" data-view="canary">Did someone find a hidden route?</button></h3>
+          <p id="answer-canary" hidden>Mark an unused path as a decoy. Shield flags a visit even if your server returns a 404. Check whether a teammate or an authorized test made the request.</p></div>
+        <div class="choice"><h3><button type="button" aria-controls="answer-domain" aria-expanded="false" data-view="domain">How is my site configured?</button></h3>
+          <p id="answer-domain" hidden>Verify your hostname with a public file or DNS record. Review HTTPS, headers and cookies, even if you can’t install the Python sensor.</p></div>
+        <div class="choice"><h3><button type="button" aria-controls="answer-sensor" aria-expanded="false" data-view="sensor">Is my sensor still reporting?</button></h3>
+          <p id="answer-sensor" hidden>See the last heartbeat and recent delivery problems. The dashboard distinguishes skipped events from sends that the server didn’t confirm.</p></div>
+      </div>
+      <div class="visuals" aria-live="polite">
+        <article id="view-requests" class="example">
+          <div class="panel">
+            <div class="cap"><span>Incident review</span><small>Sample data</small></div>
+            <strong>Suspicious requests</strong><p>store.example · 3 related events</p>
+            <div class="row"><b>POST</b><span>/account/sign-in</span><b>401</b></div>
+            <p>Review the login attempts before deciding whether to act.</p>
+          </div>
+        </article>
+        <article id="view-canary" class="example" hidden>
+          <div class="panel">
+            <div class="cap"><span>Canary alert</span><small>Sample data</small></div>
+            <strong>Decoy route accessed</strong><p>store.example · 1 event</p>
+            <div class="row"><b>GET</b><span>/admin-backup</span><b>404</b></div>
+            <p>The request reached the decoy. The server returned “Not found.”</p>
+          </div>
+        </article>
+        <article id="view-domain" class="example" hidden>
+          <div class="panel">
+            <div class="cap"><span>Domain report</span><small>Sample data</small></div>
+            <strong>Website configuration</strong><p>store.example · Verified domain</p>
+            <div class="row"><b>TLS</b><span>HTTPS connection</span><b>Pass</b></div>
+            <p>Review the missing Referrer-Policy header and decide which policy fits your site.</p>
+          </div>
+        </article>
+        <article id="view-sensor" class="example" hidden>
+          <div class="panel">
+            <div class="cap"><span>Sensor health</span><small>Sample data</small></div>
+            <strong>Delivery needs review</strong><p>store.example · Last heartbeat · 1 min ago</p>
+            <div class="row"><b>Queue</b><span>Events skipped</span><b>2</b></div>
+            <p>The sensor buffer filled. Your site kept serving requests, but the monitoring record has a gap.</p>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+  <section class="stats" id="numbers" aria-labelledby="metrics">
+    <div class="frame block">
+      <h2 id="metrics">How much time does the sensor add?</h2>
+      <dl>
+        <div><dt>Highest median overhead</dt><dd>0.76 <span>ms</span></dd></div>
+        <div><dt>Highest 95th percentile</dt><dd>4.76 <span>ms</span></dd></div>
+        <div><dt>Paired requests tested</dt><dd>1,800</dd></div>
+      </dl>
+      <details><summary>How we measured it</summary><p>We compared requests with and without SDK 0.1.5 using one local client. Twelve scenarios covered ASGI and WSGI, with the collector both available and offline. Each scenario used 150 pairs. Your application, traffic and network can change these timings.</p></details>
+    </div>
+  </section>
+  <section class="dark" id="connect" aria-labelledby="guide">
+    <div class="frame block">
+      <h2 id="guide">Choose how to connect</h2>
+      <article id="asgi"><h3>FastAPI &amp; Starlette</h3><div><p>Install the Python SDK and add the middleware to your ASGI app. Shield sends events in the background.</p><a href="https://tuf.tailf5963e.ts.net:10000/app/install#fastapi">FastAPI setup <span aria-hidden="true">→</span></a></div></article>
+      <article id="flask"><h3>Flask</h3><div><p>Connect a persistent Flask server with WSGI middleware. Keep the sensor key and site salt in server-side settings.</p><a href="https://tuf.tailf5963e.ts.net:10000/app/install#flask">Flask setup <span aria-hidden="true">→</span></a></div></article>
+      <article id="static"><h3>Static websites</h3><div><p>Choose “Domain scans only” when adding your hostname. Publish the verification file or DNS record. This checks site settings without collecting live traffic.</p><a href="https://tuf.tailf5963e.ts.net:10000/app">Open workspace <span aria-hidden="true">→</span></a></div></article>
+    </div>
+  </section>
+  <section class="frame block faq" id="faq" aria-labelledby="answers">
+    <h2 id="answers">Before you connect</h2>
+    <div>
+      <details><summary>Does Shield block attacks?</summary><p>No. Shield monitors and alerts. You review the evidence and decide what to change. False alarms and missed activity are possible.</p></details>
+      <details><summary>Which websites can I connect?</summary><p>Use only sites you own or have permission to monitor. Continuous request monitoring needs a persistent Python 3.10+ application with outbound HTTPS. A static site can use ownership-verified configuration checks.</p></details>
+      <details><summary>What happens if Shield goes offline?</summary><p>The beta runs on the operator’s computer and can go offline. The sensor lets your site keep serving requests. It retries briefly and can drop events if its buffer fills. Check sensor health when the workspace returns.</p></details>
+      <details><summary>How much does the beta cost?</summary><p>It’s free by invitation. Each workspace can record up to 5,000 sensor events per UTC day. Scans have a separate limit. Check your workspace for alerts.</p></details>
+      <details><summary>What happens to my data?</summary><p>The SDK hashes IP addresses and redacts named sensitive query values before sending events. Request metadata may still contain personal information. The beta uses a seven-day telemetry window. Backups are separate. <a href="https://tuf.tailf5963e.ts.net:10000/app/data">Read the data notice</a> before connecting.</p></details>
+    </div>
+  </section>
+  <section id="join" class="join" aria-labelledby="join-title">
+    <div class="curtain" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <h2 id="join-title">Try Shield on your website</h2>
+    <p>Email us the type of site you run. Leave out keys, passwords and visitor data.</p>
+    <a class="button" href="mailto:shield.org787@gmail.com?subject=Detexis%20Shield%20beta%20invitation">Request an invitation <span aria-hidden="true">→</span></a>
+    <a class="code" href="https://tuf.tailf5963e.ts.net:10000/app?join=1#auth">I have an invitation code</a>
+  </section>
+</main>
+<footer><div class="frame foot">
+  <div><a class="brand" href="#top" aria-label="Detexis Shield home"><img src="mark.svg" alt="" width="29" height="32">detexis<span>shield</span></a><p>Free beta · Monitor only</p></div>
+  <div><strong>Platform</strong><a href="#monitor">Incident examples</a><a href="#connect">Integrations</a><a href="#numbers">Performance</a></div>
+  <div><strong>Resources</strong><a href="https://tuf.tailf5963e.ts.net:10000/app/install">SDK guide</a><a href="https://tuf.tailf5963e.ts.net:10000/app/data">Data and retention</a><a href="#faq">FAQ</a></div>
+  <div><strong>Support</strong><a href="mailto:shield.org787@gmail.com">shield.org787@gmail.com</a><a href="https://tuf.tailf5963e.ts.net:10000/app#auth">Sign in</a><a href="#top">Back to top ↑</a></div>
+</div></footer>
+</body>
+</html>
