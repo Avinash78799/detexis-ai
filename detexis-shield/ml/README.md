@@ -1,6 +1,6 @@
 # ML evaluation before deployment
 
-See [URL-GBT-1 advisory scoring](ADVISORY.md) for the active beta model, independent checks and limitations. The following release criteria apply to automatic ML alerts.
+See [URL-GBT-2 advisory scoring](ADVISORY.md) for the active beta model, independent checks and limitations. The following release criteria apply to automatic ML alerts.
 
 Automatic ML alerts default to off. Controlled fixtures test pipeline mechanics and are not portfolio
 accuracy claims.

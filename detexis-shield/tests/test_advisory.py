@@ -11,7 +11,7 @@ def test_digest_and_fallback(monkeypatch):
     monkeypatch.delenv("SHIELD_ADVISORY_ML", raising=False)
     assert advisory.predict("/", "") is None
     monkeypatch.setenv("SHIELD_ADVISORY_ML", "1")
-    assert advisory.predict("/welcome", "") == {"version": "url-gbt-1", "above_threshold": False}
+    assert advisory.predict("/welcome", "") == {"version": "url-gbt-2", "above_threshold": False}
     advisory.load.cache_clear()
     monkeypatch.setattr(advisory, "DIGEST", "bad")
     assert advisory.predict("/", "") is None

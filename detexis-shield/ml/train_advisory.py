@@ -45,7 +45,7 @@ def export(model, threshold):
         trees.append([[int(t.feature[i]), float(t.threshold[i]), int(t.children_left[i]),
                        int(t.children_right[i]), float(t.value[i, 0, 0] * model.learning_rate)]
                       for i in range(t.node_count)])
-    return {"schema": SCHEMA, "version": "url-gbt-1", "trees": trees,
+    return {"schema": SCHEMA, "version": "url-gbt-2", "trees": trees,
             "bias": 0.0, "threshold": threshold}
 
 
@@ -82,17 +82,20 @@ def main(root, dest):
 
     fit = collect("secure-train.parquet") + collect("muneeb-train.parquet")
     calibration = collect("secure-validation.parquet") + collect("waf-eval.parquet", 8)
+    tests = [("secure", collect("secure-test.parquet")), ("bench", collect("bench-test.jsonl")),
+             ("waf", collect("waf-test.parquet", 4))]
+    # Reserve all previously evaluated inputs before adding a broader training sample.
+    fit += collect("waf-train.parquet", 32)
     x, y = zip(*fit)
     # Zero initial margin makes the JSON predictor independent of sklearn at runtime.
-    model = GradientBoostingClassifier(init="zero", n_estimators=64, learning_rate=.12,
+    model = GradientBoostingClassifier(init="zero", n_estimators=96, learning_rate=.12,
                                        max_depth=3, min_samples_leaf=12, random_state=42)
     model.fit(x, y)
     x, y = zip(*calibration)
-    threshold = choose_threshold(y, model.predict_proba(x)[:, 1], .005)
+    threshold = choose_threshold(y, model.predict_proba(x)[:, 1], .0005)
     artifact = export(model, threshold)
     report["threshold"] = threshold
-    for name, rows in [("calibration", calibration), ("secure", collect("secure-test.parquet")),
-                       ("bench", collect("bench-test.jsonl")), ("waf", collect("waf-test.parquet", 4))]:
+    for name, rows in [("calibration", calibration), *tests]:
         x, y = zip(*rows)
         predictions = [score(artifact, v) for v in x]
         original = model.predict_proba(x)[:, 1]
