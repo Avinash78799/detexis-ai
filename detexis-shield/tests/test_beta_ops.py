@@ -122,12 +122,13 @@ def test_health_and_port_exposure(ops, services):
 
 
 @pytest.mark.parametrize("healthy", [True, False])
-def test_report_surfaces_operational_failures(ops, monkeypatch, services, tmp_path, healthy):
+@pytest.mark.parametrize("scanner", ["ready", "not_configured", "stale_definitions", "unavailable"])
+def test_report_surfaces_operational_failures(ops, monkeypatch, services, tmp_path, healthy, scanner):
     def compose(*args):
         if args[0] == "ps":
             return "\n".join(json.dumps(row) for row in services)
         assert args == ("exec", "-T", "api", "python", "-c", ops.API_CHECK)
-        return "[5000,512]"
+        return json.dumps([5000, 512, scanner])
 
     def queue(*, run_compose):
         assert run_compose is compose
@@ -143,7 +144,8 @@ def test_report_surfaces_operational_failures(ops, monkeypatch, services, tmp_pa
     monkeypatch.setattr(ops.computer, "queue_status", queue)
     status = ops.check(tmp_path, "test.example.ts.net")
     assert status["https_checked"]
-    assert len(status["issues"]) == (0 if healthy else 4)
+    assert status["file_scan"] == scanner
+    assert len(status["issues"]) == (0 if healthy else 4) + int(scanner in ("stale_definitions", "unavailable"))
 
 
 @pytest.mark.parametrize("host", ["http://a.b.ts.net", "localhost", "example.com", "a.b.ts.net/path", "a.b.ts.net:80"])

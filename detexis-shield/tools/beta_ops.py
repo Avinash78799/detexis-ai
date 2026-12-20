@@ -27,7 +27,9 @@ API_CHECK = computer.SCANNER_READINESS + """
 import os
 if len(os.getenv('SHIELD_BETA_INVITE_SECRET', '')) < 32:
     raise RuntimeError('Invitation secret missing')
-print(json.dumps([int(os.environ['SHIELD_DAILY_EVENTS']), int(os.environ['SHIELD_DATABASE_PAUSE_MIB'])]))
+from app import malware
+print(json.dumps([int(os.environ["SHIELD_DAILY_EVENTS"]), int(os.environ["SHIELD_DATABASE_PAUSE_MIB"]),
+                  malware.status()["file_scan"]]))
 """
 
 
@@ -162,8 +164,12 @@ def check(folder, host):
     if (queue["postgres_container_filesystem_available_bytes"] or 0) < 2048 * MIB:
         problems.append("Check database disk space. Less than 2 GiB free or unavailable.")
     try:
-        daily, pause = json.loads(compose("exec", "-T", "api", "python", "-c", API_CHECK))
-        status.update(daily_events=daily, database_pause_mib=pause)
+        daily, pause, scanner = json.loads(compose("exec", "-T", "api", "python", "-c", API_CHECK))
+        status.update(daily_events=daily, database_pause_mib=pause, file_scan=scanner)
+        if scanner not in ("ready", "not_configured") or (
+            scanner == "not_configured" and any(row["Service"] == "clamav" for row in rows)
+        ):
+            problems.append("Check ClamAV connectivity and signature freshness before accepting uploads.")
         if daily <= 0 or pause <= 0 or queue["postgres_database_bytes"] >= pause * MIB:
             problems.append("Check the event budget and database pause threshold.")
     except RuntimeError:

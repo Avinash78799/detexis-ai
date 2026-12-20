@@ -147,3 +147,11 @@ docker @beta stop
 Keep the beta database volume and `.beta.env`. Verify a backup and restore
 with synthetic data before inviting the first participant. Keep live backups
 private and separate from the local workspace's archives.
+
+## Optional signed-in file analysis
+
+The installed beta uses an additional private Compose override with the isolated ClamAV service from docker-compose.malware.yml and a separate signature volume. Preserve this override when restarting or updating the installed instance. The base beta configuration alone leaves file analysis disabled. Use the supplied Windows launcher on the operator PC. It waits for container health and checks scanner readiness.
+
+Run tools/beta_ops.py check with the beta host after updates. Expect file_scan to be ready on the scanner-enabled deployment. An unavailable or stale engine produces no file verdict. During updates wait for the signature reload before retrying. Only the API should have a host port. Never expose the ClamAV daemon.
+
+The analysis page accepts one file up to 1 MiB per submission. It requires a session and CSRF token. The scanner runs on demand and does not inspect visitor uploads automatically. Six acceptance fixtures exercised harmless text, the standard EICAR test string, ZIP handling and archive inspection limits. This demonstrates signature matching and bounded handling, without measuring field detection rates.
