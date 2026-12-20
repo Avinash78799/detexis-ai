@@ -9,6 +9,7 @@ from rq.exceptions import DeserializationError
 from sqlalchemy import select, literal, bindparam, tuple_
 
 from detexis_shield.features import extract_features
+from . import advisory
 from .db import SessionLocal
 from .models import Alert, Event, HourBucket, Incident, Site, IncidentAction
 from .redis_store import get_redis
@@ -159,6 +160,10 @@ def process_batch(site_id, event_ids, redis=None):
             if threshold is not None and bucket.count > threshold:
                 hits.append({"rule_id": "volume_anomaly", "severity": "medium", "cwe": "CWE-400",
                              "owasp": "A06:2025", "reason": "Current hour exceeds the seven-day same-hour mean + 3σ"})
+            # Advisory predictions are never passed to the incident or alert pipeline.
+            observation = advisory.predict(event.path, event.query_redacted)
+            if observation is not None:
+                features["advisory"] = observation
             # ML failures fall back to the existing rule findings.
             from .ml_runtime import classify
             prediction = classify(features)

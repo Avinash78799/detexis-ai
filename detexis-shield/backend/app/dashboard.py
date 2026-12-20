@@ -12,6 +12,7 @@ from sqlalchemy import select
 
 from .auth import current_site, legacy_site
 from .db import get_db
+from . import advisory
 from .event_budget import workspace_usage
 from .delivery import latest_issue
 from .models import Alert, Event, Incident, Scan
@@ -88,9 +89,12 @@ def context(db, site):
     }.get(latest_alert, "No attempts recorded")
     # The feed and the site's oldest pending request share one database snapshot.
     # Keep unused telemetry and large JSON feature sets out of frequent reads.
+    extra = []
+    if advisory.enabled():
+        extra.append(Event.features["advisory"]["above_threshold"].as_boolean().label("advisory_flag"))
     events = db.execute(
         select(Event.received_at, Event.method, Event.path, Event.status, Event.findings,
-               Event.processed_at, Event.oldest_pending_at(site.id).label("oldest_pending_at"))
+               Event.processed_at, *extra, Event.oldest_pending_at(site.id).label("oldest_pending_at"))
         .where(Event.site_id == site.id).order_by(Event.received_at.desc()).limit(50)
     ).all()
     oldest_pending = events[0].oldest_pending_at if events else None
@@ -101,7 +105,7 @@ def context(db, site):
     else:
         traffic_status = "delayed" if age(oldest_pending) > timedelta(minutes=1) else "pending"
     usage = workspace_usage(db, site.owner_id) if site.owner_id and not site.settings.get("scan_only") else None
-    return {"site": site, "event_usage": usage, "delivery_issue": latest_issue(site, now),
+    return {"advisory_enabled": advisory.enabled(), "site": site, "event_usage": usage, "delivery_issue": latest_issue(site, now),
             "sensor_status": sensor_status, "verification_status": verification[verification_status(site, now)],
             "external_delivery": external_delivery,
             "traffic_status": traffic_status, "pending_count": sum(event.processed_at is None for event in events),

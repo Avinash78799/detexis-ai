@@ -12,7 +12,7 @@ from detexis_shield.redact import redact_query
 from .accounts import owner, throttle
 from .redis_store import get_redis
 from .rules import evaluate
-from . import malware
+from . import malware, advisory
 from .rule_manifest import RULESET_VERSION, RULESET_RELEASE, RULES_SHA256
 
 router = APIRouter(prefix="/app/api/analyze")
@@ -41,6 +41,7 @@ def analyze_request(body: RequestSample, request: Request, user=Depends(owner), 
     severity = next((level for level in ("high", "medium", "low")
                      if any(f["severity"] == level for f in findings)), "none")
     return {"verdict": "suspicious_pattern" if findings else "no_pattern_detected",
+            "advisory_enabled": advisory.enabled(), "advisory": advisory.predict(body.path, query),
             "severity": severity, "findings": findings,
             "features": extract_features(body.path, query), "engine": "shield-rules-v" + str(RULESET_VERSION),
             "rules_release":RULESET_RELEASE, "rules_source_sha256":RULES_SHA256,

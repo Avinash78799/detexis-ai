@@ -1,5 +1,6 @@
 """Owner-visible inventory of the detection release actually installed."""
 import os
+from . import advisory
 from fastapi import APIRouter, Depends, Request
 from .accounts import owner
 from .rule_manifest import manifest
@@ -16,4 +17,4 @@ def detection_manifest(user=Depends(owner)):
 def detection_page(request: Request, user=Depends(owner)):
     from .dashboard import templates
     return templates.TemplateResponse(request=request, name="detection.html", context={
-        "release":manifest(), "model_configured":bool(os.getenv("SHIELD_MODEL_DIR"))})
+        "release":manifest(), "advisory_enabled": advisory.enabled(), "model_configured":bool(os.getenv("SHIELD_MODEL_DIR"))})

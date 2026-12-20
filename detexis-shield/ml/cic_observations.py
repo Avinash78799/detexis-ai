@@ -17,7 +17,7 @@ FIELDS = ("frame.number", "frame.time_epoch", "tcp.stream", "ip.src", "ip.dst",
           "tcp.srcport", "tcp.dstport", "http.request.method", "http.request.uri", "http.user_agent")
 
 
-def decode(path, image):
+def decode(path, image, transform=None):
     args = ["docker", "run", "--rm", "--pull", "never", "-i", "--read-only", "--network", "none",
             "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--memory", "512m",
             "--user", "65534:65534", "--tmpfs", "/tmp:rw,size=16m", image, "tshark", "-n", "-r", "-",
@@ -40,7 +40,7 @@ def decode(path, image):
             request = project({"target": uri, "ua": (ua or [""])[0][:512]})
         except ValueError:
             continue
-        yield tuple(sorted(((src, sport), (dst, dport)))), float(stamp), request["features"]
+        yield tuple(sorted(((src, sport), (dst, dport)))), float(stamp), (transform(request) if transform else request["features"])
 
 
 def unique_label(flows, stamp):
@@ -48,7 +48,7 @@ def unique_label(flows, stamp):
     return candidates[0] if len(candidates) == 1 else None
 
 
-def join(root, archive, image):
+def join(root, archive, image, transform=None):
     manifest = json.loads(Path(__file__).with_name("cic-thursday-windows.json").read_text())
     if file_hash(archive) != manifest["flow_archive_sha256"]:
         raise ValueError("Unexpected flow archive")
@@ -57,7 +57,7 @@ def join(root, archive, image):
         path = root / (window["utc_target"].replace(":", "") + ".pcapng")
         if file_hash(path) != window["pcap_sha256"]:
             raise ValueError("Unexpected window")
-        requests.extend(decode(path, image))
+        requests.extend(decode(path, image, transform))
     wanted = {key for key, _, _ in requests}
     flows = defaultdict(list)
     with ZipFile(archive) as z:

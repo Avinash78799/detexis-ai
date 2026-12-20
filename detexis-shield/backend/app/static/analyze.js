@@ -48,6 +48,12 @@ wire('request-form', 'request-result', 'request-status', 'Inspecting the request
   const value = await window.shieldApi('analyze/request', {path:data.get('path'), query:data.get('query'), user_agent:data.get('user_agent'), status:Number(data.get('status'))}, csrf);
   const box = result('request-result', value.findings.length ? 'Suspicious pattern detected' : 'No pattern detected', value.findings.length > 0);
   box.append(node('p', 'Engine: ' + value.engine + ' · Severity: ' + value.severity));
+  if (value.advisory_enabled) {
+    const note = value.advisory
+      ? (value.advisory.above_threshold ? 'Above threshold' : 'Below threshold')
+      : 'Unavailable';
+    box.append(node('p', 'ML advisory · ' + note + '. This experimental URL model cannot confirm safety or trigger alerts.'));
+  }
   for (const finding of value.findings) {
     const item = document.createElement('article');
     item.append(node('strong', finding.reason), node('p', finding.rule_id + ' · ' + finding.cwe + ' · ' + finding.owasp));

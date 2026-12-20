@@ -26,6 +26,11 @@
       <span><i class="reviewed"></i>{{ events | length - pending_count - matches }} without signals</span>
       <span><i class="pending"></i>{{ pending_count }} pending</span>
     </div>
+    {% if advisory_enabled %}
+    {% set scored = events | rejectattr('advisory_flag', 'none') | list %}
+    <p class="model-summary"><strong>ML advisory</strong> · {{ scored | selectattr('advisory_flag') | list | length }} above threshold out of {{ scored | length }} scored.
+      <a href="/app/detection">How to interpret this</a></p>
+    {% endif %}
   </section>
 {% endif %}
 {% if delivery_issue and workspace_url %}
@@ -77,8 +82,8 @@ The requests shown are processed. Earlier requests for this website are still aw
 Shield analyzed all requests shown. Review any findings in the feed below.
 {% endif %}
 </p>
-<div class="table-wrap" role="region" aria-label="Recent requests" tabindex="0"><table><thead><tr><th>Received (UTC)</th><th>Method</th><th>Path</th><th>Status</th><th>Signals</th></tr></thead><tbody>
-{% for event in events %}<tr><td>{{ event.received_at | utc_stamp }}</td><td>{{ event.method }}</td><td class="path">{{ event.path }}</td><td>{{ event.status }}</td><td>{% for finding in event.findings %}<span class="badge {{ finding.severity }}">{{ finding.rule_id }}</span>{% else %}{{ 'No rule match' if event.processed_at else 'Pending analysis' }}{% endfor %}</td></tr>{% else %}<tr><td colspan="5">No requests received yet.</td></tr>{% endfor %}
+<div class="table-wrap" role="region" aria-label="Recent requests" tabindex="0"><table><thead><tr><th>Received (UTC)</th><th>Method</th><th>Path</th><th>Status</th><th>Signals</th>{% if advisory_enabled %}<th>ML advisory</th>{% endif %}</tr></thead><tbody>
+{% for event in events %}<tr><td>{{ event.received_at | utc_stamp }}</td><td>{{ event.method }}</td><td class="path">{{ event.path }}</td><td>{{ event.status }}</td><td>{% for finding in event.findings %}<span class="badge {{ finding.severity }}">{{ finding.rule_id }}</span>{% else %}{{ 'No rule match' if event.processed_at else 'Pending analysis' }}{% endfor %}</td>{% if advisory_enabled %}<td>{{ 'Pending' if not event.processed_at else 'Unscored' if event.advisory_flag is none else 'Above threshold' if event.advisory_flag else 'Below threshold' }}</td>{% endif %}</tr>{% else %}<tr><td colspan="{{ 6 if advisory_enabled else 5 }}">No requests received yet.</td></tr>{% endfor %}
 </tbody></table></div></section>
 {% endif %}
 {% if not scan_only %}{% include "domain_scans.html" %}{% endif %}

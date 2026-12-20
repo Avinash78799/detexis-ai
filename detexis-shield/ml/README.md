@@ -1,7 +1,8 @@
 # ML evaluation before deployment
 
-No real-data model or FPR result ships with this change. The runtime defaults to
-rules only. Controlled fixtures test pipeline mechanics and are not portfolio
+See [URL-GBT-1 advisory scoring](ADVISORY.md) for the active beta model, independent checks and limitations. The following release criteria apply to automatic ML alerts.
+
+Automatic ML alerts default to off. Controlled fixtures test pipeline mechanics and are not portfolio
 accuracy claims.
 
 The [CSIC corpus audit](CSIC-AUDIT.md) now records a complete 97,065-request
