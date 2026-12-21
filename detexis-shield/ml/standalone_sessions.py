@@ -8,8 +8,12 @@ from evaluate_sessions import REQUEST, records
 from train import upper_fpr
 
 
-def normal_sessions(root):
-    model, threshold, _ = fit_candidate(root)
+def normal_sessions(root, score=None, threshold=None):
+    if score is None:
+        model, threshold, _ = fit_candidate(root)
+
+        def score(x):
+            return model.predict_proba(x)[:, 1]
     groups = []
     by_url = {}
     vectors = []
@@ -34,7 +38,7 @@ def normal_sessions(root):
             indices.append(by_url[url])
         if indices:
             groups.append(indices)
-    flags = model.predict_proba(np.asarray(vectors))[:, 1] > threshold
+    flags = score(np.asarray(vectors)) > threshold
     bad = sum(int(flags[group].any()) for group in groups)
     count = sum(len(group) for group in groups)
     fp = sum(int(flags[group].sum()) for group in groups)

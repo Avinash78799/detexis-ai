@@ -15,7 +15,7 @@ def load_requests(file):
             yield row["family"], match[1].decode(errors="replace") if match else "", observe(raw)
 
 
-def experiment(root):
+def prepare_experiment(root):
     reserved = set()
     def key(path, query):
         return sha256(json.dumps([path, query]).encode()).digest()
@@ -53,6 +53,11 @@ def experiment(root):
             conflicts.add(digest)
         extra[digest] = encode(*pair), y
     additions = [v for k, v in extra.items() if k not in conflicts]
+    return fit, additions, calibration, tests, scored
+
+
+def experiment(root):
+    fit, additions, calibration, tests, scored = prepare_experiment(root)
     report = dict(alert_eligible=False, added=len(additions), positives=sum(y for _, y in additions))
     for name, data in (("existing", fit), ("supplemented", fit + additions)):
         model = fit_url_model(*zip(*data))

@@ -140,7 +140,40 @@ def fit_url_model(x, y):
     return model.fit(x, y, sample_weight=np.where(rare, 12., 1.))
 
 
-def train(rows, output, cross_dataset, target_fpr=.01, model_kind="logistic", min_recall=.1, url_features=False):
+def fit_pair(fit, additions, calibration, target):
+    from app.ml_pair import Pair
+    if not additions:
+        raise ValueError("Paired training requires supplemental examples")
+    models = [fit_url_model(*zip(*data)) for data in (fit, fit + additions)]
+    x, y = zip(*calibration)
+    cutoffs = [choose_threshold(y, model.predict_proba(list(x))[:, 1], target)
+               for model in models]
+    return Pair(models, cutoffs)
+
+
+def supplemental_vectors(rows, supplemental):
+    """Keep supplemental records out of all release metrics and remove repeated inputs."""
+    reserved = {(r["path"], r["query_redacted"]) for r in rows}
+    existing = {r["dataset"] for r in rows}
+    labels = {}
+    for record in supplemental:
+        pair = record["path"], record["query_redacted"]
+        label = record["label"]
+        if not record["dataset"] or record["dataset"] in existing:
+            raise ValueError("Supplement must be from a distinct training source")
+        if type(label) is not int or label not in (0, 1):
+            raise ValueError("Invalid supplement label")
+        if pair not in reserved:
+            labels.setdefault(pair, set()).add(label)
+    return [(vector(extract_features(*pair), URL, *pair), next(iter(values)))
+            for pair, values in labels.items() if len(values) == 1]
+
+
+def train(rows, output, cross_dataset, target_fpr=.01, model_kind="logistic", min_recall=.1, url_features=False, supplement=None):
+    paired = model_kind == "paired"
+    if supplement is not None and not paired:
+        raise ValueError("Supplement only supported by paired training")
+    url_features = url_features or paired
     if not 0 < target_fpr < 1 or not 0 <= min_recall <= 1:
         raise ValueError("invalid evaluation thresholds")
     if url_features and (target_fpr > .01 or min_recall < .10):
@@ -159,7 +192,16 @@ def train(rows, output, cross_dataset, target_fpr=.01, model_kind="logistic", mi
         raise ValueError("training must contain both classes")
     x = [r["_x"] for r in fit]
     y = [r["label"] for r in fit]
-    if model_kind == "xgboost" and url_features:
+    if paired:
+        extra = supplemental_vectors(rows, supplement or [])
+        model = fit_pair(list(zip(x, y)), extra,
+                         [(r["_x"], r["label"]) for r in calibration], target_fpr)
+        audit["supplement_rows_used"] = len(extra)
+        audit["supplement_sha256"] = hashlib.sha256(json.dumps([
+            [r["dataset"], r["path"], r["query_redacted"], r["label"]]
+            for r in supplement]).encode()).hexdigest()
+        audit["component_cutoffs"] = model.cutoffs
+    elif model_kind == "xgboost" and url_features:
         model = fit_url_model(x, y)
     elif model_kind == "xgboost":
         from xgboost import XGBClassifier
@@ -168,16 +210,20 @@ def train(rows, output, cross_dataset, target_fpr=.01, model_kind="logistic", mi
         model = make_pipeline(StandardScaler(), LogisticRegression(class_weight="balanced", random_state=42, max_iter=1000)).fit(x, y)
     else:
         raise ValueError("unsupported model")
-    calibration_prob = model.predict_proba([r["_x"] for r in calibration])[:, 1]
+    def scores(partition):
+        inputs = [r["_x"] for r in partition]
+        return model.scores(inputs) if paired else model.predict_proba(inputs)[:, 1]
+
+    calibration_prob = scores(calibration)
     request_threshold = choose_threshold([r["label"] for r in calibration], calibration_prob, target_fpr)
     session_scores = benign_session_scores(calibration, calibration_prob)
     if upper_fpr(0, len(session_scores)) > target_fpr:
         raise ValueError("insufficient distinct benign calibration sessions for target FPR")
     session_threshold = choose_threshold([0] * len(session_scores), session_scores, target_fpr)
-    threshold = max(request_threshold, session_threshold)
+    threshold = max(request_threshold, session_threshold, .5 if paired else 0)
     evaluations = {}
     for name, partition in [("calibration", calibration), ("temporal_test", test), ("cross_dataset", cross)]:
-        probabilities = model.predict_proba([r["_x"] for r in partition])[:, 1]
+        probabilities = scores(partition)
         evaluations[name] = {
             **metrics([r["label"] for r in partition], probabilities, threshold),
             **session_metrics(benign_session_scores(partition, probabilities), threshold),
@@ -210,8 +256,11 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     parser.add_argument("--cross-dataset", required=True)
     parser.add_argument("--target-fpr", type=float, default=.01)
-    parser.add_argument("--model", choices=["logistic", "xgboost"], default="logistic")
+    parser.add_argument("--model", choices=["logistic", "xgboost", "paired"], default="logistic")
     parser.add_argument("--url-features", action="store_true")
+    parser.add_argument("--supplement", type=Path)
     args = parser.parse_args()
+    supplement = ([json.loads(line) for line in args.supplement.read_text(encoding="utf-8").splitlines()
+                   if line.strip()] if args.supplement else None)
     records = [json.loads(line) for line in args.records.read_text(encoding="utf-8").splitlines() if line.strip()]
-    print(json.dumps(train(records, args.output, args.cross_dataset, args.target_fpr, args.model, url_features=args.url_features), indent=2))
+    print(json.dumps(train(records, args.output, args.cross_dataset, args.target_fpr, args.model, url_features=args.url_features, supplement=supplement), indent=2))

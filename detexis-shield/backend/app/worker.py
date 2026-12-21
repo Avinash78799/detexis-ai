@@ -193,7 +193,7 @@ def process_batch(site_id, event_ids, redis=None):
                 features = {**features, "ml": prediction}
                 if prediction["alert"]:
                     hits.append({"rule_id": "ml_request", "severity": "medium", "cwe": "CWE-20",
-                                 "owasp": "A05:2025", "reason": "Classifier probability exceeded the validated threshold"})
+                                 "owasp": "A05:2025", "reason": "Classifier score exceeded the validated threshold"})
             if hits:
                 group = int(stamp.timestamp()) // 300
                 group_key = (event.ip_hash, group)

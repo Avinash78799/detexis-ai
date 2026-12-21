@@ -23,6 +23,9 @@ def load_model(path):
         raise ValueError("model schema mismatch")
     if not 0 <= metadata["threshold"] <= 1 or metadata.get("evaluation_status") != "validated":
         raise ValueError("model has no validated operating threshold")
+    if metadata.get("model_kind") == "paired" and (
+            metadata["feature_names"] != URL or metadata["threshold"] < .5):
+        raise ValueError("Invalid paired model settings")
     target = metadata["target_fpr"]
     splits = ("calibration", "temporal_test", "cross_dataset")
     bounds = ("fpr_upper_95", "session_fpr_upper_95")
@@ -66,12 +69,17 @@ def classify(features, *, path_value=None, query=None):
         model, metadata = load_model(path)
         names = metadata["feature_names"]
         values_in = vector(features, names, path_value, query)
-        probability = float(model.predict_proba([values_in])[0][1])
-        if not math.isfinite(probability) or not 0 <= probability <= 1:
-            raise ValueError("invalid model probability")
-        result = {"probability": probability, "alert": probability > metadata["threshold"],
-                  "model_version": metadata["model_version"], "reasons": []}
-        if result["alert"] and metadata.get("model_kind") == "xgboost":
+        if metadata.get("model_kind") == "paired":
+            value, component = model.decision(values_in)
+            model = model.models[component]
+            result = {"decision_index": value, "component": component}
+        else:
+            value = float(model.predict_proba([values_in])[0][1])
+            result = {"probability": value}
+        if not math.isfinite(value) or not 0 <= value <= 1:
+            raise ValueError("invalid model score")
+        result.update(alert=value > metadata["threshold"], model_version=metadata["model_version"], reasons=[])
+        if result["alert"] and metadata.get("model_kind") in ("xgboost", "paired"):
             try:
                 import shap
                 import numpy as np

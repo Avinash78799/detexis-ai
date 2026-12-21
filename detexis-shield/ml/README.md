@@ -1,6 +1,8 @@
 # ML evaluation before deployment
 
-The [latest detector replay](DETECTOR-REPLAY.md) tests the 74-feature candidate and the new live traffic rules. The 69-feature comparison below is historical.
+The [paired classifier evaluation](PAIRED.md) compares two XGBoost fits, their combined release limits and the independent log audit.
+
+The [previous detector replay](DETECTOR-REPLAY.md) tests the 74-feature candidate and the new live traffic rules. The 69-feature comparison below is historical.
 
 See [URL-GBT-2 advisory scoring](ADVISORY.md) for the active beta model, independent checks and limitations. The following release criteria apply to automatic ML alerts.
 

@@ -232,3 +232,70 @@ def test_training_rejects_legacy_and_explicit_ip_proxies(source):
     rows[0].update(provenance="operator-reviewed site telemetry", session_source=source)
     with pytest.raises(ValueError, match="daily IP groups"):
         training.prepare(rows, "other")
+
+
+def test_pair_calibrates_each_member_and_rechecks_the_union():
+    from app.ml_pair import combine
+    scores = combine([.61, .5, .6, .2], [.4, .95, .9, .2], [.6, .9])
+    assert (scores > .5).tolist() == [True, True, False, False]
+    # Each member's three false positives pass this fixture budget alone.
+    first = [.9] * 3 + [.1] * 1997
+    second = [.1] * 3 + [.9] * 3 + [.1] * 1994
+    for member in (first, second):
+        assert training.upper_fpr(sum(x > .5 for x in member), 2000) < .005
+    joint = combine(first, second, [.5, .5])
+    assert training.upper_fpr(int(sum(joint > .5)), 2000) > .005
+    assert training.choose_threshold([0] * 2000, joint, .005) > .5
+
+
+def test_pair_rejects_invalid_inputs():
+    from app.ml_pair import combine
+    for first, second, cutoffs in [([.3], [], [.5, .6]), ([.3], [.1], [0, .5]),
+                                   ([.2], [float("nan")], [.3, .7])]:
+        with pytest.raises(ValueError):
+            combine(first, second, cutoffs)
+
+
+def test_supplement_cannot_enter_evaluation_or_duplicate_existing_inputs():
+    from copy import deepcopy
+    rows = records(40)
+    supplement = [dict(rows[0], path=p, label=y, dataset="extra") for p, y in
+                  [("/", 1), ("/ambiguous", 1), ("/ambiguous", 0), ("/one", 1), ("/one", 1)]]
+    before = deepcopy(rows)
+    values = training.supplemental_vectors(rows, supplement)
+    assert len(values) == 1 and values[0][1] == 1
+    assert rows == before
+    with pytest.raises(ValueError):
+        training.supplemental_vectors(rows, rows)
+
+
+def test_pair_decision_matches_batch_scoring():
+    import numpy as np
+    from app.ml_pair import Pair
+
+    class Column:
+        def __init__(self, i):
+            self.i = i
+
+        def predict_proba(self, values):
+            p = values[:, self.i]
+            return np.column_stack([1 - p, p])
+
+    pair = Pair([Column(0), Column(1)], [.6, .9])
+    x = [[.61, .4], [.5, .95], [.6, .9]]
+    batch = pair.scores(x)
+    decisions = [pair.decision(v) for v in x]
+    assert [index for _, index in decisions] == [0, 1, 0]
+    np.testing.assert_array_equal(batch, [score for score, _ in decisions])
+
+
+def test_paired_report_preserves_waf_detections_and_excludes_release():
+    root = Path("ml")
+    old = json.loads((root / "supplement-results.json").read_text())
+    report = json.loads((root / "paired-results.json").read_text())
+    waf = report["waf"]
+    assert report["alert_eligible"] is False
+    assert waf["tp"] >= old["existing"]["waf"]["tp"]
+    assert waf["lost_on_pair"] == 0
+    assert waf["fp"] <= old["existing"]["waf"]["fp"]
+    assert report["calibration"]["fpr_upper_95"] <= .0005
