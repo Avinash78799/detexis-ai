@@ -15,6 +15,7 @@ CASES = {
     "honeytoken": (["/canary", "/canary", "/canary"], ["/", "/canary-info", "/real-admin"]),
     "login_brute_force": ([10, 11, 100], [0, 3, 9]),
     "path_enumeration": ([40, 41, 90], [0, 1, 39]),
+    "form_execution_signal": (["POST", "PUT", "PATCH"], ["GET", "HEAD", "OPTIONS"]),
     "auth_post_burst": ([30, 31, 80], [0, 1, 29]),
     "code_execution_probe": (["phpinfo()", "<?php system(", "<?php shell_exec("],
                              ["system settings", "exec() tutorial", "PHP manual"]),
@@ -39,6 +40,8 @@ def test_each_rule_has_three_positive_and_negative_cases(rule_id, positive, inde
         kwargs.update(path="/login", status=401, failed_logins=value)
     elif rule_id == "path_enumeration":
         kwargs.update(status=404, missing_count=value)
+    elif rule_id == "form_execution_signal":
+        kwargs.update(method=value, form_signal=True)
     elif rule_id == "auth_post_burst":
         kwargs.update(path="/wp-login.php", method="POST", submissions=value)
     elif rule_id == "request_flood":

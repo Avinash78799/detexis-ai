@@ -261,3 +261,20 @@ test_measurement_counts_recorded_findings_without_assuming_every_event_was_proce
         env=env, capture_output=True, text=True, timeout=60,
     )
     assert result.returncode == 0, result.stderr
+
+
+def test_application_session_export_preserves_groups_without_raw_values(tmp_path):
+    from uuid import uuid4
+    site, _ = make_site("training-sessions.example.test")
+    reviewed = {seed(site, "/one"): 0, seed(site, "/two"): 1}
+    session = str(uuid4())
+    out = tmp_path / "sessions.jsonl"
+    with pytest.raises(ValueError):
+        export_training.export(site, reviewed, "review", out, sessions={})
+    with pytest.raises(ValueError):
+        export_training.export(site, reviewed, "review", out, sessions={k: k for k in reviewed})
+    export_training.export(site, reviewed, "review", out, sessions=dict.fromkeys(reviewed, session))
+    rows = [json.loads(line) for line in out.read_text().splitlines()]
+    assert rows[0]["session_id"] == rows[1]["session_id"]
+    assert rows[0]["session_source"] == "application_session"
+    assert session not in out.read_text()

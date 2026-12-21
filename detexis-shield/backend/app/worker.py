@@ -34,7 +34,7 @@ return count
 """
 SEVERITY = {"low": 0, "medium": 1, "high": 2, "critical": 3}
 RECON_RULES = {"path_enumeration", "sensitive_path", "scanner_ua", "honeytoken"}
-EXPLOIT_RULES = {"code_execution_probe", "sqli_boolean", "sqli_union", "sqli_time", "xss", "command_injection"}
+EXPLOIT_RULES = {"form_execution_signal", "code_execution_probe", "sqli_boolean", "sqli_union", "sqli_time", "xss", "command_injection"}
 EVENT_QUEUE_HIGH_WATER = 256
 EVENT_JOB = "app.worker.process_batch"
 
@@ -158,6 +158,7 @@ def process_batch(site_id, event_ids, redis=None):
             failed = next(counts) if login else 0
             settings = site.settings or {}
             hits = [f.json() for f in evaluate(event.path, event.query_redacted, event.ua, event.status,
+                form_signal="form_execution_syntax" in (event.flags or []),
                 method=event.method, submissions=submissions, honeytokens=site.honeytokens,
                 request_count=count, failed_logins=failed, missing_count=missing_count,
                 login_threshold=max(3, int(settings.get("login_threshold", 10))),

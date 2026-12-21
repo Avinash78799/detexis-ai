@@ -29,10 +29,11 @@ def manifest():
                       "query_fields":MAX_FIELDS,"user_agent_characters":MAX_UA},
             "rules":[{"id":name,"severity":values[0],"cwe":values[1],"owasp":values[2],
                       "reason":values[3],"scope":("traffic_history" if name in {"auth_post_burst","login_brute_force","request_flood","path_enumeration"}
+                          else "sensor_signal" if name == "form_execution_signal"
                           else "site_configuration" if name == "honeytoken" else "single_request")}
                      for name,values in RULES.items()],
             "limitations":["Findings are review signals, not proof of exploitation.",
-                "Raw bodies, cookies and authorization headers are not inspected.",
+                "The backend receives no raw bodies, cookies or authorization headers. Form inspection is optional and local.",
                 "Named secret query fields are redacted; unrecognized fields may still contain sensitive data.",
                 "This is a bounded heuristic engine, not a complete WAF or a SQL parser.",
                 "A bundled release date does not prove coverage of all threats disclosed afterward."]}

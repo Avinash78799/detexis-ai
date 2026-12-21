@@ -224,3 +224,11 @@ def test_url_model_release_criteria_cannot_be_relaxed(tmp_path):
         training.train([], tmp_path, "held", target_fpr=.05, url_features=True)
     with pytest.raises(ValueError, match="cannot be relaxed"):
         training.train([], tmp_path, "held", min_recall=0, url_features=True)
+
+
+@pytest.mark.parametrize("source", [None, "daily_ip_proxy"])
+def test_training_rejects_legacy_and_explicit_ip_proxies(source):
+    rows = records()
+    rows[0].update(provenance="operator-reviewed site telemetry", session_source=source)
+    with pytest.raises(ValueError, match="daily IP groups"):
+        training.prepare(rows, "other")

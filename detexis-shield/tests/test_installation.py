@@ -32,11 +32,11 @@ def test_published_installation_examples_run_and_emit_redacted_events(monkeypatc
     page = client.get("/app/install")
     assert page.status_code == 200
     assert page.headers["cache-control"] == "no-store"
-    assert "SDK 0.1.5" in page.text
+    assert "SDK 0.1.6" in page.text
     assert "optional connection checker" in page.text
     assert '<a href="/app/data">data handling and current retention</a>' in page.text
     assert "Default event retention is 30 days" not in page.text
-    assert "@c03fa04e448bca9214114fe88bcabeab059232b4#subdirectory=" in page.text
+    assert "@f017edc3ae847bbb2f707f3007967307036e2444#subdirectory=" in page.text
 
     examples = Examples()
     examples.feed(page.text)

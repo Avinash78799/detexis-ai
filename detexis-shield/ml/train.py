@@ -28,6 +28,10 @@ def prepare(rows, held_out_dataset, names=NAMES):
     for row in rows:
         if type(row["label"]) is not int or row["label"] not in (0, 1) or not row["session_id"] or not row["dataset"]:
             raise ValueError("label, session_id and dataset provenance are required")
+        if row.get("session_source") == "daily_ip_proxy" or (
+                row.get("provenance") == "operator-reviewed site telemetry"
+                and row.get("session_source") != "application_session"):
+            raise ValueError("daily IP groups cannot validate application sessions")
         row["_time"] = timestamp(row["ts"])
         features = extract_features(row["path"], row["query_redacted"])
         row["_x"] = vector(features, names, row["path"], row["query_redacted"])

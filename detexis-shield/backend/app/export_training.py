@@ -1,5 +1,6 @@
 """Export explicitly labeled, tenant-scoped requests. No automatic attack labels."""
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -56,8 +57,14 @@ def sample_labels(report, site_id):
     return {event_id: label for event_id, label in labels.items() if label is not None}
 
 
-def export(site_id, labels, dataset, output):
+def export(site_id, labels, dataset, output, *, sessions=None):
     check_labels(labels)
+    if sessions is not None:
+        if not isinstance(sessions, dict) or set(sessions) != set(labels):
+            raise ValueError("session map must cover exactly the reviewed event IDs")
+        for value in sessions.values():
+            if not isinstance(value, str) or str(UUID(value)) != value or UUID(value).version != 4 or value in labels:
+                raise ValueError("use independent UUID4 session pseudonyms, never tokens or event IDs")
     if not isinstance(dataset, str) or not dataset.strip():
         raise ValueError("dataset name must identify the reviewed source")
     ordered_ids = list(labels)
@@ -76,7 +83,9 @@ def export(site_id, labels, dataset, output):
         for row in rows:
             record = {"path": row.path,
                       "query_redacted": redact_query(row.query_redacted, max_len=MAX_INGEST_QUERY_LENGTH),
-                      "ts": utc(row.received_at).isoformat(), "session_id": row.ip_hash,
+                      "ts": utc(row.received_at).isoformat(), "session_id": (row.ip_hash if sessions is None else
+                          hashlib.sha256(f"{site_id}:{sessions[row.event_id]}".encode()).hexdigest()),
+                      "session_source": "daily_ip_proxy" if sessions is None else "application_session",
                       "dataset": dataset, "label": labels[row.event_id],
                       "provenance": "operator-reviewed site telemetry"}
             stream.write(json.dumps(record) + "\n")
@@ -90,11 +99,13 @@ if __name__ == "__main__":
     parser.add_argument("dataset")
     parser.add_argument("output", type=Path)
     parser.add_argument("--from-sample", action="store_true", help="Read completed labels from a review sample")
+    parser.add_argument("--sessions", type=Path, help="Reviewed event IDs mapped to opaque session UUID4 pseudonyms")
     args = parser.parse_args()
     try:
         labels = read_labels(args.labels)
         if args.from_sample:
             labels = sample_labels(labels, args.site_id)
-        print(export(args.site_id, labels, args.dataset, args.output))
+        sessions = read_labels(args.sessions) if args.sessions else None
+        print(export(args.site_id, labels, args.dataset, args.output, sessions=sessions))
     except (ValueError, OSError) as exc:
         parser.exit(2, f"Export failed: {exc}\n")

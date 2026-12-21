@@ -108,8 +108,17 @@ The export reads only the requested IDs for the selected site. Missing or
 duplicate IDs invalidate the batch, and an existing export is protected from
 overwrite. The exporter reapplies query redaction. Keep the labels and output
 private because paths and ordinary query values may still contain personal
-data. Daily IP hashes are session grouping proxies. Document NAT limitations
-and review the labels before training.
+data. Default exports are marked daily_ip_proxy and cannot validate a model.
+Legacy site exports without an application session source are also rejected.
+
+For validated training, add `--sessions session-map.json` to the export command.
+Supply a private JSON object mapping exactly the reviewed event IDs to UUID4
+pseudonyms for real application sessions. Give all events from the same session
+the same pseudonym across the whole capture. Never include login cookies, raw
+tokens or account IDs. The exporter hashes each pseudonym with the site ID.
+It cannot establish whether the original grouping is correct. Review the
+application's session boundaries and source independence before training.
+Do not assign a new session to each request to reach the minimum count.
 
 CIC-IDS2017's published CSVs are **network-flow features**, not this SDK's URL
 features. They cannot be renamed into compatible inputs. Compatible request-level

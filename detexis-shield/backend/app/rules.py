@@ -4,8 +4,8 @@ import re
 from dataclasses import asdict, dataclass
 from urllib.parse import parse_qsl, unquote, urlsplit
 
-RULESET_VERSION = 5
-RULESET_RELEASE = "2026.12.21.2"
+RULESET_VERSION = 6
+RULESET_RELEASE = "2026.12.21.3"
 RULESET_DATE = "2026-12-21"
 MAX_PATH = 2048
 MAX_QUERY = 2048
@@ -36,6 +36,7 @@ RULES = {
     "scanner_ua": ("low", "CWE-200", "A02:2025", "Known automated scanning client; may be authorized"),
     "sensitive_path": ("medium", "CWE-200", "A02:2025", "Probe for a commonly exposed sensitive file"),
     "auth_post_burst": ("medium", "CWE-307", "A07:2025", "Rapid login or XML-RPC submissions. Verify automation and shared clients. Authentication outcomes are unknown."),
+    "form_execution_signal": ("high", "CWE-78", "A05:2025", "Sensor reported execution syntax in a form. Verify locally before taking action."),
     "code_execution_probe": ("high", "CWE-94", "A05:2025", "Server-side execution syntax in request. Execution is unconfirmed."),
     "login_brute_force": ("high", "CWE-307", "A07:2025", "Repeated failed logins from the same daily IP hash"),
     "honeytoken": ("high", "CWE-200", "A02:2025", "Configured canary path accessed; verify scanner context"),
@@ -149,7 +150,7 @@ def missing_path(method, status, path):
 
 
 def evaluate(path, query="", ua="", status=200, *, honeytokens=(), failed_logins=0,
-             method="GET", submissions=0, missing_count=0, request_count=0, login_threshold=10, flood_threshold=300):
+             method="GET", form_signal=False, submissions=0, missing_count=0, request_count=0, login_threshold=10, flood_threshold=300):
     path = path[:MAX_PATH]
     pairs = parse_qsl("&".join(query[:MAX_QUERY].split("&", MAX_FIELDS)[:MAX_FIELDS]), keep_blank_values=True)
     # One query decoding pass; bounded second path decoding catches common encodings.
@@ -162,6 +163,8 @@ def evaluate(path, query="", ua="", status=200, *, honeytokens=(), failed_logins
         hits.append("xss")
     if ((call and context) or chain) and "command_injection" not in hits:
         hits.append("code_execution_probe")
+    if form_signal is True and method in {"POST", "PUT", "PATCH"}:
+        hits.append("form_execution_signal")
     route = submission_route(method, path)
     if route and submissions >= max(30 if route == "login" else 60, login_threshold):
         hits.append("auth_post_burst")
