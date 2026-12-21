@@ -1,6 +1,7 @@
 """Flask-compatible WSGI sensor; does not import Flask."""
 import time
 
+from .form_check import FormCheck, ObservedInput
 from .middleware import MAX_USER_AGENT, ShieldMiddleware
 from .features import MAX_PATH_STORED
 from .redact import MAX_QUERY_INPUT
@@ -38,7 +39,7 @@ class _Response:
 class ShieldWSGIMiddleware(ShieldMiddleware):
     """Wrap app.wsgi_app; share event construction with the ASGI sensor.
 
-    Bodies are passed through without being read. Latency includes streaming.
+    Optional form checks observe only reads initiated by the host. Latency includes streaming.
     Forwarded IP headers are ignored unless the host configures a trusted proxy.
     """
 
@@ -46,6 +47,13 @@ class ShieldWSGIMiddleware(ShieldMiddleware):
         start = time.perf_counter()
         code = 500
         recorded = False
+        check = None
+        if self.inspect_forms and "wsgi.input" in environ:
+            check = FormCheck.create(environ.get("REQUEST_METHOD"), environ.get("CONTENT_TYPE"),
+                                     environ.get("CONTENT_LENGTH"), environ.get("HTTP_CONTENT_ENCODING"))
+            if check:
+                environ = environ.copy()
+                environ["wsgi.input"] = ObservedInput(environ["wsgi.input"], check)
 
         def capture_status(status, headers, exc_info=None):
             nonlocal code
@@ -68,7 +76,7 @@ class ShieldWSGIMiddleware(ShieldMiddleware):
                     "query_string": environ.get("QUERY_STRING", "")[:MAX_QUERY_INPUT].encode("latin-1"),
                     "headers": [(b"user-agent", environ.get("HTTP_USER_AGENT", "")[:MAX_USER_AGENT].encode("latin-1"))],
                 }
-                self._record(scope, code, (time.perf_counter() - start) * 1000)
+                self._record(scope, code, (time.perf_counter() - start) * 1000, check)
             except Exception:
                 pass
 

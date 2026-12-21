@@ -208,3 +208,17 @@ unchanged. In a local CPython 3.12 test of event construction with synthetic
 the median peak increase in traced Python allocations fell from 13,039 bytes
 with the 0.1.2 wheel to 2,765 with 0.1.3 across 200 calls after warmup.
 Socket latency is measured separately in `SOCKET-OVERHEAD.md`.
+
+
+## Optional local form signal in SDK 0.1.6
+
+Set `inspect_forms=True` on ShieldMiddleware or ShieldWSGIMiddleware to opt in.
+The default is off. This checks at most 8 KiB of uncompressed URL-encoded
+POST, PUT or PATCH data as the application consumes it. WSGI needs a
+Content-Length and a supported stream read. ASGI can use the final message.
+The check skips common sensitive field names, incomplete forms and more
+than 50 fields. A bounded temporary buffer may contain sensitive data while
+processing. The only additional telemetry is the fixed
+`form_execution_syntax` flag. No form keys or values are sent. Review your
+privacy requirements before opting in. This does not inspect JSON, multipart
+uploads or unread data. A signal warrants review and cannot prove execution.

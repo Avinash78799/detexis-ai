@@ -2,6 +2,7 @@ import time
 import uuid
 from datetime import datetime, timezone
 
+from .form_check import FLAG, FormCheck
 from .client import ShieldClient
 from .features import MAX_PATH_STORED, extract_features
 from .redact import MAX_QUERY_INPUT, hash_ip, redact_query
@@ -13,8 +14,9 @@ MAX_USER_AGENT = 512
 class ShieldMiddleware:
     """Pure ASGI middleware for FastAPI/Starlette."""
 
-    def __init__(self, app, api_url: str, api_key: str, site_salt: str, **client_kwargs):
+    def __init__(self, app, api_url: str, api_key: str, site_salt: str, *, inspect_forms=False, **client_kwargs):
         self.app = app
+        self.inspect_forms = inspect_forms is True
         self.site_salt = site_salt
         self.client = ShieldClient(api_url, api_key, **client_kwargs)
 
@@ -30,15 +32,30 @@ class ShieldMiddleware:
                 status["code"] = message["status"]
             await send(message)
 
-        try:
-            await self.app(scope, receive, send_wrapper)
-        finally:
-            try:  # telemetry must never break the host app
-                self._record(scope, status["code"], (time.perf_counter() - start) * 1000)
+        check = None
+        if self.inspect_forms and scope.get("method") in ("POST", "PUT", "PATCH"):
+            try:
+                headers = dict(scope.get("headers", ()))
+                check = FormCheck.create(scope["method"], headers.get(b"content-type", b"").decode("latin-1"),
+                                         headers.get(b"content-length"), headers.get(b"content-encoding"), streamed=True)
             except Exception:
                 pass
 
-    def _record(self, scope, code: int, latency_ms: float) -> None:
+        async def observe():
+            message = await receive()
+            if message.get("type") == "http.request":
+                check.observe(message.get("body", b""), final=not message.get("more_body", False))
+            return message
+
+        try:
+            await self.app(scope, observe if check else receive, send_wrapper)
+        finally:
+            try:  # telemetry must never break the host app
+                self._record(scope, status["code"], (time.perf_counter() - start) * 1000, check)
+            except Exception:
+                pass
+
+    def _record(self, scope, code: int, latency_ms: float, check=None) -> None:
         user_agent = b""
         for name, value in scope.get("headers", []):
             if name.lower() == b"user-agent":
@@ -49,6 +66,8 @@ class ShieldMiddleware:
         configured = getattr(self.client, "honeytoken_paths", None)
         paths = configured if isinstance(configured, frozenset) else HONEYTOKEN_PATHS
         flags = ["honeytoken_hit"] if path in paths else []
+        if check and check.flagged:
+            flags.append(FLAG)
         self.client.submit({
             "event_id": str(uuid.uuid4()),
             "ts": datetime.now(timezone.utc).isoformat(),
