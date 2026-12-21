@@ -64,7 +64,7 @@ def records(folder):
 
     for path in files:
         for batch in pq.ParquetFile(path).iter_batches(
-                1000, columns=["data_type", "logs", "is_attack", "label"]):
+                1000, columns=["data_type", "logs", "is_attack", "label", "metadata"]):
             yield from batch.to_pylist()
 
 

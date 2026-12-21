@@ -28,6 +28,13 @@ For a second diagnostic we used [labeled web logs](https://www.kaggle.com/datase
 
 Neither diagnostic establishes attack recall on verified sessions. Automatic ML alerts remain disabled pending independently reviewed request labels, time-separated tests and session-level validation.
 
+## Separate behavior alert for path enumeration
+
+Run `python ml/replay_enumeration.py $DatasetFolder` against the LogAtlas shards above.
+The URL classifier still misses this source. The worker independently checks for 40 distinct normalized GET routes returning 404 per site and source in one fixed minute. The Redis set holds up to 40 path digests and expires after 120 seconds. The rule creates a medium incident with a deduplicated notification. Review crawlers, broken links and shared proxy addresses before treating a burst as malicious.
+
+Offline replay flagged 1,340,031 of 1,369,544 parsed attack records (97.845%) across 90 host/source minutes and zero of 1,369,405 parsed normal requests. Only 28 normal requests qualified for counting. The replay uses logged timestamps and host/client pairs, with file order breaking timestamp ties. Production uses receipt time, site and daily client hashes. Batching and delayed delivery can change the result. The same dataset informed rule design, and the many requests in each burst are correlated. This diagnostic cannot validate ML, estimate the rate on live traffic or measure independent attack sessions.
+
 ## Attribution and reproduction
 
 The following datasets were projected to URL features for defensive classification. Raw rows are excluded from the repository. License descriptions come from the dataset cards.

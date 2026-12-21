@@ -4,9 +4,9 @@ import re
 from dataclasses import asdict, dataclass
 from urllib.parse import parse_qsl, unquote, urlsplit
 
-RULESET_VERSION = 3
-RULESET_RELEASE = "2026.11.21.1"
-RULESET_DATE = "2026-11-21"
+RULESET_VERSION = 4
+RULESET_RELEASE = "2026.12.21.1"
+RULESET_DATE = "2026-12-21"
 MAX_PATH = 2048
 MAX_QUERY = 2048
 MAX_FIELDS = 50
@@ -37,6 +37,7 @@ RULES = {
     "sensitive_path": ("medium", "CWE-200", "A02:2025", "Probe for a commonly exposed sensitive file"),
     "login_brute_force": ("high", "CWE-307", "A07:2025", "Repeated failed logins from the same daily IP hash"),
     "honeytoken": ("high", "CWE-200", "A02:2025", "Configured canary path accessed; verify scanner context"),
+    "path_enumeration": ("medium", "CWE-200", "A01:2025", "One source requested at least 40 distinct missing routes in one minute"),
     "request_flood": ("medium", "CWE-400", "A06:2025", "Request rate exceeds the site's configured threshold"),
 }
 
@@ -102,8 +103,23 @@ def private_target(value):
         return False
 
 
+MISSING_PATH_LIMIT = 40
+ASSET_SUFFIXES = (".js", ".css", ".map", ".jpg", ".jpeg", ".png", ".gif", ".svg",
+                  ".ico", ".webp", ".woff", ".woff2", ".ttf", ".avif", ".mp4")
+
+
+def missing_path(method, status, path):
+    """Collapse common dynamic routes and ignore broken static asset bundles."""
+    if method != "GET" or status != 404:
+        return None
+    route = path[:MAX_PATH].lower().rstrip("/")
+    if not route or route.endswith(ASSET_SUFFIXES):
+        return None
+    return re.sub(r"\d+|[a-f0-9]{12,}", "#", route)
+
+
 def evaluate(path, query="", ua="", status=200, *, honeytokens=(), failed_logins=0,
-             request_count=0, login_threshold=10, flood_threshold=300):
+             missing_count=0, request_count=0, login_threshold=10, flood_threshold=300):
     path = path[:MAX_PATH]
     pairs = parse_qsl("&".join(query[:MAX_QUERY].split("&", MAX_FIELDS)[:MAX_FIELDS]), keep_blank_values=True)
     # One query decoding pass; bounded second path decoding catches common encodings.
@@ -123,4 +139,6 @@ def evaluate(path, query="", ua="", status=200, *, honeytokens=(), failed_logins
         hits.append("login_brute_force")
     if request_count >= flood_threshold:
         hits.append("request_flood")
+    if status == 404 and missing_count >= MISSING_PATH_LIMIT:
+        hits.append("path_enumeration")
     return [Finding(name, *RULES[name]) for name in hits]

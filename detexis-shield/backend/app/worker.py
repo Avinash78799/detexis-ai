@@ -1,5 +1,6 @@
 """Recoverable processing: the database is the source of pending events."""
 from datetime import datetime, timedelta, timezone
+from hashlib import blake2b
 from statistics import mean, pstdev
 from uuid import uuid4
 
@@ -13,7 +14,7 @@ from . import advisory
 from .db import SessionLocal
 from .models import Alert, Event, HourBucket, Incident, Site, IncidentAction
 from .redis_store import get_redis
-from .rules import LOGIN_PATHS, evaluate
+from .rules import LOGIN_PATHS, MISSING_PATH_LIMIT, evaluate, missing_path
 from .rule_manifest import RULESET_RELEASE, RULES_SHA256
 
 WINDOW = """
@@ -22,8 +23,17 @@ redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', ARGV[1] - 60)
 redis.call('EXPIRE', KEYS[1], 120)
 return redis.call('ZCOUNT', KEYS[1], ARGV[1] - 60, ARGV[1])
 """
+# A bounded set per fixed UTC minute makes retries idempotent across worker batches.
+MISSING_WINDOW = """
+local count = redis.call('SCARD', KEYS[1])
+if count < tonumber(ARGV[2]) then
+    count = count + redis.call('SADD', KEYS[1], ARGV[1])
+    redis.call('EXPIRE', KEYS[1], 120)
+end
+return count
+"""
 SEVERITY = {"low": 0, "medium": 1, "high": 2, "critical": 3}
-RECON_RULES = {"sensitive_path", "scanner_ua", "honeytoken"}
+RECON_RULES = {"path_enumeration", "sensitive_path", "scanner_ua", "honeytoken"}
 EXPLOIT_RULES = {"sqli_boolean", "sqli_union", "sqli_time", "xss", "command_injection"}
 EVENT_QUEUE_HIGH_WATER = 256
 EVENT_JOB = "app.worker.process_batch"
@@ -110,13 +120,18 @@ def process_batch(site_id, event_ids, redis=None):
                                               Event.processed_at.is_(None)).order_by(Event.received_at)).all()
         # Pipeline Redis round trips while retaining event order and atomic Lua windows.
         pipeline = redis.pipeline(transaction=False)
-        login_events = []
+        window_types = []
         for event in rows:
             stamp = utc(event.received_at)
             key = f"dxs:window:{{{site_id}}}:{event.ip_hash}"
             pipeline.eval(WINDOW, 1, key, stamp.timestamp(), event.event_id)
             login = event.path.lower().rstrip("/") in LOGIN_PATHS and event.status in {401, 403}
-            login_events.append(login)
+            route = missing_path(event.method, event.status, event.path)
+            window_types.append((login, route is not None))
+            if route is not None:
+                minute = int(stamp.timestamp()) // 60
+                digest = blake2b(route.encode(), digest_size=16).hexdigest()
+                pipeline.eval(MISSING_WINDOW, 1, f"{key}:missing:{minute}", digest, MISSING_PATH_LIMIT)
             if login:
                 pipeline.eval(WINDOW, 1, key + ":login", stamp.timestamp(), event.event_id)
         counts = iter(pipeline.execute())
@@ -132,13 +147,14 @@ def process_batch(site_id, event_ids, redis=None):
         pending_alerts = set()
         buckets, thresholds = {}, {}
         updates = []
-        for event, login in zip(rows, login_events):
+        for event, (login, missing) in zip(rows, window_types):
             stamp = utc(event.received_at)
             count = next(counts)
+            missing_count = next(counts) if missing else 0
             failed = next(counts) if login else 0
             settings = site.settings or {}
             hits = [f.json() for f in evaluate(event.path, event.query_redacted, event.ua, event.status,
-                honeytokens=site.honeytokens, request_count=count, failed_logins=failed,
+                honeytokens=site.honeytokens, request_count=count, failed_logins=failed, missing_count=missing_count,
                 login_threshold=max(3, int(settings.get("login_threshold", 10))),
                 flood_threshold=max(20, int(settings.get("flood_threshold", 300))))]
             features = extract_features(event.path, event.query_redacted)  # Never trust client features.
@@ -209,7 +225,9 @@ def process_batch(site_id, event_ids, redis=None):
                 incident.first_seen = min(utc(incident.first_seen), stamp)
                 incident.last_seen = max(utc(incident.last_seen), stamp)
                 incident.event_count += 1
-                if SEVERITY[incident.severity] >= 2 and incident.id not in alerted:
+                # A verified burst warrants a notification without raising its severity.
+                notify = SEVERITY[incident.severity] >= 2 or "path_enumeration" in current
+                if notify and incident.id not in alerted:
                     pending_alerts.add(incident.id)
                     alerted.add(incident.id)
             updates.append({"batch_site_id": site_id, "batch_event_id": event.event_id,

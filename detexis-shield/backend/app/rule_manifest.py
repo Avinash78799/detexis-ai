@@ -28,7 +28,7 @@ def manifest():
             "limits":{"path_characters":MAX_PATH,"query_characters":MAX_QUERY,
                       "query_fields":MAX_FIELDS,"user_agent_characters":MAX_UA},
             "rules":[{"id":name,"severity":values[0],"cwe":values[1],"owasp":values[2],
-                      "reason":values[3],"scope":("traffic_history" if name in {"login_brute_force","request_flood"}
+                      "reason":values[3],"scope":("traffic_history" if name in {"login_brute_force","request_flood","path_enumeration"}
                           else "site_configuration" if name == "honeytoken" else "single_request")}
                      for name,values in RULES.items()],
             "limitations":["Findings are review signals, not proof of exploitation.",

@@ -14,6 +14,7 @@ CASES = {
     "sensitive_path": (["/.git/config", "/wp-config.php", "/backup.sql"], ["/settings", "/.well-known/security.txt", "/docs/env"]),
     "honeytoken": (["/canary", "/canary", "/canary"], ["/", "/canary-info", "/real-admin"]),
     "login_brute_force": ([10, 11, 100], [0, 3, 9]),
+    "path_enumeration": ([40, 41, 90], [0, 1, 39]),
     "request_flood": ([300, 301, 1000], [0, 30, 299]),
 }
 
@@ -33,6 +34,8 @@ def test_each_rule_has_three_positive_and_negative_cases(rule_id, positive, inde
         kwargs["honeytokens"] = ["/canary"]
     elif rule_id == "login_brute_force":
         kwargs.update(path="/login", status=401, failed_logins=value)
+    elif rule_id == "path_enumeration":
+        kwargs.update(status=404, missing_count=value)
     elif rule_id == "request_flood":
         kwargs["request_count"] = value
     else:
