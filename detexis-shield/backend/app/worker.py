@@ -182,7 +182,7 @@ def process_batch(site_id, event_ids, redis=None):
                 features["advisory"] = observation
             # ML failures fall back to the existing rule findings.
             from .ml_runtime import classify
-            prediction = classify(features)
+            prediction = classify(features, path_value=event.path, query=event.query_redacted)
             if prediction is not None:
                 features = {**features, "ml": prediction}
                 if prediction["alert"]:
@@ -225,8 +225,8 @@ def process_batch(site_id, event_ids, redis=None):
                 incident.first_seen = min(utc(incident.first_seen), stamp)
                 incident.last_seen = max(utc(incident.last_seen), stamp)
                 incident.event_count += 1
-                # A verified burst warrants a notification without raising its severity.
-                notify = SEVERITY[incident.severity] >= 2 or "path_enumeration" in current
+                # Validated model alerts and enumeration bursts also notify at medium severity.
+                notify = SEVERITY[incident.severity] >= 2 or bool({"path_enumeration", "ml_request"} & current)
                 if notify and incident.id not in alerted:
                     pending_alerts.add(incident.id)
                     alerted.add(incident.id)

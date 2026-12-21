@@ -2,6 +2,8 @@
 
 See [URL-GBT-2 advisory scoring](ADVISORY.md) for the active beta model, independent checks and limitations. The following release criteria apply to automatic ML alerts.
 
+See the [standalone URL feature comparison](STANDALONE.md) for the independent WordPress results and remaining session evidence.
+
 Automatic ML alerts default to off. Controlled fixtures test pipeline mechanics and are not portfolio
 accuracy claims.
 
@@ -169,6 +171,6 @@ optional and is not enabled by default.
 
 Additional full-day packet downloads are no longer required from the owner.
 See [SMALL-DATA-ROUTE.md](SMALL-DATA-ROUTE.md) for the retained data, candidate
-compact sources and unchanged ML evidence gates. ML remains disabled.
+compact sources and unchanged ML evidence gates. Standalone ML alerts remain disabled.
 
 See the [offline model comparison](SOURCE-COMPARISON.md) for the CSIC and CIC results and the decision to keep both models disabled.

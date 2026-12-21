@@ -16,7 +16,7 @@ from detexis_shield.features import extract_features
 def main():
     start = datetime(2025, 1, 1, tzinfo=timezone.utc)
     rows = []
-    for index in range(2000):
+    for index in range(2500):
         malicious = int(index % 5 == 0)
         rows.append({"path": "/../../private/secret" if malicious else "/home",
                      "query_redacted": "q=%3Cscript%3E" if malicious else "q=hello",
@@ -25,20 +25,23 @@ def main():
     rows.extend([{**row, "dataset": "cross-fixture"} for row in rows[:500]])
     report = {"evidence_type": "controlled software fixture; not real-data FPR"}
     with tempfile.TemporaryDirectory() as folder:
-        for kind in ("logistic", "xgboost"):
-            target = Path(folder) / kind
-            metadata = train(rows, target, "cross-fixture", target_fpr=.05, model_kind=kind)
+        for profile in ("logistic", "xgboost", "xgboost_url"):
+            url_features = profile == "xgboost_url"
+            kind = "xgboost" if url_features else profile
+            target = Path(folder) / profile
+            metadata = train(rows, target, "cross-fixture", model_kind=kind, url_features=url_features)
             assert metadata["evaluation_status"] == "validated", metadata
             os.environ["SHIELD_MODEL_DIR"] = str(target)
-            benign = classify(extract_features("/home", "q=hello"))
-            attack = classify(extract_features("/../../private/secret", "q=%3Cscript%3E"))
+            benign = classify(extract_features("/home", "q=hello"), path_value="/home", query="q=hello")
+            attack = classify(extract_features("/../../private/secret", "q=%3Cscript%3E"),
+                              path_value="/../../private/secret", query="q=%3Cscript%3E")
             assert benign is not None and benign["alert"] is False
             assert attack is not None and attack["alert"] is True
-            report[kind + "_artifact_runtime"] = "passed"
+            report[profile + "_artifact_runtime"] = "passed"
             if kind == "xgboost":
                 assert len(attack["reasons"]) == 3, attack
                 report["shap_reasons"] = "passed"
-    Path("ml-smoke-results.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    Path("ml-smoke-results.json").write_bytes((json.dumps(report, indent=2) + "\n").encode())
     print(json.dumps(report, indent=2))
 
 

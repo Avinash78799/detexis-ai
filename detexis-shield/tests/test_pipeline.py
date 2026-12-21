@@ -240,3 +240,30 @@ def test_failure_after_event_writes_rolls_back_events_and_incident(isolated_redi
     with SessionLocal() as db:
         assert all(db.get(Event, (identity, site)).findings for identity in ids)
         assert db.scalar(select(Incident).where(Incident.site_id == site)).event_count == 3
+
+
+def test_standalone_ml_decisions_notify_once_per_incident(monkeypatch, isolated_redis):
+    from app import ml_runtime
+
+    site, _ = make_site("validated-classifier.test")
+    stamp = datetime.now(timezone.utc).replace(second=0, microsecond=0)
+    calls = []
+
+    def controlled_decision(features, *, path_value, query):
+        calls.append((path_value, query))
+        return {"probability": .99, "alert": path_value == "/review",
+                "model_version": "fixture", "reasons": []}
+
+    monkeypatch.setattr(ml_runtime, "classify", controlled_decision)
+    first = seed(site, "/home", query_redacted="page=1", received_at=stamp)
+    assert process_batch(site, [first], isolated_redis) == 1
+    assert calls == [("/home", "page=1")]
+    with SessionLocal() as db:
+        assert db.scalar(select(Incident).where(Incident.site_id == site)) is None
+    for _ in range(2):
+        item = seed(site, "/review", received_at=stamp)
+        assert process_batch(site, [item], isolated_redis) == 1
+    with SessionLocal() as db:
+        incident = db.scalars(select(Incident).where(Incident.site_id == site)).one()
+        assert incident.rules == ["ml_request"]
+        assert db.scalars(select(Alert).where(Alert.site_id == site)).one().incident_id == incident.id

@@ -49,7 +49,7 @@ def export(model, threshold):
             "bias": 0.0, "threshold": threshold}
 
 
-def main(root, dest):
+def partitions(root, encode=describe):
     report = {"alert_eligible": False, "inputs": {}, "results": {}}
     seen = set()
 
@@ -76,7 +76,7 @@ def main(root, dest):
                 counts["duplicate"] += 1
                 continue
             seen.add(key)
-            rows.append((describe(*path_query), label))
+            rows.append((encode(*path_query), label))
         report["inputs"][name] = {**counts, "used": len(rows), "sha256": file_hash(path)}
         return rows
 
@@ -86,6 +86,11 @@ def main(root, dest):
              ("waf", collect("waf-test.parquet", 4))]
     # Reserve all previously evaluated inputs before adding a broader training sample.
     fit += collect("waf-train.parquet", 32)
+    return report, fit, calibration, tests
+
+
+def main(root, dest):
+    report, fit, calibration, tests = partitions(root)
     x, y = zip(*fit)
     # Zero initial margin makes the JSON predictor independent of sklearn at runtime.
     model = GradientBoostingClassifier(init="zero", n_estimators=96, learning_rate=.12,

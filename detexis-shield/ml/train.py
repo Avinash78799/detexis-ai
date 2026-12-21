@@ -11,7 +11,8 @@ from pathlib import Path
 
 from detexis_shield.features import FEATURE_SCHEMA_VERSION, extract_features
 
-NAMES = ["payload_len", "special_char_ratio", "num_params", "path_depth"]
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
+from app.ml_features import BASE as NAMES, URL, upper_fpr, vector
 
 
 def timestamp(value):
@@ -21,7 +22,7 @@ def timestamp(value):
     return parsed.astimezone(timezone.utc)
 
 
-def prepare(rows, held_out_dataset):
+def prepare(rows, held_out_dataset, names=NAMES):
     if not rows or not held_out_dataset:
         raise ValueError("request records and a separate cross-dataset holdout are required")
     for row in rows:
@@ -29,7 +30,7 @@ def prepare(rows, held_out_dataset):
             raise ValueError("label, session_id and dataset provenance are required")
         row["_time"] = timestamp(row["ts"])
         features = extract_features(row["path"], row["query_redacted"])
-        row["_x"] = [features[name] for name in NAMES]
+        row["_x"] = vector(features, names, row["path"], row["query_redacted"])
     main = sorted([r for r in rows if r["dataset"] != held_out_dataset], key=lambda r: r["_time"])
     cross = [r for r in rows if r["dataset"] == held_out_dataset]
     if len(main) < 20 or not cross:
@@ -57,15 +58,6 @@ def prepare(rows, held_out_dataset):
     overlap = {f"{a}-{b}": len(fingerprints[a] & fingerprints[b]) for a in range(4) for b in range(a + 1, 4)}
     return *partitions, cross, {"purged_session_rows": purged, "duplicate_request_overlap": overlap,
                               "temporal_cutoffs": [cut1.isoformat(), cut2.isoformat()]}
-
-
-def upper_fpr(fp, negatives):
-    if negatives == 0:
-        return 1.0
-    # Wilson 95% upper confidence bound, reported beside the empirical FPR.
-    z = 1.959963984540054
-    p = fp / negatives
-    return (p + z*z/(2*negatives) + z*math.sqrt(p*(1-p)/negatives + z*z/(4*negatives*negatives))) / (1 + z*z/negatives)
 
 
 def checked_scores(labels, probabilities):
@@ -130,9 +122,11 @@ def session_metrics(scores, threshold):
             "session_fpr_upper_95": upper_fpr(false_positive, count)}
 
 
-def train(rows, output, cross_dataset, target_fpr=.01, model_kind="logistic", min_recall=.1):
+def train(rows, output, cross_dataset, target_fpr=.01, model_kind="logistic", min_recall=.1, url_features=False):
     if not 0 < target_fpr < 1 or not 0 <= min_recall <= 1:
         raise ValueError("invalid evaluation thresholds")
+    if url_features and (target_fpr > .01 or min_recall < .10):
+        raise ValueError("URL model release criteria cannot be relaxed")
     output = Path(output)
     if output.exists() and any(output.iterdir()):
         raise ValueError("use a new, empty artifact directory for each model version")
@@ -141,7 +135,8 @@ def train(rows, output, cross_dataset, target_fpr=.01, model_kind="logistic", mi
     from sklearn.pipeline import make_pipeline
     from sklearn.preprocessing import StandardScaler
 
-    fit, calibration, test, cross, audit = prepare(rows, cross_dataset)
+    names = URL if url_features else NAMES
+    fit, calibration, test, cross, audit = prepare(rows, cross_dataset, names)
     if {r["label"] for r in fit} != {0, 1}:
         raise ValueError("training must contain both classes")
     if model_kind == "xgboost":
@@ -168,7 +163,7 @@ def train(rows, output, cross_dataset, target_fpr=.01, model_kind="logistic", mi
         }
     validated = all(m["fpr_upper_95"] <= target_fpr and m["session_fpr_upper_95"] <= target_fpr
                     and m["recall"] is not None and m["recall"] >= min_recall for m in evaluations.values())
-    metadata = {"schema_version": FEATURE_SCHEMA_VERSION, "feature_names": NAMES,
+    metadata = {"schema_version": FEATURE_SCHEMA_VERSION, "feature_names": names,
                 "threshold": threshold, "target_fpr": target_fpr, "min_recall": min_recall,
                 "model_version": str(uuid.uuid4()), "model_kind": model_kind,
                 "evaluation_status": "validated" if validated else "rejected",
@@ -195,6 +190,7 @@ if __name__ == "__main__":
     parser.add_argument("--cross-dataset", required=True)
     parser.add_argument("--target-fpr", type=float, default=.01)
     parser.add_argument("--model", choices=["logistic", "xgboost"], default="logistic")
+    parser.add_argument("--url-features", action="store_true")
     args = parser.parse_args()
     records = [json.loads(line) for line in args.records.read_text(encoding="utf-8").splitlines() if line.strip()]
-    print(json.dumps(train(records, args.output, args.cross_dataset, args.target_fpr, args.model), indent=2))
+    print(json.dumps(train(records, args.output, args.cross_dataset, args.target_fpr, args.model, url_features=args.url_features), indent=2))

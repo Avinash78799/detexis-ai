@@ -189,3 +189,38 @@ def test_evaluation_must_match_model_before_deserialization(tmp_path, monkeypatc
     monkeypatch.setenv('SHIELD_MODEL_DIR', str(tmp_path))
     assert classify(dict.fromkeys(training.NAMES, 0)) is None
     load.assert_not_called()
+
+
+def test_url_model_uses_same_features_in_training_and_worker(tmp_path, monkeypatch):
+    from app.ml_runtime import classify
+    from app.ml_features import URL
+    from detexis_shield.features import extract_features
+
+    rows = records(2500)
+    for i, row in enumerate(rows):
+        row["label"] = int(i % 5 == 0)
+        row["path"] = "/exec" if row["label"] else "/home"
+    rows += [dict(row, dataset="fixture") for row in rows[:500]]
+    assert extract_features("/exec", "") == extract_features("/home", "")
+    report = training.train(rows, tmp_path, "fixture", url_features=True)
+    assert report["feature_names"] == URL and len(set(URL)) == 69
+    assert report["evaluation_status"] == "validated"
+    monkeypatch.setenv("SHIELD_MODEL_DIR", str(tmp_path))
+    features = extract_features("/home", "")
+    assert classify(features) is None
+    assert classify(features, path_value="/home", query="")["alert"] is False
+    assert classify(features, path_value="/exec", query="")["alert"] is True
+
+    # A stale summary cannot mask insufficient independent session evidence.
+    from app.ml_runtime import load_model
+    report["metrics"]["cross_dataset"]["benign_sessions"] = 58
+    (tmp_path / "metadata.json").write_text(json.dumps(report))
+    load_model.cache_clear()
+    assert classify(features, path_value="/exec", query="") is None
+
+
+def test_url_model_release_criteria_cannot_be_relaxed(tmp_path):
+    with pytest.raises(ValueError, match="cannot be relaxed"):
+        training.train([], tmp_path, "held", target_fpr=.05, url_features=True)
+    with pytest.raises(ValueError, match="cannot be relaxed"):
+        training.train([], tmp_path, "held", min_recall=0, url_features=True)

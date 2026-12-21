@@ -10,7 +10,8 @@ from pathlib import Path
 
 from detexis_shield.features import FEATURE_SCHEMA_VERSION
 
-FEATURE_NAMES = ["payload_len", "special_char_ratio", "num_params", "path_depth"]
+from .ml_features import BASE as FEATURE_NAMES, URL, upper_fpr, vector
+
 log = logging.getLogger(__name__)
 
 
@@ -18,7 +19,7 @@ log = logging.getLogger(__name__)
 def load_model(path):
     root = Path(path)
     metadata = json.loads((root / "metadata.json").read_text())
-    if metadata["schema_version"] != FEATURE_SCHEMA_VERSION or metadata["feature_names"] != FEATURE_NAMES:
+    if metadata["schema_version"] != FEATURE_SCHEMA_VERSION or metadata["feature_names"] not in (FEATURE_NAMES, URL):
         raise ValueError("model schema mismatch")
     if not 0 <= metadata["threshold"] <= 1 or metadata.get("evaluation_status") != "validated":
         raise ValueError("model has no validated operating threshold")
@@ -32,6 +33,18 @@ def load_model(path):
     if not 0 <= min_recall <= 1 or any(not min_recall <= metadata["metrics"][split]["recall"] <= 1
                                         for split in splits):
         raise ValueError("model lacks validated recall")
+    if metadata["feature_names"] == URL:
+        if target > .01 or min_recall < .10:
+            raise ValueError("URL model criteria cannot be relaxed")
+        for split in splits:
+            result = metadata["metrics"][split]
+            tp, fn, fp, tn, bad, total = (result[k] for k in (
+                "tp", "fn", "fp", "tn", "false_positive_sessions", "benign_sessions"))
+            if (any(type(x) is not int or x < 0 for x in (tp, fn, fp, tn, bad, total))
+                    or not bad <= total <= fp + tn or bad > fp or tp + fn == 0
+                    or tp / (tp + fn) < min_recall
+                    or max(upper_fpr(fp, fp + tn), upper_fpr(bad, total)) > target):
+                raise ValueError("URL evaluation counts fail release criteria")
     expected_digest = metadata["model_sha256"]
     model_bytes = (root / "model.joblib").read_bytes()
     if hashlib.sha256(model_bytes).hexdigest() != expected_digest:
@@ -45,13 +58,15 @@ def warn_unavailable(path):
     log.warning("ML unavailable; using rules", exc_info=False)
 
 
-def classify(features):
+def classify(features, *, path_value=None, query=None):
     path = os.getenv("SHIELD_MODEL_DIR")
     if not path:
         return None
     try:
         model, metadata = load_model(path)
-        probability = float(model.predict_proba([[features[n] for n in FEATURE_NAMES]])[0][1])
+        names = metadata["feature_names"]
+        values_in = vector(features, names, path_value, query)
+        probability = float(model.predict_proba([values_in])[0][1])
         if not math.isfinite(probability) or not 0 <= probability <= 1:
             raise ValueError("invalid model probability")
         result = {"probability": probability, "alert": probability > metadata["threshold"],
@@ -60,8 +75,8 @@ def classify(features):
             try:
                 import shap
                 import numpy as np
-                values = shap.TreeExplainer(model).shap_values(np.asarray([[features[n] for n in FEATURE_NAMES]]))[0]
-                result["reasons"] = [{"feature": FEATURE_NAMES[i], "contribution": float(values[i])}
+                values = shap.TreeExplainer(model).shap_values(np.asarray([values_in]))[0]
+                result["reasons"] = [{"feature": names[i], "contribution": float(values[i])}
                                      for i in sorted(range(len(values)), key=lambda i: abs(values[i]), reverse=True)[:3]]
             except Exception:
                 result["explanation_status"] = "unavailable"
