@@ -1,0 +1,16 @@
+{
+  "release_id": "2026.12.21.2",
+  "rules_version": 5,
+  "released_on": "2026-12-21",
+  "rules_source_sha256": "a2379ad1b7af2423007249f3c1137e6eb07ac22da0a0154d6aa10fcee72a37f7",
+  "changes": [
+    "Detect additional HTML event handlers and contextual server execution syntax.",
+    "Count high-rate POST submissions to authentication and XML-RPC routes independently of success status."
+  ],
+  "references": [
+    "https://zenodo.org/records/21872151",
+    "https://cwe.mitre.org/data/definitions/79.html",
+    "https://cwe.mitre.org/data/definitions/94.html",
+    "https://cwe.mitre.org/data/definitions/307.html"
+  ]
+}

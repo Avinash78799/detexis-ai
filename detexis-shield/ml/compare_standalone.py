@@ -9,7 +9,7 @@ import numpy as np
 from xgboost import XGBClassifier
 
 from train_advisory import partitions, project, file_hash, choose_threshold, metrics
-from app.ml_features import BASE, URL, vector
+from app.ml_features import BASE, URL_V1 as URL, vector
 from detexis_shield.features import extract_features
 
 SOURCES = {

@@ -203,7 +203,7 @@ def test_url_model_uses_same_features_in_training_and_worker(tmp_path, monkeypat
     rows += [dict(row, dataset="fixture") for row in rows[:500]]
     assert extract_features("/exec", "") == extract_features("/home", "")
     report = training.train(rows, tmp_path, "fixture", url_features=True)
-    assert report["feature_names"] == URL and len(set(URL)) == 69
+    assert report["feature_names"] == URL and len(set(URL)) == 74
     assert report["evaluation_status"] == "validated"
     monkeypatch.setenv("SHIELD_MODEL_DIR", str(tmp_path))
     features = extract_features("/home", "")

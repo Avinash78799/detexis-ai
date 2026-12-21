@@ -14,7 +14,7 @@ from . import advisory
 from .db import SessionLocal
 from .models import Alert, Event, HourBucket, Incident, Site, IncidentAction
 from .redis_store import get_redis
-from .rules import LOGIN_PATHS, MISSING_PATH_LIMIT, evaluate, missing_path
+from .rules import LOGIN_PATHS, MISSING_PATH_LIMIT, evaluate, missing_path, submission_route
 from .rule_manifest import RULESET_RELEASE, RULES_SHA256
 
 WINDOW = """
@@ -34,7 +34,7 @@ return count
 """
 SEVERITY = {"low": 0, "medium": 1, "high": 2, "critical": 3}
 RECON_RULES = {"path_enumeration", "sensitive_path", "scanner_ua", "honeytoken"}
-EXPLOIT_RULES = {"sqli_boolean", "sqli_union", "sqli_time", "xss", "command_injection"}
+EXPLOIT_RULES = {"code_execution_probe", "sqli_boolean", "sqli_union", "sqli_time", "xss", "command_injection"}
 EVENT_QUEUE_HIGH_WATER = 256
 EVENT_JOB = "app.worker.process_batch"
 
@@ -127,7 +127,10 @@ def process_batch(site_id, event_ids, redis=None):
             pipeline.eval(WINDOW, 1, key, stamp.timestamp(), event.event_id)
             login = event.path.lower().rstrip("/") in LOGIN_PATHS and event.status in {401, 403}
             route = missing_path(event.method, event.status, event.path)
-            window_types.append((login, route is not None))
+            submission = submission_route(event.method, event.path)
+            window_types.append((login, route is not None, submission))
+            if submission:
+                pipeline.eval(WINDOW, 1, key + ":post:" + submission, stamp.timestamp(), event.event_id)
             if route is not None:
                 minute = int(stamp.timestamp()) // 60
                 digest = blake2b(route.encode(), digest_size=16).hexdigest()
@@ -147,14 +150,16 @@ def process_batch(site_id, event_ids, redis=None):
         pending_alerts = set()
         buckets, thresholds = {}, {}
         updates = []
-        for event, (login, missing) in zip(rows, window_types):
+        for event, (login, missing, submission) in zip(rows, window_types):
             stamp = utc(event.received_at)
             count = next(counts)
+            submissions = next(counts) if submission else 0
             missing_count = next(counts) if missing else 0
             failed = next(counts) if login else 0
             settings = site.settings or {}
             hits = [f.json() for f in evaluate(event.path, event.query_redacted, event.ua, event.status,
-                honeytokens=site.honeytokens, request_count=count, failed_logins=failed, missing_count=missing_count,
+                method=event.method, submissions=submissions, honeytokens=site.honeytokens,
+                request_count=count, failed_logins=failed, missing_count=missing_count,
                 login_threshold=max(3, int(settings.get("login_threshold", 10))),
                 flood_threshold=max(20, int(settings.get("flood_threshold", 300))))]
             features = extract_features(event.path, event.query_redacted)  # Never trust client features.
@@ -226,7 +231,7 @@ def process_batch(site_id, event_ids, redis=None):
                 incident.last_seen = max(utc(incident.last_seen), stamp)
                 incident.event_count += 1
                 # Validated model alerts and enumeration bursts also notify at medium severity.
-                notify = SEVERITY[incident.severity] >= 2 or bool({"path_enumeration", "ml_request"} & current)
+                notify = SEVERITY[incident.severity] >= 2 or bool({"auth_post_burst", "path_enumeration", "ml_request"} & current)
                 if notify and incident.id not in alerted:
                     pending_alerts.add(incident.id)
                     alerted.add(incident.id)

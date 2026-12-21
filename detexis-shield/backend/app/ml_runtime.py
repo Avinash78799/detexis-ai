@@ -10,7 +10,7 @@ from pathlib import Path
 
 from detexis_shield.features import FEATURE_SCHEMA_VERSION
 
-from .ml_features import BASE as FEATURE_NAMES, URL, upper_fpr, vector
+from .ml_features import BASE as FEATURE_NAMES, URL, URL_V1, upper_fpr, vector
 
 log = logging.getLogger(__name__)
 
@@ -19,7 +19,7 @@ log = logging.getLogger(__name__)
 def load_model(path):
     root = Path(path)
     metadata = json.loads((root / "metadata.json").read_text())
-    if metadata["schema_version"] != FEATURE_SCHEMA_VERSION or metadata["feature_names"] not in (FEATURE_NAMES, URL):
+    if metadata["schema_version"] != FEATURE_SCHEMA_VERSION or metadata["feature_names"] not in (FEATURE_NAMES, URL, URL_V1):
         raise ValueError("model schema mismatch")
     if not 0 <= metadata["threshold"] <= 1 or metadata.get("evaluation_status") != "validated":
         raise ValueError("model has no validated operating threshold")
@@ -33,7 +33,7 @@ def load_model(path):
     if not 0 <= min_recall <= 1 or any(not min_recall <= metadata["metrics"][split]["recall"] <= 1
                                         for split in splits):
         raise ValueError("model lacks validated recall")
-    if metadata["feature_names"] == URL:
+    if metadata["feature_names"] in (URL, URL_V1):
         if target > .01 or min_recall < .10:
             raise ValueError("URL model criteria cannot be relaxed")
         for split in splits:

@@ -1,0 +1,344 @@
+{
+  "alert_eligible": false,
+  "threshold": 0.9355063438415527,
+  "secure": {
+    "tp": 922,
+    "fp": 0,
+    "tn": 194,
+    "fn": 179,
+    "fpr": 0.0,
+    "fpr_upper_95": 0.019416854503563286,
+    "recall": 0.8374205267938238,
+    "alerts_per_1000_requests": 711.969111969112
+  },
+  "bench": {
+    "tp": 21,
+    "fp": 0,
+    "tn": 15,
+    "fn": 26,
+    "fpr": 0.0,
+    "fpr_upper_95": 0.20388330103584862,
+    "recall": 0.44680851063829785,
+    "alerts_per_1000_requests": 338.7096774193548
+  },
+  "waf": {
+    "tp": 6682,
+    "fp": 4,
+    "tn": 35480,
+    "fn": 2951,
+    "fpr": 0.00011272686281140796,
+    "fpr_upper_95": 0.0002898383814408544,
+    "recall": 0.6936572199730094,
+    "alerts_per_1000_requests": 148.19247733670235
+  },
+  "wordpress": {
+    "normal": {
+      "rows": 9105,
+      "scored": 9105,
+      "xss": 3,
+      "execution": 0,
+      "burst": 0,
+      "ml": 3
+    },
+    "bruteforce": {
+      "rows": 1892,
+      "scored": 1892,
+      "xss": 0,
+      "execution": 0,
+      "burst": 1741,
+      "ml": 0
+    },
+    "fileinclusion-ldf": {
+      "rows": 1006,
+      "scored": 1006,
+      "xss": 0,
+      "execution": 5,
+      "burst": 0,
+      "ml": 789
+    },
+    "sqli": {
+      "rows": 12820,
+      "scored": 12820,
+      "xss": 4,
+      "execution": 0,
+      "burst": 0,
+      "ml": 11601
+    },
+    "xss": {
+      "rows": 1586,
+      "scored": 1586,
+      "xss": 1134,
+      "execution": 0,
+      "burst": 0,
+      "ml": 1210
+    },
+    "rce": {
+      "rows": 1257,
+      "scored": 1257,
+      "xss": 10,
+      "execution": 216,
+      "burst": 0,
+      "ml": 276
+    }
+  },
+  "audit-data-00000-of-00001.parquet": {
+    "sha256": "15ed9453c9360615c4322b0b3cd44410d3408a57cfa4f3fb6f2ffe88f9b3e4c3",
+    "counts": {
+      "unlabeled": {
+        "rows": 10000,
+        "scored": 10000,
+        "xss": 0,
+        "execution": 0,
+        "burst": 0,
+        "ml": 184
+      },
+      "SSTI": {
+        "rows": 2105,
+        "scored": 2105,
+        "xss": 4,
+        "execution": 0,
+        "burst": 0,
+        "ml": 1726
+      },
+      "Sql Injection": {
+        "rows": 1706
+      },
+      "SSRF": {
+        "rows": 576,
+        "scored": 218,
+        "xss": 0,
+        "execution": 0,
+        "burst": 0,
+        "ml": 0
+      },
+      "LFI": {
+        "rows": 3088,
+        "scored": 3046,
+        "xss": 0,
+        "execution": 0,
+        "burst": 0,
+        "ml": 2737
+      },
+      "file upload": {
+        "rows": 437,
+        "scored": 434,
+        "xss": 0,
+        "execution": 0,
+        "burst": 0,
+        "ml": 245
+      },
+      "XSS": {
+        "rows": 648,
+        "scored": 358,
+        "xss": 314,
+        "execution": 0,
+        "burst": 0,
+        "ml": 146
+      },
+      "CSRF": {
+        "rows": 282,
+        "scored": 282,
+        "xss": 0,
+        "execution": 0,
+        "burst": 0,
+        "ml": 0
+      }
+    }
+  },
+  "audit-test-00000.parquet": {
+    "sha256": "59d5f6060279d6edefd5cb94eee8f9ea99d5d476916a8afa17f565b1b6b19937",
+    "counts": {
+      "ssrf": {
+        "rows": 2624,
+        "scored": 2421,
+        "xss": 0,
+        "execution": 0,
+        "burst": 0,
+        "ml": 27
+      },
+      "benign": {
+        "rows": 60095,
+        "scored": 60092,
+        "xss": 0,
+        "execution": 0,
+        "burst": 0,
+        "ml": 0
+      },
+      "ldap": {
+        "rows": 2087,
+        "scored": 2033,
+        "xss": 0,
+        "execution": 0,
+        "burst": 0,
+        "ml": 380
+      },
+      "sqli": {
+        "rows": 2852,
+        "scored": 2055,
+        "xss": 0,
+        "execution": 2,
+        "burst": 0,
+        "ml": 388
+      },
+      "ssti": {
+        "rows": 2641,
+        "scored": 2362,
+        "xss": 0,
+        "execution": 1,
+        "burst": 0,
+        "ml": 432
+      },
+      "polymorphic_hybrid": {
+        "rows": 17835,
+        "scored": 14347,
+        "xss": 1686,
+        "execution": 669,
+        "burst": 0,
+        "ml": 2967
+      },
+      "rce": {
+        "rows": 2593,
+        "scored": 2000,
+        "xss": 0,
+        "execution": 248,
+        "burst": 0,
+        "ml": 69
+      },
+      "xxe": {
+        "rows": 2140,
+        "scored": 1501,
+        "xss": 0,
+        "execution": 0,
+        "burst": 0,
+        "ml": 115
+      },
+      "upload_injection": {
+        "rows": 2196,
+        "scored": 2143,
+        "xss": 0,
+        "execution": 0,
+        "burst": 0,
+        "ml": 8
+      },
+      "path_traversal": {
+        "rows": 2134,
+        "scored": 2083,
+        "xss": 0,
+        "execution": 0,
+        "burst": 0,
+        "ml": 404
+      },
+      "xss": {
+        "rows": 2803,
+        "scored": 2323,
+        "xss": 625,
+        "execution": 0,
+        "burst": 0,
+        "ml": 272
+      }
+    }
+  },
+  "audit-test-00001.parquet": {
+    "sha256": "d45b5949db7b4b4af36fa1bf10b74285fe827564415a9216564f0a1491f55cbd",
+    "counts": {
+      "benign": {
+        "rows": 12036,
+        "scored": 12035,
+        "xss": 0,
+        "execution": 0,
+        "burst": 0,
+        "ml": 0
+      },
+      "polymorphic_hybrid": {
+        "rows": 3596,
+        "scored": 2907,
+        "xss": 356,
+        "execution": 148,
+        "burst": 0,
+        "ml": 633
+      },
+      "ldap": {
+        "rows": 452,
+        "scored": 442,
+        "xss": 0,
+        "execution": 0,
+        "burst": 0,
+        "ml": 73
+      },
+      "ssrf": {
+        "rows": 502,
+        "scored": 469,
+        "xss": 0,
+        "execution": 0,
+        "burst": 0,
+        "ml": 9
+      },
+      "sqli": {
+        "rows": 576,
+        "scored": 421,
+        "xss": 0,
+        "execution": 0,
+        "burst": 0,
+        "ml": 78
+      },
+      "ssti": {
+        "rows": 539,
+        "scored": 492,
+        "xss": 0,
+        "execution": 0,
+        "burst": 0,
+        "ml": 77
+      },
+      "rce": {
+        "rows": 539,
+        "scored": 395,
+        "xss": 0,
+        "execution": 53,
+        "burst": 0,
+        "ml": 9
+      },
+      "path_traversal": {
+        "rows": 464,
+        "scored": 457,
+        "xss": 0,
+        "execution": 0,
+        "burst": 0,
+        "ml": 81
+      },
+      "xxe": {
+        "rows": 414,
+        "scored": 290,
+        "xss": 0,
+        "execution": 0,
+        "burst": 0,
+        "ml": 18
+      },
+      "upload_injection": {
+        "rows": 371,
+        "scored": 360,
+        "xss": 0,
+        "execution": 0,
+        "burst": 0,
+        "ml": 0
+      },
+      "xss": {
+        "rows": 511,
+        "scored": 429,
+        "xss": 117,
+        "execution": 0,
+        "burst": 0,
+        "ml": 61
+      }
+    }
+  },
+  "normal_logatlas": {
+    "alert_eligible": false,
+    "threshold": 0.9355063438415527,
+    "sessions": 17737,
+    "flagged_sessions": 0,
+    "session_upper": 0.00021653194013433695,
+    "requests": 1369405,
+    "flagged_requests": 0,
+    "request_upper": 2.805194989541508e-06
+  }
+}

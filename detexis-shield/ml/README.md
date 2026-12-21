@@ -1,5 +1,7 @@
 # ML evaluation before deployment
 
+The [latest detector replay](DETECTOR-REPLAY.md) tests the 74-feature candidate and the new live traffic rules. The 69-feature comparison below is historical.
+
 See [URL-GBT-2 advisory scoring](ADVISORY.md) for the active beta model, independent checks and limitations. The following release criteria apply to automatic ML alerts.
 
 See the [standalone URL feature comparison](STANDALONE.md) for the independent WordPress results and remaining session evidence.

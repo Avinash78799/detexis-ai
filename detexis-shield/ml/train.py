@@ -122,6 +122,20 @@ def session_metrics(scores, threshold):
             "session_fpr_upper_95": upper_fpr(false_positive, count)}
 
 
+def fit_url_model(x, y):
+    """Increase representation of rare syntax using training features only."""
+    import numpy as np
+    from xgboost import XGBClassifier
+
+    x = np.asarray(x)
+    # Apply identical weights to both labels to keep benign counterexamples.
+    tag, handler, call, context, chain = x[:, -5:].T
+    rare = (tag + handler + call + chain) > 0
+    model = XGBClassifier(n_estimators=180, max_depth=4, learning_rate=.08,
+                          colsample_bytree=.65, random_state=42, n_jobs=1)
+    return model.fit(x, y, sample_weight=np.where(rare, 12., 1.))
+
+
 def train(rows, output, cross_dataset, target_fpr=.01, model_kind="logistic", min_recall=.1, url_features=False):
     if not 0 < target_fpr < 1 or not 0 <= min_recall <= 1:
         raise ValueError("invalid evaluation thresholds")
@@ -139,14 +153,17 @@ def train(rows, output, cross_dataset, target_fpr=.01, model_kind="logistic", mi
     fit, calibration, test, cross, audit = prepare(rows, cross_dataset, names)
     if {r["label"] for r in fit} != {0, 1}:
         raise ValueError("training must contain both classes")
-    if model_kind == "xgboost":
+    x = [r["_x"] for r in fit]
+    y = [r["label"] for r in fit]
+    if model_kind == "xgboost" and url_features:
+        model = fit_url_model(x, y)
+    elif model_kind == "xgboost":
         from xgboost import XGBClassifier
-        model = XGBClassifier(n_estimators=100, max_depth=3, learning_rate=.05, random_state=42, n_jobs=1)
+        model = XGBClassifier(n_estimators=100, max_depth=3, learning_rate=.05, random_state=42, n_jobs=1).fit(x, y)
     elif model_kind == "logistic":
-        model = make_pipeline(StandardScaler(), LogisticRegression(class_weight="balanced", random_state=42, max_iter=1000))
+        model = make_pipeline(StandardScaler(), LogisticRegression(class_weight="balanced", random_state=42, max_iter=1000)).fit(x, y)
     else:
         raise ValueError("unsupported model")
-    model.fit([r["_x"] for r in fit], [r["label"] for r in fit])
     calibration_prob = model.predict_proba([r["_x"] for r in calibration])[:, 1]
     request_threshold = choose_threshold([r["label"] for r in calibration], calibration_prob, target_fpr)
     session_scores = benign_session_scores(calibration, calibration_prob)

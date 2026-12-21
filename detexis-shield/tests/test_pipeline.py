@@ -267,3 +267,22 @@ def test_standalone_ml_decisions_notify_once_per_incident(monkeypatch, isolated_
         incident = db.scalars(select(Incident).where(Incident.site_id == site)).one()
         assert incident.rules == ["ml_request"]
         assert db.scalars(select(Alert).where(Alert.site_id == site)).one().incident_id == incident.id
+
+
+def test_status_200_authentication_burst_is_separate_from_failed_logins(isolated_redis):
+    site, _ = make_site("auth-post-burst.test")
+    stamp = datetime.now(timezone.utc).replace(second=0, microsecond=0)
+    def submit(path, offset=0, method="POST"):
+        return seed(site, path, method=method, status=200, received_at=stamp + timedelta(seconds=offset))
+    events = [submit("/wp-login.php") for _ in range(29)]
+    events += [submit("/xmlrpc.php"), submit("/wp-login.php", method="GET"), submit("/other")]
+    process_batch(site, events, isolated_redis)
+    assert process_batch(site, events, isolated_redis) == 0
+    with SessionLocal() as db:
+        assert db.scalar(select(Incident).where(Incident.site_id == site)) is None
+    process_batch(site, [submit("/wp-login.php", 1)], isolated_redis)
+    process_batch(site, [submit("/wp-login.php", 62)], isolated_redis)
+    with SessionLocal() as db:
+        incident = db.scalars(select(Incident).where(Incident.site_id == site)).one()
+        assert incident.rules == ["auth_post_burst"] and incident.event_count == 1
+        assert db.scalars(select(Alert).where(Alert.site_id == site)).one().incident_id == incident.id

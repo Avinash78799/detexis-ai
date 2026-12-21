@@ -15,6 +15,9 @@ CASES = {
     "honeytoken": (["/canary", "/canary", "/canary"], ["/", "/canary-info", "/real-admin"]),
     "login_brute_force": ([10, 11, 100], [0, 3, 9]),
     "path_enumeration": ([40, 41, 90], [0, 1, 39]),
+    "auth_post_burst": ([30, 31, 80], [0, 1, 29]),
+    "code_execution_probe": (["phpinfo()", "<?php system(", "<?php shell_exec("],
+                             ["system settings", "exec() tutorial", "PHP manual"]),
     "request_flood": ([300, 301, 1000], [0, 30, 299]),
 }
 
@@ -36,6 +39,8 @@ def test_each_rule_has_three_positive_and_negative_cases(rule_id, positive, inde
         kwargs.update(path="/login", status=401, failed_logins=value)
     elif rule_id == "path_enumeration":
         kwargs.update(status=404, missing_count=value)
+    elif rule_id == "auth_post_burst":
+        kwargs.update(path="/wp-login.php", method="POST", submissions=value)
     elif rule_id == "request_flood":
         kwargs["request_count"] = value
     else:
@@ -47,3 +52,12 @@ def test_each_rule_has_three_positive_and_negative_cases(rule_id, positive, inde
 
 def test_hostile_separator_count_is_bounded():
     assert evaluate("/", "&" * 10000) == []
+
+
+def test_extended_markup_context_and_xmlrpc_threshold():
+    assert "xss" in {r.rule_id for r in evaluate("/", urlencode({"q": "<div onfocus=demo()>"}))}
+    assert not evaluate("/", urlencode({"q": "onfocus example in the docs"}))
+    assert not evaluate("/xmlrpc.php", method="POST", submissions=59)
+    assert not evaluate("/xmlrpc.php", method="GET", submissions=100)
+    assert not evaluate("/posts", method="POST", submissions=100)
+    assert [r.rule_id for r in evaluate("/xmlrpc.php", method="POST", submissions=60)] == ["auth_post_burst"]

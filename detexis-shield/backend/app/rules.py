@@ -4,8 +4,8 @@ import re
 from dataclasses import asdict, dataclass
 from urllib.parse import parse_qsl, unquote, urlsplit
 
-RULESET_VERSION = 4
-RULESET_RELEASE = "2026.12.21.1"
+RULESET_VERSION = 5
+RULESET_RELEASE = "2026.12.21.2"
 RULESET_DATE = "2026-12-21"
 MAX_PATH = 2048
 MAX_QUERY = 2048
@@ -35,6 +35,8 @@ RULES = {
     "ssrf_params": ("high", "CWE-918", "A01:2025", "URL parameter points at nonpublic destination"),
     "scanner_ua": ("low", "CWE-200", "A02:2025", "Known automated scanning client; may be authorized"),
     "sensitive_path": ("medium", "CWE-200", "A02:2025", "Probe for a commonly exposed sensitive file"),
+    "auth_post_burst": ("medium", "CWE-307", "A07:2025", "Rapid login or XML-RPC submissions. Verify automation and shared clients. Authentication outcomes are unknown."),
+    "code_execution_probe": ("high", "CWE-94", "A05:2025", "Server-side execution syntax in request. Execution is unconfirmed."),
     "login_brute_force": ("high", "CWE-307", "A07:2025", "Repeated failed logins from the same daily IP hash"),
     "honeytoken": ("high", "CWE-200", "A02:2025", "Configured canary path accessed; verify scanner context"),
     "path_enumeration": ("medium", "CWE-200", "A01:2025", "One source requested at least 40 distinct missing routes in one minute"),
@@ -59,7 +61,7 @@ PATTERNS = {
     "command_injection": COMMAND_PATTERN,
 }
 URL_FIELDS = {"url", "uri", "target", "redirect", "callback", "webhook", "dest", "host"}
-LOGIN_PATHS = {"/login", "/signin", "/auth/login", "/api/login"}
+LOGIN_PATHS = {"/login", "/signin", "/auth/login", "/api/login", "/wp-login.php"}
 SENSITIVE_PATHS = {"/.env", "/.git/config", "/wp-config.php", "/etc/passwd", "/backup.sql"}
 MYSQL_COMMENT_VERSION = re.compile(r"^[0-9]{5,6}")
 
@@ -103,6 +105,34 @@ def private_target(value):
         return False
 
 
+# A second decoding pass is bounded. Keep the original detector input intact.
+EVENT_TAG = re.compile(r"<[a-z][^<>]{0,320}?[\s/]on[a-z]{3,24}\s*=\s*['\"]?\s*[^'\"\s>]", re.I)
+EVENT_CALL = re.compile(r"""[\s'"/]on[a-z]{3,24}\s*=\s*['"]?\s*(?:alert|confirm|prompt|eval|fetch)\s*\(""", re.I)
+CODE_CALL = re.compile(r"\b(?:system|shell_exec|passthru|popen|proc_open|phpinfo|exec|eval|assert)\s*\(", re.I)
+CODE_CONTEXT = re.compile(r"<\?php\b|(?:^|[?&])(?:cmd|exec|command|shell|code|payload|system)\s*=|"
+                          r"\b(?:base64_decode|gzinflate)\s*\(|\bphpinfo\s*\(\s*\)", re.I)
+SHELL_CHAIN = re.compile(r"(?:[;|]|\$\(|&&)\s*(?:/(?:usr/)?s?bin/)?"
+                         r"(?:uname|nslookup|chmod|ping|powershell|whoami|wget|curl|bash|cat|sh|id)"
+                         r"(?=\s|[|;)]|$)", re.I)
+
+
+def syntax_features(path, query):
+    text = unquote(unquote(path[:MAX_PATH] + "?" + query[:MAX_QUERY]).replace("+", " "))
+    return tuple(int(bool(pattern.search(text))) for pattern in
+                 (EVENT_TAG, EVENT_CALL, CODE_CALL, CODE_CONTEXT, SHELL_CHAIN))
+
+
+def submission_route(method, path):
+    if method != "POST":
+        return None
+    route = path[:MAX_PATH].lower().rstrip("/")
+    if route in LOGIN_PATHS or route.endswith("/wp-login.php"):
+        return "login"
+    if route.endswith("/xmlrpc.php"):
+        return "xmlrpc"
+    return None
+
+
 MISSING_PATH_LIMIT = 40
 ASSET_SUFFIXES = (".js", ".css", ".map", ".jpg", ".jpeg", ".png", ".gif", ".svg",
                   ".ico", ".webp", ".woff", ".woff2", ".ttf", ".avif", ".mp4")
@@ -119,7 +149,7 @@ def missing_path(method, status, path):
 
 
 def evaluate(path, query="", ua="", status=200, *, honeytokens=(), failed_logins=0,
-             missing_count=0, request_count=0, login_threshold=10, flood_threshold=300):
+             method="GET", submissions=0, missing_count=0, request_count=0, login_threshold=10, flood_threshold=300):
     path = path[:MAX_PATH]
     pairs = parse_qsl("&".join(query[:MAX_QUERY].split("&", MAX_FIELDS)[:MAX_FIELDS]), keep_blank_values=True)
     # One query decoding pass; bounded second path decoding catches common encodings.
@@ -127,6 +157,14 @@ def evaluate(path, query="", ua="", status=200, *, honeytokens=(), failed_logins
     sql_inputs = [sql_view(value) for value in inputs]
     hits = [name for name, pattern in PATTERNS.items()
             if any(pattern.search(value) for value in (sql_inputs if name.startswith("sqli_") else inputs))]
+    tag, handler, call, context, chain = syntax_features(path, query)
+    if (tag or handler) and "xss" not in hits:
+        hits.append("xss")
+    if ((call and context) or chain) and "command_injection" not in hits:
+        hits.append("code_execution_probe")
+    route = submission_route(method, path)
+    if route and submissions >= max(30 if route == "login" else 60, login_threshold):
+        hits.append("auth_post_burst")
     if any(k.lower() in URL_FIELDS and private_target(v) for k, v in pairs):
         hits.append("ssrf_params")
     if re.search(r"\b(?:sqlmap|nikto|nuclei|masscan|zgrab)\b", ua[:MAX_UA], re.I):
