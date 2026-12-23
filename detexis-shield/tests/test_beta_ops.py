@@ -18,6 +18,43 @@ def ops(monkeypatch):
     return beta_ops
 
 
+@pytest.mark.parametrize("scenario", ["running", "stopped", "wrong_port", "wrong_project", "low_disk", "paused"])
+def test_resume_existing_beta(ops, monkeypatch, tmp_path, scenario):
+    services = ("db", "redis", "clamav", "scanner", "api", "worker", "maintenance")
+    started = []
+
+    def docker(command, *args):
+        if command == "start":
+            started.extend(args)
+            return ""
+        assert command == "inspect"
+        if "PortBindings" not in args[1]:
+            return "\n".join("running none" if s == "scanner" else "running healthy" for s in services)
+        rows = []
+        for service in services:
+            status = "running" if scenario == "running" or service == "db" else "exited"
+            if scenario == "paused" and service == "worker":
+                status = "paused"
+            project = "private" if scenario == "wrong_project" else ops.PROJECT
+            host = "0.0.0.0" if scenario == "wrong_port" else "127.0.0.1"
+            ports = {"8000/tcp": [{"HostIp": host, "HostPort": "18088"}]} if service == "api" else {}
+            rows.append(f"{status} {ops.PROJECT}_control {project} {service} {json.dumps(ports)}")
+        return "\n".join(rows)
+
+    monkeypatch.setattr(ops, "docker", docker)
+    monkeypatch.setattr(ops.shutil, "disk_usage", lambda _: SimpleNamespace(
+        free=0 if scenario == "low_disk" else 4096 * ops.MIB))
+    monkeypatch.setattr(ops, "check", lambda folder, host: {"issues": ["stale backup"]})
+    if scenario in ("running", "stopped"):
+        result = ops.resume(tmp_path, "beta.example.ts.net")
+        assert result["issues"] == ["stale backup"]
+        assert started == ([] if scenario == "running" else [f"{ops.PROJECT}-{s}-1" for s in services[1:]])
+    else:
+        with pytest.raises(RuntimeError):
+            ops.resume(tmp_path, "beta.example.ts.net")
+        assert not started
+
+
 def test_only_beta_project_and_no_inherited_overrides(ops, monkeypatch):
     def run(args, **kwargs):
         assert args == ["docker", "compose", "-p", "detexis-shield-beta", "--env-file", ".beta.env",

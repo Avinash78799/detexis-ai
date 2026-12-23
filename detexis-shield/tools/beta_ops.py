@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 
 import computer
 import verify_backup
@@ -182,16 +183,64 @@ def check(folder, host):
     return status
 
 
+def resume(folder, host):
+    """Start only the existing beta, preserving its pinned images and volumes."""
+    if not re.fullmatch(r"[a-z0-9-]+\.[a-z0-9-]+\.ts\.net", host):
+        raise RuntimeError("Supply the beta Funnel hostname without a port or path.")
+    if shutil.disk_usage(ROOT).free < 2048 * MIB:
+        raise RuntimeError("Free at least 2 GiB on the project drive before restarting.")
+    order = ("db", "redis", "clamav", "scanner", "api", "worker", "maintenance")
+    names = [f"{PROJECT}-{service}-1" for service in order]
+    # Compose ps can hide bindings on stopped containers. Inspect persistent settings.
+    template = ('{{.State.Status}} {{.HostConfig.NetworkMode}} '
+                '{{index .Config.Labels "com.docker.compose.project"}} '
+                '{{index .Config.Labels "com.docker.compose.service"}} '
+                '{{json .HostConfig.PortBindings}}')
+    rows = docker("inspect", "--format", template, *names).splitlines()
+    stopped = []
+    for service, name, line in zip(order, names, rows, strict=True):
+        state, network, project, label, ports = line.split(" ", 4)
+        expected = {"8000/tcp": [{"HostIp": "127.0.0.1", "HostPort": "18088"}]} if service == "api" else {}
+        if (project != PROJECT or label != service or not network.startswith(PROJECT + "_")
+                or state not in ("running", "exited", "created")
+                or (json.loads(ports) or {}) != expected):
+            raise RuntimeError(f"Inspect the existing beta {service} configuration before restarting.")
+        if state != "running":
+            stopped.append(name)
+    if stopped:
+        docker("start", *stopped)
+    deadline = time.monotonic() + 600
+    while True:
+        states = docker("inspect", "--format",
+                        "{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}",
+                        *names).splitlines()
+        if len(states) != len(names) or any(not s.startswith("running ") for s in states):
+            raise RuntimeError("A beta container stopped during startup. Inspect Docker before retrying.")
+        if all(s == ("running none" if key == "scanner" else "running healthy")
+               for key, s in zip(order, states)) or time.monotonic() >= deadline:
+            break
+        time.sleep(5)
+    report = check(folder, host)
+    if any(s != "running healthy" for key, s in zip(order, states) if key != "scanner"):
+        report["issues"].append("Timed out waiting for beta container health checks.")
+    report["started"] = stopped
+    return report
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("backup", "check"))
+    parser.add_argument("action", choices=("backup", "check", "resume"))
     parser.add_argument("--backup-dir", type=Path, default=DEFAULT_DIR)
-    parser.add_argument("--host", help="Funnel hostname without port or path, required for check")
+    parser.add_argument("--host", help="Funnel hostname without port or path, required for check and resume")
     args = parser.parse_args()
-    if bool(args.host) != (args.action == "check"):
-        parser.error("Use --host only with check. It is required for that command.")
+    if bool(args.host) != (args.action != "backup"):
+        parser.error("Use --host with check and resume only.")
     try:
-        report = backup(args.backup_dir) if args.action == "backup" else check(args.backup_dir, args.host)
+        if args.action == "backup":
+            report = backup(args.backup_dir)
+        else:
+            action = resume if args.action == "resume" else check
+            report = action(args.backup_dir, args.host)
     except (OSError, subprocess.TimeoutExpired, ValueError, TypeError, KeyError, IndexError, RuntimeError) as error:
         print(str(error) if isinstance(error, RuntimeError) else
               "Beta operation failed. Check Docker, disk access and the beta configuration.", file=sys.stderr)

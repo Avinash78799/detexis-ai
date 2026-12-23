@@ -9,6 +9,25 @@ It is suitable for a small, free, non-commercial pilot. It is reachable while
 the computer, Docker and Tailscale are running. Funnel supports ports 443, 8443
 and 10000 and applies bandwidth limits. [Funnel documentation](https://tailscale.com/docs/features/tailscale-funnel)
 
+## Recover an existing beta
+
+This recovery command is for the installed seven-service beta including ClamAV.
+For a base deployment without file analysis, use the original Compose project
+and its exact override files. When Docker Desktop is running, use the existing
+Funnel hostname without its port. Run this only when you want the beta online again.
+
+```powershell
+python tools/beta_ops.py resume --host your-machine.your-tailnet.ts.net
+```
+
+Use lowercase names. This command checks free space, project labels, network names
+and port bindings before starting stopped containers. It preserves the existing
+images and volumes, waits up to ten minutes for container health, then checks
+the backup, queue, scanner, malware engine and HTTPS pages. A nonzero exit
+requires attention. If the verified backup is overdue, run the backup command
+below and repeat the check. This command does not create missing containers,
+change Funnel settings or schedule automatic restarts after a manual stop.
+
 ## Start the beta project
 
 Create `.beta.env` in this directory with independent, randomly generated
