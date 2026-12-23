@@ -56,7 +56,7 @@ templates.env.globals["scan_actions"] = {
 templates.env.globals["asset_versions"] = {
     name: hashlib.sha256((Path(__file__).parent / "static" / name).read_bytes()).hexdigest()[:12]
     for name in ("dashboard.css", "dashboard.js", "account.css", "api.js", "account.js", "htmx.min.js", "inbox.js", "analyze.js", "analyze.css",
-                 "mark.svg", "navigation.js")
+                 "mark.svg", "navigation.js", "install.js")
 }
 
 

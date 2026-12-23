@@ -32,11 +32,11 @@ def test_published_installation_examples_run_and_emit_redacted_events(monkeypatc
     page = client.get("/app/install")
     assert page.status_code == 200
     assert page.headers["cache-control"] == "no-store"
-    assert "SDK 0.1.6" in page.text
+    assert "SDK 0.1.7" in page.text
     assert "optional connection checker" in page.text
     assert '<a href="/app/data">data handling and current retention</a>' in page.text
     assert "Default event retention is 30 days" not in page.text
-    assert "@f017edc3ae847bbb2f707f3007967307036e2444#subdirectory=" in page.text
+    assert "@a18dc6760b992417e67f2b7c98e5d8e4f796138a#subdirectory=" in page.text
 
     examples = Examples()
     examples.feed(page.text)
@@ -121,3 +121,28 @@ def test_operator_contact_is_optional_validated_and_visible_without_signin(monke
             page = client.get("/app/data")
             assert 'href="mailto:' not in page.text
             assert "support contact has not been configured" in page.text
+
+
+def test_download_matches_install_command_and_reviewed_sensor_sources():
+    import hashlib
+    from pathlib import Path
+    from zipfile import ZipFile
+
+    page = TestClient(app).get("/app/install")
+    wheel = Path("netlify-site/downloads/detexis_shield-0.1.7-py3-none-any.whl")
+    sha = hashlib.sha256(wheel.read_bytes()).hexdigest()
+    expected = f'https://detexis-shield.netlify.app/downloads/{wheel.name}#sha256={sha}'
+    assert f'python -m pip install --upgrade "{expected}"' in page.text
+    assert 'src="/static/install.js?v=' in page.text
+    assert 'expose_event_id=True' in page.text
+    examples = Examples()
+    examples.feed(page.text)
+    assert all("expose_event_id" not in code for code in examples.snippets.values())
+    with ZipFile(wheel) as archive:
+        sources = {p.as_posix().split("/", 1)[1]: p for p in Path("sensor-sdk/detexis_shield").glob("*.py")}
+        info = "detexis_shield-0.1.7.dist-info/"
+        assert set(archive.namelist()) == set(sources) | {
+            info + name for name in ("METADATA", "RECORD", "WHEEL", "top_level.txt")}
+        assert len(archive.namelist()) == len(set(archive.namelist()))
+        for name, source in sources.items():
+            assert archive.read(name).decode().splitlines() == source.read_text(encoding="utf-8").splitlines()

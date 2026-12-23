@@ -165,3 +165,12 @@ body:has(.account-shell:not(.signed-in)) .global-nav { display: none }
   .page-install nav[aria-label="Installation steps"] { gap: 6px }
   .page-install nav[aria-label="Installation steps"] a { font-size: 14px }
 }
+
+.page-install .snippet-tools { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:8px 12px 8px 18px; margin-top:16px; color:#eee9ff; background:#292043; border-radius:14px 14px 0 0; font-size:14px; font-weight:600 }
+.page-install .snippet-tools button { color:#fff; background:#473962; padding:8px 16px; min-height:44px; border:1px solid #8072a2; border-radius:10px; font-size:14px }
+.page-install .snippet-tools button:hover { background:#6346a4 }
+.page-install .snippet-tools button:focus-visible { outline:3px solid #ffda81; outline-offset:2px }
+.page-install .snippet-tools + pre { margin:0; border-radius:0 0 14px 14px }
+.page-install .snippet-status { display:block; min-height:26px; font-size:14px; padding-top:3px; color:#4e3279 }
+.page-install .review-note { margin:20px 0; padding:16px; background:#f5f2ff; border:1px solid #ded5f4; border-radius:14px; overflow-wrap:anywhere }
+.page-install .review-note summary { font-weight:650; cursor:pointer }
