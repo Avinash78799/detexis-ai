@@ -129,6 +129,64 @@ It cannot establish whether the original grouping is correct. Review the
 application's session boundaries and source independence before training.
 Do not assign a new session to each request to reach the minimum count.
 
+### Collect session evidence with SDK 0.1.7
+
+Use a dedicated, permissioned pilot. The ordinary dashboard installation
+does not expose event IDs. Install this version on the pilot server.
+
+```sh
+python -m pip install "detexis-shield @ git+https://github.com/Avinash78799/detexis-ai.git@a18dc6760b992417e67f2b7c98e5d8e4f796138a#subdirectory=detexis-shield/sensor-sdk"
+```
+
+Add `expose_event_id=True` to the existing Shield middleware constructor.
+Use `request.scope.get("detexis.event_id")` in FastAPI/Starlette or
+`request.environ.get("detexis.event_id")` in Flask. This server-side field is
+generated before dispatch and matches the event sent by that middleware.
+The SDK never reads the application session. Do not put the field in a response.
+
+At **session creation**, assign a separate random `str(uuid.uuid4())` review ID
+in the server-side session store. Share the same ID across workers for the
+life of that session. At each request, use the application's existing bounded,
+nonblocking private audit writer to record a JSON array of the event ID and
+review ID on one line. Keep one file per site. Never log cookies, account IDs,
+authorization tokens or IPs. If the app lacks trustworthy session boundaries,
+use only the request-level diagnostic workflow. Keep this opt-in off otherwise.
+
+```json
+["efc745be-8943-4efc-9cc8-6502ac78b631","b5b85e30-68f2-4944-81b2-02342c426112"]
+["273feca2-ed5c-4008-a584-7aa03e0a2cfa","b5b85e30-68f2-4944-81b2-02342c426112"]
+```
+
+Choose closed UTC windows before review. The beta operator can run the
+following from the Shield directory. Omit `--beta` for the private computer
+deployment. Replace the example identifiers, dates and private paths.
+
+```powershell
+python tools/computer_review.py --beta sample SITE_ID 2026-12-21T00:00:00Z 2026-12-21T01:00:00Z C:\PRIVATE\hour.json --size 1000 --seed 17
+# Review every request and fill the integer label field before export.
+python tools/computer_review.py --beta export SITE_ID C:\PRIVATE\hour.json pilot-a C:\PRIVATE\hour.jsonl --session-log C:\PRIVATE\pairs.jsonl
+```
+
+The session export rejects subsamples, unlabeled requests, missing mappings
+and conflicting pairs for selected events. If a window exceeds 1,000 events,
+split it into consecutive half-open windows without gaps. Keep the dataset
+name and session mapping stable. Concatenate all windows before splitting
+for training. The helper selects reviewed pairs locally and sends them to the
+local exporter on standard input. It never passes the log as command arguments.
+
+Compare application counts against ingestion, including dropped events and
+partial sessions at both ends of capture. A complete review of ingested events
+cannot prove complete collection. Record exclusions and reject biased captures.
+Keep a separate, independently reviewed source for the cross-dataset test.
+Delete private mappings after the agreed review period.
+
+The [local socket report](sdk017-socket.json) covers 150 paired requests per
+scenario across three query profiles, ASGI and WSGI, with a reachable or
+refusing collector. The highest per-scenario added median was 0.561 ms and
+the highest p95 was 2.200 ms. The test measures SDK event ID exposure only.
+It excludes the application's session store and private writer. Reproduce with
+the installed wheel and `python tools/benchmark_sensor_sockets.py --expose-event-id --samples 150 --wsgi-server waitress --include-nested-profile`.
+
 CIC-IDS2017's published CSVs are **network-flow features**, not this SDK's URL
 features. They cannot be renamed into compatible inputs. Compatible request-level
 records would need extraction and label alignment from the original captures;
