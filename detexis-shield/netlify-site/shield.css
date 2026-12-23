@@ -211,3 +211,12 @@ em{font-style:normal;background:linear-gradient(104deg,#e3d3ff,#b287ff 31%,#f0c6
   .choice button,.faq summary{font-size:17px}
 }
 @media(forced-colors:active){em{color:CanvasText}}
+
+#workspace-check{width:min(440px,92vw);padding:32px;border:1px solid #e1dfef;border-radius:24px;background:linear-gradient(145deg,#f0ecff,#fff 60%);color:var(--ink);box-shadow:0 24px 70px #100a3440}
+#workspace-check::backdrop{background:#100929b8;backdrop-filter:blur(4px)}
+#workspace-check h2{font-size:26px;line-height:1.14;letter-spacing:-.035em;margin:20px 0 12px}
+#check-detail{color:#514c68;line-height:1.5;margin:0}
+.dismiss{position:absolute;right:16px;top:16px;width:44px;height:44px;border-radius:50%;font-size:26px;background:#ffffffbf}
+.check-actions{display:flex;align-items:center;flex-wrap:wrap;gap:12px 20px;margin-top:24px}
+#retry{padding:12px 22px;background:var(--purple);border-radius:12px;color:white;font-weight:600}
+#direct{display:inline-flex;align-items:center;min-height:44px;color:var(--purple);text-decoration:underline}

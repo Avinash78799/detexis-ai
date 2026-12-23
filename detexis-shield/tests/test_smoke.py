@@ -126,3 +126,15 @@ def test_retry_after_lost_acknowledgement_does_not_duplicate_events(monkeypatch)
     assert sensor.dropped == 0
     with SessionLocal() as db:
         assert db.query(Event).filter(Event.site_id == site_id, Event.event_id == item["event_id"]).count() == 1
+
+
+def test_public_readiness_is_the_only_landing_page_probe():
+    headers = {"Origin": "https://detexis-shield.netlify.app"}
+    response = client.get("/ready", headers=headers)
+    assert response.status_code == 200 and response.json() == {"ok": True}
+    assert response.headers["access-control-allow-origin"] == headers["Origin"]
+    assert "access-control-allow-credentials" not in response.headers
+    assert response.headers["cache-control"] == "no-store"
+    for path in ("/app", "/app/api/sites", "/v1/config", "/health"):
+        assert "access-control-allow-origin" not in client.get(path, headers=headers).headers
+    assert "access-control-allow-origin" not in client.post("/ready", headers=headers).headers

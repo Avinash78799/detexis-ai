@@ -47,3 +47,67 @@ for (const button of controls) {
     }
   })
 }
+
+const workspace = 'https://tuf.tailf5963e.ts.net:10000'
+const panel = document.getElementById('workspace-check')
+const direct = document.getElementById('direct')
+const retry = document.getElementById('retry')
+const heading = document.getElementById('check-title')
+const detail = document.getElementById('check-detail')
+const dismiss = panel.querySelector('.dismiss')
+let probe
+
+function cancelCheck() {
+  probe?.abort()
+  probe = null
+  panel.close()
+}
+
+async function openWorkspace() {
+  const current = new AbortController()
+  probe = current
+  heading.textContent = 'Opening your workspace'
+  detail.textContent = 'Checking the connection to Shield…'
+  if (panel.open) dismiss.focus()
+  retry.hidden = true
+  const show = setTimeout(() => panel.showModal(), 450)
+  const timeout = setTimeout(() => current.abort(), 6000)
+  try {
+    const response = await fetch(workspace + '/ready', {
+      credentials: 'omit', cache: 'no-store', redirect: 'error', signal: current.signal
+    })
+    if (response.status !== 200 || (await response.json()).ok !== true) throw Error()
+    if (probe !== current) return
+    panel.close()
+    location.assign(direct.href)
+  } catch {
+    if (probe !== current) return
+    heading.textContent = 'Workspace connection interrupted'
+    detail.textContent = navigator.onLine
+      ? 'We couldn’t reach the beta workspace. Try again in a moment or open the page directly. Your website can keep serving visitors, but monitoring may have gaps.'
+      : 'You appear to be offline. Reconnect to the internet and try again.'
+    retry.hidden = false
+    if (!panel.open) panel.showModal()
+    retry.focus()
+  } finally {
+    clearTimeout(show)
+    clearTimeout(timeout)
+    if (probe === current) probe = null
+  }
+}
+
+dismiss.addEventListener('click', cancelCheck)
+panel.addEventListener('cancel', cancelCheck)
+direct.addEventListener('click', cancelCheck)
+retry.addEventListener('click', openWorkspace)
+window.addEventListener('pagehide', cancelCheck)
+document.addEventListener('click', event => {
+  const link = event.target.closest('a')
+  if (!link || link === direct || link.origin !== workspace || link.target ||
+      event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey ||
+      event.shiftKey || event.altKey || typeof panel.showModal !== 'function') return
+  event.preventDefault()
+  cancelCheck()
+  direct.href = link.href
+  openWorkspace()
+})

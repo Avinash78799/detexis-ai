@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; script-src 'self'; connect-src https://tuf.tailf5963e.ts.net:10000/ready; base-uri 'none'; form-action 'none'">
   <meta name="theme-color" content="#0a0920">
   <title>Detexis Shield | Website security monitoring</title>
   <meta name="description" content="See suspicious requests, review incidents and check website settings. Free, invite-only monitoring for Python applications and verified static websites.">
@@ -152,5 +152,15 @@
   <div><strong>Resources</strong><a href="https://tuf.tailf5963e.ts.net:10000/app/install">SDK guide</a><a href="https://tuf.tailf5963e.ts.net:10000/app/data">Data and retention</a><a href="#faq">FAQ</a></div>
   <div><strong>Support</strong><a href="mailto:shield.org787@gmail.com">shield.org787@gmail.com</a><a href="https://tuf.tailf5963e.ts.net:10000/app#auth">Sign in</a><a href="#top">Back to top ↑</a></div>
 </div></footer>
+<dialog id="workspace-check" aria-labelledby="check-title" aria-describedby="check-detail">
+  <button class="dismiss" type="button" aria-label="Close connection check" autofocus>×</button>
+  <img src="mark.svg" width="32" height="36" alt="">
+  <h2 id="check-title">Opening your workspace</h2>
+  <p id="check-detail" role="status">Checking the connection to Shield…</p>
+  <div class="check-actions">
+    <button type="button" id="retry" hidden>Try again</button>
+    <a id="direct">Open directly</a>
+  </div>
+</dialog>
 </body>
 </html>
