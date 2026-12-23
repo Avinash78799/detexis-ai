@@ -70,25 +70,36 @@ async function openWorkspace() {
   detail.textContent = 'Checking the connection to Shield…'
   if (panel.open) dismiss.focus()
   retry.hidden = true
-  const show = setTimeout(() => panel.showModal(), 450)
+  const show = setTimeout(() => {
+    if (probe === current && !panel.open) panel.showModal()
+  }, 450)
   const timeout = setTimeout(() => current.abort(), 6000)
+  let unavailable = false
   try {
     const response = await fetch(workspace + '/ready', {
       credentials: 'omit', cache: 'no-store', redirect: 'error', signal: current.signal
     })
+    unavailable = response.status === 503
     if (response.status !== 200 || (await response.json()).ok !== true) throw Error()
     if (probe !== current) return
     panel.close()
     location.assign(direct.href)
   } catch {
     if (probe !== current) return
-    heading.textContent = 'Workspace connection interrupted'
-    detail.textContent = navigator.onLine
-      ? 'We couldn’t reach the beta workspace. Try again in a moment or open the page directly. Your website can keep serving visitors, but monitoring may have gaps.'
-      : 'You appear to be offline. Reconnect to the internet and try again.'
+    if (!navigator.onLine) {
+      heading.textContent = 'You appear to be offline'
+      detail.textContent = 'Reconnect to the internet and try again.'
+    } else if (unavailable) {
+      heading.textContent = 'Workspace temporarily unavailable'
+      detail.textContent = 'Shield is having trouble serving requests. Try again in a moment. Your website can keep serving visitors, but monitoring may have gaps.'
+    } else {
+      heading.textContent = 'Couldn’t confirm availability'
+      detail.textContent = 'Your browser or network may have blocked the check. Open the page directly or try again. You don’t need to change browser permissions.'
+    }
     retry.hidden = false
     if (!panel.open) panel.showModal()
-    retry.focus()
+    if (navigator.onLine && !unavailable) direct.focus()
+    else retry.focus()
   } finally {
     clearTimeout(show)
     clearTimeout(timeout)
