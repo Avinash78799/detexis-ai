@@ -14,17 +14,29 @@ MAX_USER_AGENT = 512
 class ShieldMiddleware:
     """Pure ASGI middleware for FastAPI/Starlette."""
 
-    def __init__(self, app, api_url: str, api_key: str, site_salt: str, *, inspect_forms=False, **client_kwargs):
+    def __init__(self, app, api_url: str, api_key: str, site_salt: str, *, inspect_forms=False,
+                 expose_event_id=False, **client_kwargs):
         self.app = app
+        self.expose_event_id = expose_event_id is True
         self.inspect_forms = inspect_forms is True
         self.site_salt = site_salt
         self.client = ShieldClient(api_url, api_key, **client_kwargs)
+
+    def _review_context(self, context):
+        if self.expose_event_id:
+            try:
+                event_id = str(uuid.uuid4())
+                return {**context, "detexis.event_id": event_id}, event_id
+            except Exception:
+                pass  # Failure to prepare review metadata must not prevent dispatch.
+        return context, None
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
 
         start = time.perf_counter()
+        app_scope, event_id = self._review_context(scope)
         status = {"code": 500}
 
         async def send_wrapper(message):
@@ -48,14 +60,14 @@ class ShieldMiddleware:
             return message
 
         try:
-            await self.app(scope, observe if check else receive, send_wrapper)
+            await self.app(app_scope, observe if check else receive, send_wrapper)
         finally:
             try:  # telemetry must never break the host app
-                self._record(scope, status["code"], (time.perf_counter() - start) * 1000, check)
+                self._record(scope, status["code"], (time.perf_counter() - start) * 1000, check, event_id)
             except Exception:
                 pass
 
-    def _record(self, scope, code: int, latency_ms: float, check=None) -> None:
+    def _record(self, scope, code: int, latency_ms: float, check=None, event_id=None) -> None:
         user_agent = b""
         for name, value in scope.get("headers", []):
             if name.lower() == b"user-agent":
@@ -69,7 +81,7 @@ class ShieldMiddleware:
         if check and check.flagged:
             flags.append(FLAG)
         self.client.submit({
-            "event_id": str(uuid.uuid4()),
+            "event_id": event_id or str(uuid.uuid4()),
             "ts": datetime.now(timezone.utc).isoformat(),
             "ip_hash": hash_ip(client[0], self.site_salt),
             "method": scope.get("method", "GET")[:10],

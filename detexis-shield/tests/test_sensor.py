@@ -211,3 +211,55 @@ def test_wsgi_request_body_is_untouched(sink):
     assert list(response) == [b"ok"]
     response.close()
     assert body.mock_calls == []
+
+
+@pytest.mark.parametrize("enabled", [True, False, "true"])
+@pytest.mark.parametrize("framework", ["asgi", "wsgi"])
+def test_local_review_id_is_opt_in_and_not_taken_from_client_or_application(sink, enabled, framework):
+    from uuid import UUID
+
+    seen = []
+
+    def record(context):
+        seen.append(context.get("detexis.event_id"))
+        context["detexis.event_id"] = "replaced-by-app"
+        context["session"] = "private-application-state"
+
+    async def asgi(scope, receive, send):
+        record(scope)
+
+    def wsgi(environ, start_response):
+        record(environ)
+        start_response("200 OK", [])
+        return [b"ok"]
+
+    params = ("http://backend.invalid", "test-key", "site-salt")
+    for _ in range(2):
+        if framework == "asgi":
+            context = {"type": "http", "headers": [(b"detexis.event_id", b"untrusted")]}
+            app = ShieldMiddleware(asgi, *params, expose_event_id=enabled)
+            asyncio.run(app(context, None, None))
+        else:
+            context = {"HTTP_DETEXIS_EVENT_ID": "untrusted"}
+            app = ShieldWSGIMiddleware(wsgi, *params, expose_event_id=enabled)
+            assert list(app(context, lambda *a: None)) == [b"ok"]
+        event = sink.submit.call_args.args[0]
+        if enabled is True:
+            assert "detexis.event_id" not in context
+            assert seen[-1] == event["event_id"]
+        else:
+            assert seen[-1] is None
+        assert UUID(event["event_id"]).version == 4
+        assert "private-application-state" not in str(event) and "untrusted" not in str(event)
+    assert len({call.args[0]["event_id"] for call in sink.submit.call_args_list}) == 2
+
+
+def test_review_metadata_failure_preserves_wsgi_response(sink, monkeypatch):
+    def failure():
+        raise RuntimeError("UUID provider unavailable")
+
+    monkeypatch.setattr("detexis_shield.middleware.uuid.uuid4", failure)
+    app = ShieldWSGIMiddleware(lambda env, start: [b"served"], "http://backend.invalid",
+                              "key", "salt", expose_event_id=True)
+    assert list(app({}, None)) == [b"served"]
+    sink.submit.assert_not_called()

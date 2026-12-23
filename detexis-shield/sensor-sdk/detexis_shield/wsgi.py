@@ -45,6 +45,7 @@ class ShieldWSGIMiddleware(ShieldMiddleware):
 
     def __call__(self, environ, start_response):
         start = time.perf_counter()
+        environ, event_id = self._review_context(environ)
         code = 500
         recorded = False
         check = None
@@ -76,7 +77,7 @@ class ShieldWSGIMiddleware(ShieldMiddleware):
                     "query_string": environ.get("QUERY_STRING", "")[:MAX_QUERY_INPUT].encode("latin-1"),
                     "headers": [(b"user-agent", environ.get("HTTP_USER_AGENT", "")[:MAX_USER_AGENT].encode("latin-1"))],
                 }
-                self._record(scope, code, (time.perf_counter() - start) * 1000, check)
+                self._record(scope, code, (time.perf_counter() - start) * 1000, check, event_id)
             except Exception:
                 pass
 

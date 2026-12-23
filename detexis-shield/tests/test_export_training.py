@@ -278,3 +278,112 @@ def test_application_session_export_preserves_groups_without_raw_values(tmp_path
     assert rows[0]["session_id"] == rows[1]["session_id"]
     assert rows[0]["session_source"] == "application_session"
     assert session not in out.read_text()
+
+
+def test_beta_review_groups_only_reviewed_events_locally(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(Path.cwd() / "tools"))
+    import computer_review
+
+    site, _ = make_site("review-session.example.test")
+    events = [seed(site, "/catalog") for _ in range(3)]
+    group, unknown = str(uuid4()), str(uuid4())
+    sample = tmp_path / "review.json"
+    sample.write_text(json.dumps({"site_id": site, "sample_size": 2, "population_requests": 2, "requests": [
+        {"event_id": key, "label": label} for key, label in zip(events[:2], [0, 1])
+    ]}))
+    log = tmp_path / "pairs.jsonl"
+    log.write_text("".join(json.dumps(pair) + "\n" for pair in
+                           [(events[0], group), (events[1], group), (events[2], unknown)]))
+    training = tmp_path / "training.jsonl"
+
+    def command(*args, input_text):
+        assert args[:4] == ("exec", "-i", "detexis-shield-beta-api-1", "python")
+        assert group not in str(args) and unknown not in input_text
+        return subprocess.run([sys.executable, *args[4:]], check=True,
+                              env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)},
+                              input=input_text, encoding="utf-8", capture_output=True, timeout=30).stdout
+
+    monkeypatch.setattr(computer_review, "command", command)
+    monkeypatch.setattr(sys, "argv", ["computer_review.py", "--beta", "export", site, str(sample),
+                                      "first-site", str(training), "--session-log", str(log)])
+    computer_review.main()
+    data = training.read_text()
+    rows = [json.loads(line) for line in data.splitlines()]
+    assert len(rows) == 2 and {row["label"] for row in rows} == {0, 1}
+    assert {row["session_source"] for row in rows} == {"application_session"}
+    assert len({row["session_id"] for row in rows}) == 1
+    assert all(raw not in data for raw in [*events, group, unknown])
+
+
+@pytest.mark.parametrize("case", ["missing", "conflict", "token", "event", "extra", "invalid"])
+def test_review_rejects_incomplete_or_unsafe_pairs(tmp_path, monkeypatch, case):
+    monkeypatch.syspath_prepend(str(Path.cwd() / "tools"))
+    from computer_review import selected_sessions
+
+    event = str(uuid4())
+    review = json.dumps({"sample_size": 1, "population_requests": 1,
+                         "requests": [{"event_id": event, "label": 0}]})
+    pairs = {"missing": [], "conflict": [[event, str(uuid4())], [event, str(uuid4())]],
+             "token": [[event, "private-token"]], "event": [[event, event]],
+             "extra": [[event, str(uuid4()), "private-token"]], "invalid": [15]}[case]
+    log = tmp_path / "pairs.jsonl"
+    log.write_text("".join(json.dumps(pair) + "\n" for pair in pairs))
+    with pytest.raises(RuntimeError) as exc:
+        selected_sessions(review, log)
+    assert "private-token" not in str(exc.value)
+
+
+@pytest.mark.parametrize("population,label", [(20, 0), (1, None)])
+def test_session_export_refuses_partial_windows(tmp_path, monkeypatch, population, label):
+    monkeypatch.syspath_prepend(str(Path.cwd() / "tools"))
+    from computer_review import selected_sessions
+
+    review = json.dumps({"sample_size": 1, "population_requests": population,
+                         "requests": [{"event_id": str(uuid4()), "label": label}]})
+    with pytest.raises(RuntimeError, match="every request"):
+        selected_sessions(review, tmp_path / "unopened")
+
+
+def test_sdk_review_roundtrip_keeps_groups_out_of_ingest(tmp_path, monkeypatch):
+    from fastapi import FastAPI, Request
+    from fastapi.testclient import TestClient
+    from detexis_shield import ShieldMiddleware
+    from test_smoke import client
+    from unittest.mock import Mock
+    monkeypatch.syspath_prepend(str(Path.cwd() / "tools"))
+    from computer_review import selected_sessions
+
+    site, key = make_site("session-roundtrip.example.test")
+    sink = Mock()
+    monkeypatch.setattr("detexis_shield.middleware.ShieldClient", lambda *a, **kw: sink)
+    host = FastAPI()
+    pairs = []
+    groups = [str(uuid4()), str(uuid4())]
+
+    @host.get("/catalog")
+    async def catalog(request: Request):
+        pairs.append([request.scope["detexis.event_id"], groups[len(pairs) // 2]])
+        return {"ok": True}
+
+    host.add_middleware(ShieldMiddleware, api_url="http://unused.invalid",
+                        api_key=key, site_salt="fixture", expose_event_id=True)
+    start = datetime.now(timezone.utc) - timedelta(seconds=1)
+    with TestClient(host) as browser:
+        for _ in range(4):
+            assert browser.get("/catalog").json() == {"ok": True}
+    batch = [c.args[0] for c in sink.submit.call_args_list]
+    assert all(group not in json.dumps(batch) for group in groups)
+    assert client.post("/v1/events", json={"events": batch}, headers={"X-API-Key": key}).status_code == 202
+    sample = tmp_path / "review.json"
+    assert sample_review.sample(site, start, start + timedelta(minutes=2), 10, 5, sample) == (4, 4)
+    report = json.loads(sample.read_text())
+    for row in report["requests"]:
+        row["label"] = 0
+    log = tmp_path / "pairs.jsonl"
+    log.write_text("".join(json.dumps(pair) + "\n" for pair in pairs))
+    selected = selected_sessions(json.dumps(report), log)
+    out = tmp_path / "reviewed.jsonl"
+    export_training.export(site, export_training.sample_labels(report, site), "site-a", out, sessions=selected)
+    rows = [json.loads(line) for line in out.read_text().splitlines()]
+    assert len(rows) == 4 and len({row["session_id"] for row in rows}) == 2
+    assert all(group not in out.read_text() for group in groups)

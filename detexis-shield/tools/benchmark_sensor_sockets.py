@@ -209,12 +209,12 @@ def paired_clients(origin, query, samples, concurrency):
     return clients
 
 
-def measure(framework, online, samples, wsgi_server="werkzeug", concurrency=1, wsgi_threads=4, include_nested=False):
+def measure(framework, online, samples, wsgi_server="werkzeug", concurrency=1, wsgi_threads=4, include_nested=False, expose_event_id=False):
     cls = ShieldMiddleware if framework == "asgi" else ShieldWSGIMiddleware
     profiles = request_profiles(include_nested)
     with collector(online) as (backend, counts):
         def wrap(app):
-            return cls(app, backend, "synthetic-benchmark-key", "synthetic-benchmark-salt", flush_interval=.2)
+            return cls(app, backend, "synthetic-benchmark-key", "synthetic-benchmark-salt", flush_interval=.2, expose_event_id=expose_event_id)
         results = {}
         with host(framework, wrap, wsgi_server, wsgi_threads) as (origin, observed):
             for name, query in profiles.items():
@@ -243,6 +243,7 @@ def measure(framework, online, samples, wsgi_server="werkzeug", concurrency=1, w
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--expose-event-id', action='store_true', help='Measure opt-in local event ID exposure')
     parser.add_argument("--samples", type=int, default=400)
     parser.add_argument("--concurrency", type=int, default=1, help="Independent paired clients; samples apply per client")
     parser.add_argument("--output", type=Path, default=Path("sensor-socket-benchmark.json"))
@@ -262,8 +263,8 @@ def main():
     root = Path(__file__).resolve().parents[1]
     sdk = loaded_sdk_info(root)  # Check the imported package before opening listeners.
     frameworks = ("asgi","wsgi") if args.framework == "both" else (args.framework,)
-    cases = [measure(framework, online, args.samples, args.wsgi_server, args.concurrency, args.wsgi_threads, args.include_nested_profile) for framework in frameworks for online in (True,False)]
-    report = {"measurement_version":MEASUREMENT_VERSION,
+    cases = [measure(framework, online, args.samples, args.wsgi_server, args.concurrency, args.wsgi_threads, args.include_nested_profile, args.expose_event_id) for framework in frameworks for online in (True,False)]
+    report = {"measurement_version":MEASUREMENT_VERSION, "expose_event_id":args.expose_event_id,
               "request_preparation":"GET URLs/headers built once per client/path before timing; send through complete body read is timed",
               "checked_at":datetime.now(timezone.utc).isoformat(),"python":platform.python_version(),"sdk":sdk,
               "source_sha256":{str(p.relative_to(root)):hashlib.sha256(p.read_bytes()).hexdigest() for p in [Path(__file__).resolve(), *sorted((root/'sensor-sdk/detexis_shield').glob('*.py'))]},
