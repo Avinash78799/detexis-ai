@@ -126,6 +126,31 @@ def session_metrics(scores, threshold):
             "session_fpr_upper_95": upper_fpr(false_positive, count)}
 
 
+def session_preflight(rows, cross_dataset, target=.01):
+    """Check data sufficiency after the actual time split, without fitting a model."""
+    if not 0 < target <= .01:
+        raise ValueError("expected a false-positive target in (0, 0.01]")
+    fit, calibration, test, cross, audit = prepare(rows, cross_dataset)
+    # At zero false positives the Wilson upper bound is z² / (n + z²).
+    minimum = math.ceil(1.959963984540054 ** 2 * (1 - target) / target)
+    report = {"purged_session_rows": audit["purged_session_rows"],
+              "minimum_benign_sessions_at_zero_fp": minimum,
+              "training_has_both_labels": {r["label"] for r in fit} == {0, 1},
+              "splits": {}}
+    for name, part in (("calibration", calibration), ("temporal_test", test), ("cross_dataset", cross)):
+        benign = len(benign_session_scores(part, [0.] * len(part)))
+        attacks = sum(r["label"] for r in part)
+        report["splits"][name] = {
+            "attack_requests": attacks, "benign_sessions": benign,
+            "additional_benign_sessions_at_zero_fp": max(0, minimum - benign),
+            "best_possible_session_upper_95": upper_fpr(0, benign),
+        }
+    report["counts_sufficient"] = report["training_has_both_labels"] and all(
+        s["attack_requests"] > 0 and s["best_possible_session_upper_95"] <= target
+        for s in report["splits"].values())
+    return report
+
+
 def fit_url_model(x, y):
     """Increase representation of rare syntax using training features only."""
     import numpy as np

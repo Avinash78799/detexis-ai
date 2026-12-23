@@ -17,6 +17,22 @@ def records(count=100):
              "session_id": str(i), "dataset": "primary", "label": i % 2} for i in range(count)]
 
 
+def test_session_preflight_requires_both_labels_and_independent_groups():
+    primary = records(4000)
+    cross = [{**r, "dataset": "other"} for r in records(762)]
+    result = training.session_preflight(primary + cross, "other")
+    assert result["minimum_benign_sessions_at_zero_fp"] == 381
+    assert result["counts_sufficient"]
+    assert "session_id" not in json.dumps(result)
+    for r in cross:
+        r["session_id"] = "repeated"
+    result = training.session_preflight(primary + cross, "other")
+    assert not result["counts_sufficient"]
+    assert result["splits"]["cross_dataset"]["additional_benign_sessions_at_zero_fp"] == 380
+    benign = [{**r, "dataset": "other", "label": 0} for r in records(500)]
+    assert not training.session_preflight(primary + benign, "other")["counts_sufficient"]
+
+
 def test_temporal_split_has_no_session_overlap_and_purges_spanning_sessions():
     rows = records()
     rows[0]["session_id"] = rows[-1]["session_id"] = "spanning"

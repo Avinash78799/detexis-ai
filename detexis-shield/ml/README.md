@@ -11,6 +11,13 @@ See the [standalone URL feature comparison](STANDALONE.md) for the independent W
 Automatic ML alerts default to off. Controlled fixtures test pipeline mechanics and are not portfolio
 accuracy claims.
 
+Before fitting, run `python ml/check_sessions.py reviewed.jsonl --cross-dataset independent-site`
+with the actual held-out source name. Exit code 1 means the counts cannot support release.
+At the default 1% limit, calibration, temporal test and independent test each need at
+least 381 distinct sessions containing benign requests even with zero false alarms.
+Each also needs labeled attack requests. Counts alone cannot verify provenance,
+independence, representativeness or model quality. The training gates still apply.
+
 The [CSIC corpus audit](CSIC-AUDIT.md) now records a complete 97,065-request
 private-mirror diagnostic, source-normal rule-match counts and SDK observability
 collisions. Its anomalous labels are not malicious ground truth, timestamps are
