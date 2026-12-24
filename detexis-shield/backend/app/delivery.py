@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
 
-from .models import Site
+from .models import Event, Site
 
 REPORT_KEY = "last_delivery_issue"
 REPORT_WINDOW = timedelta(hours=24)
@@ -19,13 +19,24 @@ def latest_issue(site, now=None):
     return {"received_at": received, "overflow": report["overflow"], "unconfirmed": report["unconfirmed"]}
 
 
-def owner_issues(db, owner_id):
-    now = datetime.now(timezone.utc)
-    # A workspace is limited to ten sites. Never expose the complete settings.
-    sites = db.scalars(select(Site).where(Site.owner_id == owner_id).order_by(Site.id).limit(10))
+def owner_signals(db, owner_id, now=None):
+    now = now or datetime.now(timezone.utc)
+    # One indexed lookup per owned site, irrespective of queue length.
+    oldest = Event.oldest_pending_at(Site.id).correlate(Site)
+    sites = db.execute(select(Site, oldest).where(Site.owner_id == owner_id).order_by(Site.id).limit(10))
     reports = []
-    for site in sites:
+    delays = []
+    for site, pending in sites:
+        identity = {"site_id": site.id, "domain": site.domain}
         report = latest_issue(site, now)
         if report:
-            reports.append({"site_id": site.id, "domain": site.domain, **report})
-    return sorted(reports, key=lambda row: row["received_at"], reverse=True)
+            reports.append({**identity, **report})
+        if pending is not None:
+            if pending.tzinfo is None:
+                pending = pending.replace(tzinfo=timezone.utc)
+            if now - pending > timedelta(minutes=1):
+                delays.append({**identity, "oldest_pending_at": pending})
+    return {
+        "delivery_issues": sorted(reports, key=lambda row: row["received_at"], reverse=True),
+        "processing_delays": sorted(delays, key=lambda row: row["oldest_pending_at"]),
+    }

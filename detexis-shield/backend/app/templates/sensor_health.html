@@ -8,9 +8,19 @@
 <a class="skip" href="#sensor-signals">Skip to sensor signals</a><main id="content" class="analysis-shell sensor-health"><div class="page-title">
   <p class="eyebrow">Monitoring</p>
   <h1>Sensor <span>health</span></h1>
-  <p class="subtitle">{{ health.open_count }} open heartbeat gap{% if health.open_count != 1 %}s{% endif %}. Last checked <time datetime="{{ health.checked_at.isoformat() }}">{{ health.checked_at.strftime('%d %b %Y, %H:%M:%S') }} UTC</time>. This page updates when you refresh it.</p>
+  <p class="subtitle">{{ health.open_count }} open heartbeat gap{% if health.open_count != 1 %}s{% endif %}. {% if health.processing_delays %}Analysis delayed on {{ health.processing_delays|length }} website{% if health.processing_delays|length != 1 %}s{% endif %}. {% endif %}Last checked <time datetime="{{ health.checked_at.isoformat() }}">{{ health.checked_at.strftime('%d %b %Y, %H:%M:%S') }} UTC</time>. This page updates when you refresh it.</p>
 </div>
 <p><a href="/app/sensor-health">Refresh sensor health →</a></p><section id="sensor-signals" tabindex="-1" aria-labelledby="signals-heading"><h2 id="signals-heading">Your sensor signals</h2>
+{% for delay in health.processing_delays %}
+<article id="delay-{{ delay.site_id }}" class="account-card delay-report" tabindex="-1">
+  <p class="eyebrow">Analysis delayed</p>
+  <h3>{{ delay.domain }}</h3>
+  <p>Shield received requests for this site more than a minute ago that still need analysis. Incident counts and alerts may be incomplete.</p>
+  <p>Oldest waiting request received <time datetime="{{ delay.oldest_pending_at.isoformat() }}">{{ delay.oldest_pending_at.strftime('%d %b %Y, %H:%M:%S') }} UTC</time>.</p>
+  <p>Refresh this page in a minute. If the same request is still waiting, contact the Shield operator with this hostname and timestamp. Keep your sensor running.</p>
+  <a href="/app/sites/{{ delay.site_id }}#requests">Review request activity →</a>
+</article>
+{% endfor %}
 {% for report in health.delivery_issues %}
 <article id="delivery-{{ report.site_id }}" class="account-card delivery-report">
   <p class="eyebrow">DELIVERY ISSUE</p>

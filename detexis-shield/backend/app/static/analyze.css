@@ -29,6 +29,9 @@
 #sensor-signals { margin: 28px 0; scroll-margin-top: 12px }
 #sensor-signals h2:not(:first-child) { margin-top: 34px }
 .delivery-report .eyebrow { color: #8a430e }
+.delay-report { border-inline-start: 4px solid #b76012; scroll-margin-top: 108px; overflow-wrap: anywhere }
+.delay-report .eyebrow { color: #88420a }
+.delay-report time { font-weight: 650; font-variant-numeric: tabular-nums }
 .delivery-counts { background: #fff5e8; padding: 18px; border-radius: 12px; font-size: 14px }
 .delivery-counts dd { color: #803808; font-size: 28px; font-weight: 600 }
 .health-explainer.account-card { padding-block: 14px }

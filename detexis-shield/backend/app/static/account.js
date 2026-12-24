@@ -86,9 +86,11 @@ async function showWorkspace(data) {
 }
 function showEventUsage(usage) {
   const panel = node('event-usage');
-  panel.textContent = '';
   panel.hidden = !usage || !(usage.limit || usage.storage_paused);
-  if (panel.hidden) return;
+  if (panel.hidden) {
+    panel.textContent = '';
+    return;
+  }
   const left = Math.max(0, usage.limit - usage.used);
   const limited = usage.storage_paused || left < 100;
   panel.className = limited ? 'limited' : '';
@@ -100,18 +102,24 @@ function showEventUsage(usage) {
     : left === 0 ? 'Daily limit reached. New requests go unrecorded until 00:00 UTC.'
     : limited ? 'Only ' + left + ' left. Larger batches may be lost until 00:00 UTC.'
     : 'Shared across websites. Resets at 00:00 UTC.';
-  panel.textContent = counts + detail;
+  if (panel.textContent !== counts + detail) panel.textContent = counts + detail;
 }
-async function refreshAttention() {
+function canUpdateAlerts() {
+  return csrf && !changingPassword && !document.hidden && node('auto-alerts').checked &&
+    !node('attention-items').contains(document.activeElement);
+}
+async function refreshAttention(background = false) {
   const request = ++attentionRequest;
   const list = node('attention-items');
   const status = node('attention-status');
   const button = node('refresh-attention');
-  status.textContent = list.children.length ? 'Refreshing the alerts shown below…' : 'Checking for open alerts…';
-  button.disabled = true;
+  if (!background) {
+    status.textContent = list.children.length ? 'Refreshing the alerts shown below…' : 'Checking for open alerts…';
+    button.disabled = true;
+  }
   try {
     const signals = await api('attention');
-    if (request !== attentionRequest) return;
+    if (request !== attentionRequest || (background && !canUpdateAlerts())) return;
     showEventUsage(signals.event_usage);
     const items = [];
     function add(label, href) {
@@ -129,17 +137,23 @@ async function refreshAttention() {
     for (const gap of signals.gaps) {
       add('Heartbeat overdue on ' + gap.domain, '/app/sensor-health#gap-' + encodeURIComponent(gap.id));
     }
+    for (const delay of signals.processing_delays || []) {
+      add('Analysis delayed on ' + delay.domain, '/app/sensor-health#delay-' + encodeURIComponent(delay.site_id));
+    }
     for (const report of signals.delivery_issues || []) {
       add('Delivery issue on ' + report.domain, '/app/sensor-health#delivery-' + encodeURIComponent(report.site_id));
     }
     if (signals.more_incidents) add('View the full incident inbox', '/app/inbox');
     if (signals.more_gaps) add('View all sensor signals', '/app/sensor-health');
-    list.replaceChildren(...items);
-    status.textContent = list.children.length
+    const unchanged = background && items.length === list.children.length &&
+      items.every((item, i) => item.isEqualNode(list.children[i]));
+    if (!unchanged) list.replaceChildren(...items);
+    const message = list.children.length
       ? 'Review high-priority incidents and sensor issues.'
-      : 'No open high-priority incidents, heartbeat gaps or recent delivery reports.';
+      : 'No open high-priority incidents, heartbeat gaps, analysis delays or recent delivery reports.';
+    if (status.textContent !== message) status.textContent = message;
   } catch (error) {
-    if (request !== attentionRequest) return;
+    if (request !== attentionRequest || (background && !canUpdateAlerts() && ![401, 403].includes(error.status))) return;
     showEventUsage(null);
     if (error.status === 401 || error.status === 403) {
       list.replaceChildren();
@@ -662,7 +676,10 @@ function showInstallation(domain, siteId, credentials) {
   node('installation').hidden = false;
   return heading;
 }
-node('refresh-attention').addEventListener('click', refreshAttention);
+node('refresh-attention').addEventListener('click', () => refreshAttention());
+window.setInterval?.(() => {
+  if (canUpdateAlerts() && !node('refresh-attention').disabled) refreshAttention(true);
+}, 60000);
 node('dismiss-recovery-code').addEventListener('click', () => {
   clearRecoveryCode();
   node('sites-heading').focus();

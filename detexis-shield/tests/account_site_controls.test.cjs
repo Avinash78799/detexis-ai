@@ -8,6 +8,7 @@ const settled = () => new Promise(resolve => setImmediate(resolve));
 async function workspace(handler, attention = () => ({incidents:[], gaps:[]}),
   sites = [{id:'a',domain:'first.example'}, {id:'b',domain:'second.example'}]) {
   const nodes = new Map(), created = [], calls = [];
+  let tick;
   function element() {
     return {children:[], attrs:{}, handlers:{}, textContent:'', disabled:false,
       classList:{add(){},remove(){}}, scrollIntoView(){}, querySelectorAll:()=>[], focus(){this.focused = true;},
@@ -27,7 +28,7 @@ async function workspace(handler, attention = () => ({incidents:[], gaps:[]}),
     }},
     location:{protocol:'https:', search:'', origin:'https://localhost:8443'}, URLSearchParams,
     FormData:class { *[Symbol.iterator]() {} },
-    window:{addEventListener(){}, shieldApi:async (path,body) => {
+    window:{addEventListener(){}, setInterval(fn, ms) { assert.equal(ms, 60000); tick = fn; }, shieldApi:async (path,body) => {
       calls.push({path,body});
       if (path === 'session') return {csrf_token:'fixture', email:'fixture@example.test'};
       if (path === 'sites' && !body) return sites;
@@ -36,8 +37,34 @@ async function workspace(handler, attention = () => ({incidents:[], gaps:[]}),
     }},
   });
   await settled();
-  return {get, created, calls, named:name=>created.find(e=>e.attrs['aria-label'] === name)};
+  return {get, created, calls, tick, named:name=>created.find(e=>e.attrs['aria-label'] === name)};
 }
+
+test('periodic checks respect paused refresh and focused alerts, then clear a resolved delay', async () => {
+  let count = 0;
+  const app = await workspace(() => ({}), () => ({
+    incidents:[], gaps:[], processing_delays: ++count === 2 ? [{site_id:'a',domain:'first.example'}] : []
+  }));
+  const list = app.get('attention-items');
+  const control = app.get('auto-alerts');
+  control.checked = false;
+  app.tick();
+  assert.equal(count, 1);
+  control.checked = true;
+  list.contains = () => false;
+  app.tick();
+  await settled();
+  const link = list.children[0].children[0];
+  assert.equal(link.href, '/app/sensor-health#delay-a');
+  assert.equal(link.textContent, 'Analysis delayed on first.example');
+  list.contains = () => true;
+  app.tick();
+  assert.equal(count, 2);
+  list.contains = () => false;
+  app.tick();
+  await settled();
+  assert.equal(list.children.length, 0);
+});
 
 test('a scan refused after proof expiry offers verification in place', async () => {
   const app = await workspace(path => {

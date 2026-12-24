@@ -186,3 +186,61 @@ def test_delivery_headers_reject_invalid_counts_without_echo_or_state_change():
         assert client.post("/v1/heartbeat", headers={"X-Shield-Unconfirmed": "1"}).status_code == 401
         with SessionLocal() as db:
             assert db.get(Site, site).last_heartbeat is None
+
+
+def test_analysis_delay_is_scoped_to_each_site_and_clears_when_processed():
+    from app.models import Event
+    from test_pipeline import seed
+
+    now = datetime.now(timezone.utc)
+    with TestClient(app, base_url="https://testserver") as a, TestClient(app, base_url="https://testserver") as b:
+        headers = register(a, "delay-owner")
+        other_headers = register(b, "delay-foreign")
+
+        def add(browser, auth, domain):
+            return browser.post("/app/api/sites", headers=auth, json={"domain": domain}).json()
+
+        first = add(a, headers, "pending.example")
+        second = add(a, headers, "older.example")
+        quiet = add(a, headers, "normal.example")
+        foreign = add(b, other_headers, "private-delay.example")
+        seed(foreign["id"], "/private", received_at=now - timedelta(hours=4))
+        seed(first["id"], "/old-request", received_at=now - timedelta(minutes=3))
+        seed(first["id"], "/new", received_at=now, processed_at=now)
+        seed(second["id"], "/oldest", received_at=now - timedelta(hours=1))
+        seed(second["id"], "/also-late", received_at=now - timedelta(minutes=5))
+        seed(quiet["id"], "/ok", received_at=now - timedelta(hours=3), processed_at=now)
+        seed(quiet["id"], "/fresh", received_at=now)
+        assert a.post("/v1/heartbeat", headers={"X-API-Key": first["api_key"]}).status_code == 200
+        attention = a.get("/app/api/attention").json()
+        health = a.get("/app/api/sensor-health").json()
+        assert not health["open_count"] and not attention["incidents"]
+        assert health["processing_delays"] == attention["processing_delays"]
+        delays = health["processing_delays"]
+        assert [r["site_id"] for r in delays] == [second["id"], first["id"]]
+        assert set(delays[0]) == {"site_id", "domain", "oldest_pending_at"}
+        assert datetime.fromisoformat(delays[0]["oldest_pending_at"].replace("Z", "+00:00")) == now - timedelta(hours=1)
+        page = a.get("/app/sensor-health").text
+        assert f'id="delay-{first["id"]}"' in page and "Analysis delayed" in page
+        assert "private-delay.example" not in page and "/old-request" not in page
+        assert [r["domain"] for r in b.get("/app/api/attention").json()["processing_delays"]] == ["private-delay.example"]
+        with SessionLocal() as db:
+            db.query(Event).filter(Event.site_id.in_([first["id"], second["id"]])).update({"processed_at": now})
+            db.commit()
+        assert a.get("/app/api/attention").json()["processing_delays"] == []
+        assert "Analysis delayed" not in a.get("/app/sensor-health").text
+
+
+def test_delay_uses_receipt_time_and_strict_one_minute_grace():
+    from app.delivery import owner_signals
+    from test_pipeline import seed
+
+    with TestClient(app, base_url="https://testserver") as browser:
+        headers = register(browser, "delay-boundary")
+        site = browser.post("/app/api/sites", headers=headers, json={"domain": "boundary.example"}).json()
+        now = datetime.now(timezone.utc)
+        seed(site["id"], "/time", received_at=now - timedelta(minutes=1), ts=(now - timedelta(days=1)).isoformat())
+        with SessionLocal() as db:
+            owner_id = db.get(Site, site["id"]).owner_id
+            assert owner_signals(db, owner_id, now)["processing_delays"] == []
+            assert len(owner_signals(db, owner_id, now + timedelta(microseconds=1))["processing_delays"]) == 1
