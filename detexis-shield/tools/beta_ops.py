@@ -1,6 +1,6 @@
 """Check the invite-only beta or take and rehearse a private PostgreSQL backup."""
 import argparse
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import hashlib
 from http.client import HTTPException, HTTPSConnection
 import json
@@ -62,7 +62,7 @@ def database():
     return hashlib.sha256(source.encode()).hexdigest(), source.split("|")[1], image
 
 
-def backup(folder):
+def backup(folder, *, scheduled=False):
     folder = folder.resolve()
     if folder.is_relative_to(ROOT.parent):
         raise RuntimeError("Choose a private backup directory outside the repository.")
@@ -76,17 +76,15 @@ def backup(folder):
             or proof["browser_sessions_restored"] or database()[0] != source):
         raise RuntimeError("Restore check failed or the beta database changed. No receipt written.")
     receipt = {"project": PROJECT, "source": source, "migration": revision, "sha256": proof["sha256"]}
+    if scheduled:
+        receipt["scheduled_archive"] = path.name
     with path.with_suffix(".verified.json").open("x", encoding="ascii") as out:
         json.dump(receipt, out)
     return {**result, "restored": True, "migration": revision, "browser_sessions_restored": 0}
 
 
-def backup_age(folder, source, now):
+def verified_age(path, source, now):
     # Derive the snapshot age from the dump name, never from the last copy time.
-    candidates = sorted(folder.glob("shield-*.dump"), reverse=True)
-    if not candidates:
-        raise RuntimeError("No beta backup found. Run the backup command.")
-    path = candidates[0]
     match = ARCHIVE.fullmatch(path.name)
     if not match:
         raise RuntimeError("Unrecognized beta archive name. Check the backup directory.")
@@ -102,10 +100,74 @@ def backup_age(folder, source, now):
                 raise ValueError
     except (ValueError, OSError):
         raise RuntimeError("Latest backup has no matching restore receipt or checksum. Inspect it and back up again.") from None
-    age = (now - created).total_seconds()
+    return (now - created).total_seconds(), receipt
+
+
+def backup_age(folder, source, now):
+    candidates = sorted(folder.glob("shield-*.dump"), reverse=True)
+    if not candidates:
+        raise RuntimeError("No beta backup found. Run the backup command.")
+    age, _ = verified_age(candidates[0], source, now)
     if age < 0 or age > 86400:
         raise RuntimeError("Latest verified backup is older than 24 hours or dated in the future.")
     return int(age)
+
+
+def expire_scheduled(folder, source, now, current):
+    """Rotate only intact scheduled sets from this cluster after a verified restore."""
+    expired = 0
+    cutoff = (now - timedelta(days=7)).strftime("%Y%m%dT%H%M%SZ")
+    for path in folder.glob("shield-*.dump"):
+        match = ARCHIVE.fullmatch(path.name)
+        if path == current or not match or match[1] > cutoff:
+            continue
+        receipt = path.with_suffix(".verified.json")
+        files = (path, path.with_suffix(".dump.sha256"), receipt)
+        if any(p.is_symlink() or not p.is_file() or p.resolve().parent != folder for p in files):
+            continue
+        try:
+            # Avoid rehashing unrelated manual archives during rotation.
+            marker = json.loads(receipt.read_text(encoding="ascii"))
+            if not isinstance(marker, dict) or marker.get("scheduled_archive") != path.name:
+                continue
+            age, checked = verified_age(path, source, now)
+        except (ValueError, OSError, RuntimeError):
+            continue
+        if age >= 7 * 86400 and checked.get("scheduled_archive") == path.name:
+            for item in files:
+                item.unlink()
+            expired += 1
+    return expired
+
+
+def scheduled_backup(folder):
+    folder = folder.resolve()
+    if folder.is_relative_to(ROOT.parent):
+        raise RuntimeError("Choose a private backup directory outside the repository.")
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    source, _, _ = database()
+    latest = max(folder.glob("shield-*.dump"), default=None)
+    now = datetime.now(timezone.utc)
+    if latest:
+        age, _ = verified_age(latest, source, now)
+        if age < 0:
+            raise RuntimeError("Check the computer clock and latest archive date.")
+        if age < 18 * 3600:
+            return {"created": False, "verified_backup_age_seconds": int(age),
+                    "expired": expire_scheduled(folder, source, now, latest)}
+    # Rehearsal needs room for both a dump and a separate PostgreSQL instance.
+    size = int(compose("exec", "-T", "db", "psql", "-XqAt", "-U", "detexis", "-d", "detexis",
+                       "-c", "SELECT pg_database_size(current_database())"))
+    if size <= 0 or min(shutil.disk_usage(p).free for p in (ROOT, folder)) < 2048 * MIB + 3 * size:
+        raise RuntimeError("Insufficient free space for an automatic backup and restore.")
+    result = backup(folder, scheduled=True)
+    current = Path(result["backup"])
+    now = datetime.now(timezone.utc)
+    age, receipt = verified_age(current, source, now)
+    if not 0 <= age < 3600 or receipt.get("scheduled_archive") != current.name:
+        raise RuntimeError("New verified snapshot could not be confirmed. Rotation skipped.")
+    return {"created": True, "restored": True, "bytes": result["bytes"],
+            "expired": expire_scheduled(folder, source, now, current)}
 
 
 def service_problems(rows):
@@ -229,15 +291,17 @@ def resume(folder, host):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("backup", "check", "resume"))
+    parser.add_argument("action", choices=("backup", "scheduled-backup", "check", "resume"))
     parser.add_argument("--backup-dir", type=Path, default=DEFAULT_DIR)
     parser.add_argument("--host", help="Funnel hostname without port or path, required for check and resume")
     args = parser.parse_args()
-    if bool(args.host) != (args.action != "backup"):
+    if bool(args.host) != (args.action in ("check", "resume")):
         parser.error("Use --host with check and resume only.")
     try:
         if args.action == "backup":
             report = backup(args.backup_dir)
+        elif args.action == "scheduled-backup":
+            report = scheduled_backup(args.backup_dir)
         else:
             action = resume if args.action == "resume" else check
             report = action(args.backup_dir, args.host)

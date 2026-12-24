@@ -222,3 +222,72 @@ def test_https_check_uses_direct_requests_and_fails_closed(ops, monkeypatch, bad
             ops.entry_check("a.b.ts.net")
     else:
         ops.entry_check("a.b.ts.net")
+
+
+def test_scheduled_retention_protects_manual_foreign_and_incomplete_sets(ops, tmp_path):
+    now = datetime(2026, 12, 24, 12, tzinfo=timezone.utc)
+
+    def archive(day, index, source="beta", scheduled=True):
+        path = tmp_path / (f"shield-202612{day:02}T120000Z-" + f"{index:032x}" + ".dump")
+        path.write_bytes(b"PGDMP-test")
+        checksum = hashlib.sha256(path.read_bytes()).hexdigest()
+        path.with_suffix(".dump.sha256").write_text(checksum)
+        receipt = dict(project=ops.PROJECT, source=source, sha256=checksum)
+        if scheduled:
+            receipt["scheduled_archive"] = path.name
+        path.with_suffix(".verified.json").write_text(json.dumps(receipt))
+        return path
+
+    current = archive(24, 0)
+    expired = archive(17, 1)
+    manual = archive(10, 2, scheduled=False)
+    foreign = archive(10, 3, source="another cluster")
+    damaged = archive(10, 4)
+    damaged.write_bytes(b"damaged")
+    incomplete = archive(10, 5)
+    incomplete.with_suffix(".dump.sha256").unlink()
+    fresh = archive(18, 6)
+    untouched = {p: p.read_bytes() for p in tmp_path.iterdir() if not p.name.startswith(expired.stem)}
+    assert ops.expire_scheduled(tmp_path.resolve(), "beta", now, current) == 1
+    assert not list(tmp_path.glob(expired.stem + "*"))
+    assert all(p.exists() for p in [manual, foreign, damaged, incomplete, fresh, current])
+    assert untouched == {p: p.read_bytes() for p in tmp_path.iterdir()}
+
+
+@pytest.mark.parametrize("case", ["fresh", "due", "clock", "low_disk", "restore_failed", "new_cluster"])
+def test_automatic_backup_only_rotates_after_new_receipt(ops, monkeypatch, tmp_path, case):
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    monkeypatch.setattr(ops, "database", lambda: ("beta", "0012", "image"))
+    monkeypatch.setattr(ops, "compose", lambda *args: "1000000")
+    free = (2048 if case == "low_disk" else 4096) * ops.MIB
+    monkeypatch.setattr(ops.shutil, "disk_usage", lambda p: SimpleNamespace(free=free))
+    calls = []
+    def write(when, source):
+        path = tmp_path / ("shield-" + when.strftime("%Y%m%dT%H%M%SZ") + "-" + "b"*32 + ".dump")
+        path.write_bytes(b"PGDMPsynthetic")
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        path.with_suffix(".dump.sha256").write_text(digest)
+        path.with_suffix(".verified.json").write_text(json.dumps(dict(
+            source=source, project=ops.PROJECT, scheduled_archive=path.name, sha256=digest)))
+        return path
+    previous = write(now - timedelta(hours={"fresh": 1, "clock": -1}.get(case, 180)), "beta")
+    def create(folder, *, scheduled):
+        assert scheduled and folder == tmp_path.resolve()
+        calls.append("created")
+        if case == "restore_failed":
+            raise RuntimeError("failed restore")
+        path = write(now, "different" if case == "new_cluster" else "beta")
+        return {"backup": str(path), "bytes": 14}
+    monkeypatch.setattr(ops, "backup", create)
+    if case == "fresh":
+        old = write(now - timedelta(days=8), "beta")
+        result = ops.scheduled_backup(tmp_path)
+        assert not result["created"] and result["expired"] == 1 and not old.exists()
+    elif case == "due":
+        result = ops.scheduled_backup(tmp_path)
+        assert result["restored"] and result["expired"] == 1
+    else:
+        with pytest.raises(RuntimeError):
+            ops.scheduled_backup(tmp_path)
+    assert previous.exists() == (case != "due")
+    assert bool(calls) == (case in ("due", "restore_failed", "new_cluster"))

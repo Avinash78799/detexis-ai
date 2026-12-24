@@ -66,8 +66,9 @@ $funnelHost = Read-Host 'Beta Funnel hostname'
 python tools/beta_ops.py check --host $funnelHost
 ```
 
-Run `backup` before upgrades and daily while hosting participants. Run
-`check` before sending invitations and after restarts. Both are manual.
+Run `backup` before upgrades and daily while hosting participants unless the
+Windows schedule below is active. Run `check` before sending invitations
+and after restarts.
 Exit code 0 means the requested checks passed, 1 indicates issues in the
 JSON report, and 2 means the command could not complete. Resolve any
 issues before expanding the pilot.
@@ -97,8 +98,47 @@ These files contain sensitive data and are **unencrypted**. A receipt
 records a local rehearsal. Anyone who can write all three files can
 replace them. Restrict directory access, keep an encrypted copy off the
 host and verify the copy using [the recovery guide](BACKUP-RESTORE.md).
-Store the installation secrets separately. The commands never expire
-archives automatically. Include them in your retention and deletion policy.
+Store the installation secrets separately. Manual archives never expire
+automatically. Include them in your retention and deletion policy.
+
+## Scheduled Windows backups
+
+Run the installer once from the Shield checkout under the Windows account
+that runs Docker Desktop. The task uses the selected Python installation
+and the checkout directly. Keep both in trusted locations and check the
+task after moving or updating them. Do not register it on an untrusted branch.
+
+```powershell
+$pythonw = python -c "from pathlib import Path; import sys; print(Path(sys.executable).with_name('pythonw.exe'))"
+& .\tools\install_beta_backup.ps1 -Python $pythonw
+$name = 'Detexis Shield - verified beta backup'
+Get-ScheduledTaskInfo -TaskName $name
+```
+
+The task runs with limited rights while the owner is signed in. It checks
+every two hours and catches up after a missed run. It cannot start Docker,
+restart Shield, publish services, or upload archives. It uses the default
+private backup folder. A valid manual or automatic backup less than 18 hours
+old counts as fresh. Otherwise it checks disk space, creates a new dump,
+verifies its digest and performs an isolated restore. Only a successful
+verification permits rotation. The task expires complete scheduled sets aged
+seven days or more from the same cluster and schema revision. Offline time,
+failed checks and upgrades can delay expiry. Manually review old revisions,
+foreign sets, partial files and damaged archives. Never assume deletion of
+a live account removed its backup copies.
+
+When the task returns to Ready, check LastTaskResult. Zero means success,
+including a verified fresh backup. For a failure, run
+`python tools/beta_ops.py scheduled-backup` in a terminal for diagnostics.
+If the latest archive is invalid, preserve it for investigation, confirm
+the database identity and clock, and run a manual verified backup.
+After correcting the issue, check the scheduled task again.
+
+To disable future runs, use
+`Disable-ScheduledTask -TaskName 'Detexis Shield - verified beta backup'`.
+This leaves stored backups untouched. Use `Enable-ScheduledTask` with
+the same name to resume. Keep a separate encrypted off-device copy for
+disk failure or loss of the computer.
 
 ## Invite a participant
 
