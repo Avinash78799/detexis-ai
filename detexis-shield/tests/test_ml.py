@@ -23,14 +23,37 @@ def test_session_preflight_requires_both_labels_and_independent_groups():
     result = training.session_preflight(primary + cross, "other")
     assert result["minimum_benign_sessions_at_zero_fp"] == 381
     assert result["counts_sufficient"]
+    assert result["splits"]["cross_dataset"]["attack_sessions"] == 381
     assert "session_id" not in json.dumps(result)
     for r in cross:
         r["session_id"] = "repeated"
     result = training.session_preflight(primary + cross, "other")
     assert not result["counts_sufficient"]
+    assert result["splits"]["cross_dataset"]["attack_sessions"] == 1
     assert result["splits"]["cross_dataset"]["additional_benign_sessions_at_zero_fp"] == 380
     benign = [{**r, "dataset": "other", "label": 0} for r in records(500)]
     assert not training.session_preflight(primary + benign, "other")["counts_sufficient"]
+
+
+def test_relabelled_shield_session_cannot_enter_holdout_or_supplement():
+    rows = records()
+    rows[0].update(session_source="application_session", provenance="operator-reviewed site telemetry")
+    copied = dict(rows[0], dataset="other", path="/different")
+    with pytest.raises(ValueError, match="multiple dataset names"):
+        training.session_preflight(rows + [copied], "other")
+    with pytest.raises(ValueError, match="multiple dataset names"):
+        training.supplemental_vectors(rows, [copied])
+
+
+def test_attack_recall_counts_distinct_sessions_and_only_attack_hits():
+    rows = records(4)
+    rows[0]["session_id"] = rows[1]["session_id"]
+    rows.append(dict(rows[3]))
+    # A benign alert and a score exactly at cutoff cannot rescue a missed attack.
+    result = training.attack_session_metrics(rows, [.99, .5, .1, .8, .9], .5)
+    assert result == {"attack_sessions": 2, "detected_attack_sessions": 1,
+                      "attack_session_recall": .5}
+    assert training.attack_session_metrics(rows[:1], [.99], .5)["attack_session_recall"] is None
 
 
 def test_temporal_split_has_no_session_overlap_and_purges_spanning_sessions():

@@ -22,9 +22,19 @@ def timestamp(value):
     return parsed.astimezone(timezone.utc)
 
 
+def check_application_session(row, sources):
+    # Shield's exported session hashes already include the site identity.
+    # Public datasets may legitimately reuse locally numbered sessions.
+    if row.get("session_source") == "application_session":
+        key = row["session_id"]
+        if sources.setdefault(key, row["dataset"]) != row["dataset"]:
+            raise ValueError("same application session appears under multiple dataset names")
+
+
 def prepare(rows, held_out_dataset, names=NAMES):
     if not rows or not held_out_dataset:
         raise ValueError("request records and a separate cross-dataset holdout are required")
+    sources = {}
     for row in rows:
         if type(row["label"]) is not int or row["label"] not in (0, 1) or not row["session_id"] or not row["dataset"]:
             raise ValueError("label, session_id and dataset provenance are required")
@@ -32,6 +42,7 @@ def prepare(rows, held_out_dataset, names=NAMES):
                 row.get("provenance") == "operator-reviewed site telemetry"
                 and row.get("session_source") != "application_session"):
             raise ValueError("daily IP groups cannot validate application sessions")
+        check_application_session(row, sources)
         row["_time"] = timestamp(row["ts"])
         features = extract_features(row["path"], row["query_redacted"])
         row["_x"] = vector(features, names, row["path"], row["query_redacted"])
@@ -108,14 +119,25 @@ def choose_threshold(labels, probabilities, target):
     raise ValueError("insufficient benign calibration evidence for target FPR")
 
 
-def benign_session_scores(rows, probabilities):
+def session_maxima(rows, probabilities, wanted_label):
     labels, probabilities = checked_scores((row["label"] for row in rows), probabilities)
     maxima = {}
     for row, label, score in zip(rows, labels, probabilities):
-        if label == 0:
+        if label == wanted_label:
             key = (row["dataset"], row["session_id"])
             maxima[key] = max(maxima.get(key, 0), score)
     return list(maxima.values())
+
+
+def benign_session_scores(rows, probabilities):
+    return session_maxima(rows, probabilities, 0)
+
+
+def attack_session_metrics(rows, probabilities, threshold):
+    scores = session_maxima(rows, probabilities, 1)
+    detected = sum(score > threshold for score in scores)
+    return {"attack_sessions": len(scores), "detected_attack_sessions": detected,
+            "attack_session_recall": detected / len(scores) if scores else None}
 
 
 def session_metrics(scores, threshold):
@@ -142,6 +164,7 @@ def session_preflight(rows, cross_dataset, target=.01):
         attacks = sum(r["label"] for r in part)
         report["splits"][name] = {
             "attack_requests": attacks, "benign_sessions": benign,
+            "attack_sessions": len({(r["dataset"], r["session_id"]) for r in part if r["label"]}),
             "additional_benign_sessions_at_zero_fp": max(0, minimum - benign),
             "best_possible_session_upper_95": upper_fpr(0, benign),
         }
@@ -180,8 +203,12 @@ def supplemental_vectors(rows, supplemental):
     """Keep supplemental records out of all release metrics and remove repeated inputs."""
     reserved = {(r["path"], r["query_redacted"]) for r in rows}
     existing = {r["dataset"] for r in rows}
+    sources = {}
+    for row in rows:
+        check_application_session(row, sources)
     labels = {}
     for record in supplemental:
+        check_application_session(record, sources)
         pair = record["path"], record["query_redacted"]
         label = record["label"]
         if not record["dataset"] or record["dataset"] in existing:
@@ -252,6 +279,7 @@ def train(rows, output, cross_dataset, target_fpr=.01, model_kind="logistic", mi
         evaluations[name] = {
             **metrics([r["label"] for r in partition], probabilities, threshold),
             **session_metrics(benign_session_scores(partition, probabilities), threshold),
+            **attack_session_metrics(partition, probabilities, threshold),
         }
     validated = all(m["fpr_upper_95"] <= target_fpr and m["session_fpr_upper_95"] <= target_fpr
                     and m["recall"] is not None and m["recall"] >= min_recall for m in evaluations.values())

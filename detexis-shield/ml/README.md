@@ -18,6 +18,18 @@ least 381 distinct sessions containing benign requests even with zero false alar
 Each also needs labeled attack requests. Counts alone cannot verify provenance,
 independence, representativeness or model quality. The training gates still apply.
 
+Preflight reports distinct attack sessions alongside request counts. The training
+report counts a session as detected only when a labeled attack request exceeds
+the threshold. A benign alert in that same session still counts toward session
+false positives. Attack session recall is diagnostic and is undefined when there
+are no attacks. It supplements the existing request recall requirement.
+
+Keep one dataset name per site across exports. Shield session hashes include
+the site identity, so training rejects a repeated application session under a
+different dataset name, including in the supplement. Preserve the session
+fields when merging exports. This check cannot detect unrelated sessions from
+the same site or establish independence of external datasets.
+
 The [CSIC corpus audit](CSIC-AUDIT.md) now records a complete 97,065-request
 private-mirror diagnostic, source-normal rule-match counts and SDK observability
 collisions. Its anomalous labels are not malicious ground truth, timestamps are
