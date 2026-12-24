@@ -1,7 +1,7 @@
 {%- set scan_only = site.settings.get('scan_only') -%}
 {% if scan_only -%}
 <section class="summary scan-summary">
-  <article><span>Domain verification</span><strong>{{ verification_status }}</strong>{% if workspace_url %}<small><a href="{{ workspace_url }}#sites">Manage domain scans</a></small>{% endif %}</article>
+  <article><span>Domain verification</span><strong>{{ verification_status }}</strong>{% if workspace_url %}<small><a href="{{ workspace_url }}#scan-{{ site.id }}">Manage domain scans</a></small>{% endif %}</article>
   <article><span>Recent scans</span><strong>{{ scans|length }}</strong><small>Showing the latest five</small></article>
 </section>
 {% include "domain_scans.html" %}
@@ -9,7 +9,7 @@
 <section class="summary">
   <article><span>Sensor heartbeat</span><strong>{{ sensor_status }}</strong><small>Last received: {{ site.last_heartbeat | utc_stamp if site.last_heartbeat else 'never' }}</small></article>
   <article><span>Recent incidents</span><strong>{{ incidents|length }} <small>shown</small></strong></article>
-  <article><span>Domain verification</span><strong>{{ verification_status }}</strong></article>
+  <article><span>Domain verification</span><strong>{{ verification_status }}</strong>{% if workspace_url %}<small><a href="{{ workspace_url }}#scan-{{ site.id }}">Manage domain scans</a></small>{% endif %}</article>
   <article><span>In-app alerts</span><strong>{% if workspace_url %}<a href="/app/inbox">Review incident inbox</a>{% else %}<a href="#incidents">Review incidents here</a>{% endif %}</strong><small>Latest external alert: {{ external_delivery }}</small></article>
 </section>
 {% if events %}

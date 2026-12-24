@@ -75,7 +75,8 @@ async function showWorkspace(data) {
   node('owner-email').textContent = data.email;
   showRecoveryCode(data.recovery_code);
   refreshAttention();
-  await refreshSites();
+  const scanTarget = /^#scan-([0-9a-f-]+)$/.exec(location.hash);
+  await refreshSites(scanTarget && !data.recovery_code ? scanTarget[1] : undefined);
   const params = new URLSearchParams(location.search);
   if (params.get('join') === '1') window.history.replaceState(null, '', '/app');
   const next = params.get('next');
@@ -343,6 +344,9 @@ async function refreshSites(verifySiteId) {
   if (request !== sitesRequest) return;
   node('sites-status').textContent = sites.length ? sites.length + (sites.length === 1 ? ' website in your workspace' : ' websites in your workspace') : '';
   node('sites').replaceChildren();
+  if (verifySiteId && !sites.some(site => site.id === verifySiteId)) {
+    node('sites-status').textContent = 'The requested website is unavailable in this workspace.';
+  }
   if (!sites.length) {
     const empty = document.createElement('div'); empty.className = 'site-empty';
     const title = document.createElement('h3'); title.textContent = 'Start with one website.';
@@ -597,6 +601,25 @@ async function refreshSites(verifySiteId) {
       publishedFile.setAttribute('aria-label', `Open the public proof file for ${site.domain} (new tab)`);
       const publishedFileRow = document.createElement('p');
       publishedFileRow.append(publishedFile);
+      const help = document.createElement('details');
+      const summary = document.createElement('summary');
+      summary.textContent = 'Publish a verification file or fix a 404';
+      const steps = document.createElement('ol');
+      const guidance = [
+        'Download the proof and place detexis-shield.txt inside a folder named .well-known at the root of the published site.',
+        'Using Vite? Save it as public/.well-known/detexis-shield.txt and rebuild. Check that the file appears in dist/.well-known/ before publishing.',
+      ];
+      if (site.domain.endsWith('.netlify.app')) {
+        guidance.push('Using Netlify Drop? Upload the entire rebuilt site folder (usually dist) to the existing Netlify project for ' + site.domain + '. Include all site files so the deployment keeps your pages.');
+      }
+      guidance.push('Open the public proof file above. It should show only the proof value. A 404 means the file is missing at that address. If you see your homepage, check redirects and single-page app rewrites.',
+        'Once the value matches, choose Confirm published proof. Keep the file in future deployments for rechecks. Never publish a sensor key or salt.');
+      for (const text of guidance) {
+        const item = document.createElement('li');
+        item.textContent = text;
+        steps.append(item);
+      }
+      help.append(summary, steps);
       const proof = document.createElement('pre'); proof.hidden = true;
       proof.tabIndex = 0;
       proof.setAttribute('role', 'region');
@@ -647,7 +670,7 @@ async function refreshSites(verifySiteId) {
         verificationPanel.replaceChildren(status);
         verify.focus();
       }));
-      verificationPanel.append(instructions, generate, confirmOwnership, publishedFileRow, proof, download);
+      verificationPanel.append(instructions, generate, confirmOwnership, publishedFileRow, proof, download, help);
     }
     const verifyNow = site.id === verifySiteId;
     if (!site.verified) showVerification(verifyNow);

@@ -6,7 +6,7 @@ const {join} = require('node:path');
 const settled = () => new Promise(resolve => setImmediate(resolve));
 
 async function workspace(handler, attention = () => ({incidents:[], gaps:[]}),
-  sites = [{id:'a',domain:'first.example'}, {id:'b',domain:'second.example'}]) {
+  sites = [{id:'a',domain:'first.example'}, {id:'b',domain:'second.example'}], hash = '') {
   const nodes = new Map(), created = [], calls = [];
   let tick;
   function element() {
@@ -26,7 +26,7 @@ async function workspace(handler, attention = () => ({incidents:[], gaps:[]}),
     document:{getElementById:get, querySelector:get, createElement:()=>{
       const item = element(); created.push(item); return item;
     }},
-    location:{protocol:'https:', search:'', origin:'https://localhost:8443'}, URLSearchParams,
+    location:{protocol:'https:', search:'', hash, origin:'https://localhost:8443'}, URLSearchParams,
     FormData:class { *[Symbol.iterator]() {} },
     window:{addEventListener(){}, setInterval(fn, ms) { assert.equal(ms, 60000); tick = fn; }, shieldApi:async (path,body) => {
       calls.push({path,body});
@@ -39,6 +39,21 @@ async function workspace(handler, attention = () => ({incidents:[], gaps:[]}),
   await settled();
   return {get, created, calls, tick, named:name=>created.find(e=>e.attrs['aria-label'] === name)};
 }
+
+test('dashboard opens only the requested verification controls without starting a scan', async () => {
+  const sites = [{id:'a',domain:'first.example'}, {id:'b',domain:'tour.netlify.app',scan_only:true}];
+  const app = await workspace(undefined, undefined, sites, '#scan-b');
+  const target = app.named('Verify domain & scan for tour.netlify.app');
+  assert.equal(target.focused, true);
+  assert.equal(target.attrs['aria-expanded'], 'true');
+  assert.equal(app.named('Verify domain & scan for first.example').attrs['aria-expanded'], 'false');
+  assert.equal(app.created.filter(item => item.textContent.includes('Netlify Drop')).length, 1);
+  assert.ok(app.created.some(item => item.textContent.includes('public/.well-known/detexis-shield.txt')));
+  assert.ok(app.calls.every(call => !call.body));
+  const missing = await workspace(undefined, undefined, sites, '#scan-c');
+  assert.match(missing.get('sites-status').textContent, /unavailable/);
+  assert.ok(missing.calls.every(call => !call.path.includes('sites/')));
+});
 
 test('periodic checks respect paused refresh and focused alerts, then clear a resolved delay', async () => {
   let count = 0;

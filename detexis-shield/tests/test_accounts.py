@@ -51,6 +51,7 @@ def test_scan_only_site_issues_no_sensor_key_until_monitoring_is_enabled():
         assert client.get("/app/api/sites").json()[0]["scan_only"] is True
         page = client.get(f"/app/sites/{site['id']}")
         assert 'id="scans"' in page.text and "DOMAIN SCANS ONLY" in page.text
+        assert f'href="/app#scan-{site["id"]}"' in page.text
         assert 'id="requests"' not in page.text and 'id="incidents"' not in page.text
         assert client.post(path + "/scans", headers=headers, json={}).status_code == 403
         assert client.post(path + "/verification", headers=headers, json={}).status_code == 200
