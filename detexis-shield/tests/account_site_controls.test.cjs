@@ -199,19 +199,26 @@ test('scan settings update only the chosen site and preserve the draft after a f
   const app = await workspace((path, body) => {
     assert.equal(path, 'sites/b/scan-settings');
     assert.equal(body.dkim_selectors.join(','), 'Mail.2026,second');
+    assert.equal(body.daily_scans, true);
     if (failed) throw new Error('Temporarily unavailable');
-    return {dkim_selectors:['mail.2026', 'second']};
+    return {dkim_selectors:['mail.2026', 'second'], daily_scans:true};
   });
   const field = app.created.find(item => item.id === 'dkim-b');
+  const daily = app.created.find(item => item.id === 'daily-scans-b');
+  assert.equal(daily.checked, false);
+  daily.checked = true;
   const form = app.created.find(item => item.children.some(child => child.children.includes(field)));
   const submit = () => form.handlers.submit({preventDefault(){}});
   field.value = 'Mail.2026, second';
   await submit();
   assert.equal(field.value, 'Mail.2026, second');
   assert.equal(form.children.at(-1).textContent, 'Temporarily unavailable');
+  assert.equal(daily.checked, true);
+  assert.ok(app.named('Scan settings · Manual only for second.example'));
   failed = false;
   await submit();
   assert.equal(field.value, 'mail.2026, second');
+  assert.ok(app.named('Scan settings · Daily when verified for second.example'));
   assert.match(form.children.at(-1).textContent, /Saved/);
   assert.equal(app.created.find(item => item.id === 'dkim-a').value, '');
 });

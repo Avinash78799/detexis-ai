@@ -168,6 +168,14 @@ def test_scan_settings_are_scoped_to_the_owner_and_preserve_existing_site_settin
         run_scan(scan_id)
         assert worker_http.post.call_args.kwargs["json"]["selectors"] == expected
         assert a.post(path, headers=a_headers, json={"dkim_selectors":[]}).json() == {"dkim_selectors":[]}
+        assert a.get("/app/api/sites").json()[0]["daily_scans"] is False
+        daily = {**params, "daily_scans": True}
+        assert b.post(path, headers=b_headers, json=daily).status_code == 404
+        assert a.post(path, headers=a_headers, json={**daily, "daily_scans":"true"}).status_code == 422
+        assert a.post(path, headers=a_headers, json=daily).json()["daily_scans"] is True
+        assert a.post(path, headers=a_headers, json=params).status_code == 200
+        assert a.get("/app/api/sites").json()[0]["daily_scans"] is True
+        assert a.post(path, headers=a_headers, json={**daily, "daily_scans":False}).json()["daily_scans"] is False
 
 
 def test_owner_canary_paths_feed_sensor_config_and_site_scoped_detection(isolated_redis):

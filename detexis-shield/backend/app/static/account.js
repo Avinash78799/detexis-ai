@@ -240,8 +240,11 @@ function siteRemoval(site, card) {
 function scanSettings(site, path) {
   const settings = document.createElement('details');
   const summary = document.createElement('summary');
-  summary.textContent = 'Scan settings';
-  summary.setAttribute('aria-label', 'Scan settings for ' + site.domain);
+  function showSchedule() {
+    summary.textContent = 'Scan settings · ' + (site.daily_scans ? 'Daily when verified' : 'Manual only');
+    summary.setAttribute('aria-label', summary.textContent + ' for ' + site.domain);
+  }
+  showSchedule();
   const form = document.createElement('form');
   const label = document.createElement('label');
   label.textContent = 'DKIM selectors';
@@ -262,23 +265,38 @@ function scanSettings(site, path) {
   save.textContent = 'Save scan settings';
   const status = document.createElement('p');
   status.setAttribute('role', 'status');
-  form.append(label, help, save, status);
+  const schedule = document.createElement('label');
+  schedule.className = 'daily-scans';
+  schedule.textContent = 'Run daily scans while ownership is verified';
+  const daily = document.createElement('input');
+  daily.type = 'checkbox';
+  daily.id = 'daily-scans-' + site.id;
+  daily.checked = site.daily_scans === true;
+  schedule.append(daily);
+  const timing = document.createElement('p');
+  timing.id = 'scan-timing-' + site.id;
+  timing.textContent = 'Checks can start immediately once enabled and verified. Verification expires after seven days. Turning this off stops future scheduling. Queued scans can still finish.';
+  daily.setAttribute('aria-describedby', timing.id);
+  form.append(schedule, timing, label, help, save, status);
   settings.append(summary, form);
   form.addEventListener('submit', async event => {
     event.preventDefault();
     const selectors = input.value.split(/[\s,]+/).filter(Boolean);
     status.textContent = 'Saving scan settings…';
-    input.disabled = save.disabled = true;
+    daily.disabled = input.disabled = save.disabled = true;
     try {
-      const result = await api(path + '/scan-settings', {dkim_selectors:selectors});
+      const result = await api(path + '/scan-settings', {dkim_selectors:selectors, daily_scans:daily.checked});
+      daily.checked = site.daily_scans = result.daily_scans === true;
+      showSchedule();
       input.value = result.dkim_selectors.join(', ');
       status.textContent = result.dkim_selectors.length
         ? 'Saved. Shield will check these selectors when a scan runs.'
         : 'Saved. Shield will skip DKIM when a scan runs.';
+      status.textContent += daily.checked ? ' Daily scans enabled while verified.' : ' Manual scans only.';
     } catch (error) {
       status.textContent = error.message;
     } finally {
-      input.disabled = save.disabled = false;
+      daily.disabled = input.disabled = save.disabled = false;
     }
   });
   return settings;

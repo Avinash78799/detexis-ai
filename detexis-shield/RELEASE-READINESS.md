@@ -1,4 +1,20 @@
-# Release readiness, 14 December 2026
+# Release readiness
+
+## 24 December 2026
+
+The [invite-only beta](BETA-DEPLOYMENT.md) runs separately from the original
+loopback installation. The public workspace depends on the hosting computer.
+The original local stack was stopped when checked. Its YatraAI record has
+no scan history. An isolated run of the installed verification handler accepted
+the published HTTPS file against that record's current challenge. The proof
+also matched the 14 December database backup. This read-only check did not
+write a verification timestamp, enroll a beta account or perform a site scan.
+No replacement proof is needed while the challenge and published file match.
+
+ML scoring is advisory. Automatic ML-only alerts still need independent session
+validation. See [ML evaluation](ml/README.md) for the release criteria.
+
+## 14 December 2026 snapshot
 
 **Local release verified.** Open the [workspace](https://localhost:8443/app)
 on the hosting computer. On 12 December, a Flask sensor sent an ordinary request

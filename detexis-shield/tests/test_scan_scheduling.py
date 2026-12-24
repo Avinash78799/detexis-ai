@@ -36,13 +36,47 @@ def test_pending_scan_requeues_after_complete_redis_loss(isolated_redis):
     site, _ = make_site("scheduled-recovery.example.test")
     with SessionLocal() as db:
         db.get(Site, site).verified_at = datetime.now(timezone.utc)
+        db.get(Site, site).settings = {"daily_scans": True}
         db.commit()
     schedule_rescans(isolated_redis)
     queue = Queue("shield", connection=isolated_redis)
     before = {job.args for job in queue.get_jobs()}
+    with SessionLocal() as db:
+        assert (db.scalar(select(Scan.id).where(Scan.site_id == site)),) in before
     isolated_redis.flushdb()  # Only the test fixture's synthetic Redis.
     schedule_rescans(isolated_redis)
     assert {job.args for job in queue.get_jobs()} == before
+
+
+def test_daily_scans_require_opt_in_and_respect_pause_and_cooldown(isolated_redis):
+    site, _ = make_site("schedule-choice.example.test")
+    now = datetime.now(timezone.utc)
+    with SessionLocal() as db:
+        row = db.get(Site, site)
+        row.verified_at = now - timedelta(days=4)
+        scans = select(Scan).where(Scan.site_id == site)
+        for settings in ({}, {"daily_scans": "false"}, {"daily_scans": False}):
+            row.settings = settings
+            db.commit()
+            schedule_rescans(isolated_redis)
+            assert db.scalar(scans) is None
+        row.settings = {"daily_scans": True}
+        db.commit()
+        schedule_rescans(isolated_redis)
+        first = db.scalars(scans).one()
+        first.status = "complete"
+        db.commit()
+        schedule_rescans(isolated_redis)
+        assert db.scalars(scans).one().id == first.id
+        first.created_at = now - timedelta(hours=25)
+        row.settings = {"daily_scans": False}
+        db.commit()
+        schedule_rescans(isolated_redis)
+        assert db.scalars(scans).one().id == first.id
+        row.settings = {"daily_scans": True}
+        db.commit()
+        schedule_rescans(isolated_redis)
+        assert len(db.scalars(scans).all()) == 2
 
 
 def test_stale_scans_close_without_external_requests(isolated_redis, monkeypatch):

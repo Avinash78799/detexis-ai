@@ -94,11 +94,14 @@ def schedule_rescans(redis):
             pending = db.scalar(select(Scan).where(Scan.site_id == site.id, Scan.status == "pending",
                                                   Scan.created_at >= site.verified_at)
                                 .order_by(Scan.created_at, Scan.id).limit(1))
-            recent = db.scalar(select(Scan).where(Scan.site_id == site.id, Scan.status.in_(("complete", "failed")))
-                               .order_by(Scan.created_at.desc(), Scan.id).limit(1))
             if pending is not None:
                 record = pending
-            elif recent is None or utc(recent.created_at) < now - timedelta(days=1):
+            elif site.settings.get("daily_scans") is True:
+                recent = db.scalar(select(Scan.id).where(
+                    Scan.site_id == site.id, Scan.status.in_(("complete", "failed")),
+                    Scan.created_at >= now - timedelta(days=1)).limit(1))
+                if recent is not None:
+                    continue
                 record = Scan(site_id=site.id)
                 db.add(record)
             else:

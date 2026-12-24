@@ -303,6 +303,7 @@ def sites(user=Depends(owner), db=Depends(get_db)):
         state = verification_status(site, now)
         result.append({"id": site.id, "domain": site.domain, "last_heartbeat": site.last_heartbeat,
                        "verified": state == "verified", "verification_status": state,
+                       "daily_scans": site.settings.get("daily_scans") is True,
                        "scan_only": site.settings.get("scan_only", False),
                        "dkim_selectors": site.settings.get("dkim_selectors", []), "canary_paths": site.honeytokens})
     return result
@@ -341,6 +342,7 @@ def owned_site(db, user, site_id, *, lock=True):
 
 
 class ScanSettings(BaseModel):
+    daily_scans: bool = Field(default=False, strict=True)
     dkim_selectors: list[Annotated[str, Field(max_length=253)]] = Field(max_length=5)
 
 
@@ -352,9 +354,12 @@ def save_scan_settings(site_id: str, body: ScanSettings, user=Depends(owner), db
     selectors = list(dict.fromkeys(selector.strip().lower() for selector in body.dkim_selectors))
     if any(not valid_dkim_selector(selector, site.domain) for selector in selectors):
         raise HTTPException(422, "Enter selector names such as selector1 or mail.2026, without the ._domainkey suffix")
-    site.settings = {**site.settings, "dkim_selectors": selectors}
+    changes = {"dkim_selectors": selectors}
+    if "daily_scans" in body.model_fields_set:
+        changes["daily_scans"] = body.daily_scans
+    site.settings = {**site.settings, **changes}
     db.commit()
-    return {"dkim_selectors": selectors}
+    return changes
 
 
 class CanarySettings(BaseModel):

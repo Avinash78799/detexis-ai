@@ -115,8 +115,13 @@ challenge's complete `value` and redeploy. The route returns 404 when unset. Thi
 enables scanning ownership proof; it does not install a serverless sensor.
 
 Request a scan from the website card and open its dashboard for the result.
-Manual scans are limited to once per hour. Shield schedules a daily scan while
-verification remains valid. For operator-provisioned sites without an owner,
+Manual scans are limited to once per hour. Verification alone leaves scheduling
+off. Under **Scan settings**, enable daily scans and save to opt in. This
+also applies to existing sites after upgrading. A verified site can be checked
+on the next maintenance pass if no completed or failed scan started in the
+past 24 hours. Turning scheduling off preserves previously queued requests.
+Verification expires after seven days. Renewing it resumes an enabled schedule.
+For operator-provisioned sites without an owner,
 the legacy `/v1/domain/*` and `/v1/scans` endpoints remain available.
 DKIM checks need operator-configured selectors in `Site.settings.dkim_selectors`;
 unknown selectors are reported as unassessed rather than guessed.
