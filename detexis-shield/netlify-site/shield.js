@@ -36,6 +36,55 @@ document.addEventListener('keydown', event => {
 })
 window.matchMedia('(max-width: 820px)').addEventListener('change', closeMenus)
 
+// Only the decorative bars move. Coalesce pointer events and stop work at rest.
+const hero = document.querySelector('.hero')
+const bars = [...hero.querySelectorAll('.curtain i')]
+const motion = window.matchMedia('(prefers-reduced-motion: no-preference)')
+let waveFrame = 0
+let waveTimer
+let wavePosition
+
+function settleWave() {
+  cancelAnimationFrame(waveFrame)
+  clearTimeout(waveTimer)
+  waveFrame = 0
+  for (const bar of bars) bar.style.removeProperty('--wave')
+}
+
+function liftWave(clientX, pulse = false) {
+  if (!motion.matches) return
+  clearTimeout(waveTimer)
+  wavePosition = clientX
+  if (!waveFrame) {
+    waveFrame = requestAnimationFrame(() => {
+      waveFrame = 0
+      const bounds = hero.getBoundingClientRect()
+      const center = (wavePosition - bounds.left) / bounds.width * bars.length
+      for (const [index, bar] of bars.entries()) {
+        const distance = (index + .5 - center) / 1.65
+        const weight = Math.exp(-distance * distance).toFixed(2)
+        if (weight !== bar.style.getPropertyValue('--wave')) bar.style.setProperty('--wave', weight)
+      }
+    })
+  }
+  if (pulse) waveTimer = setTimeout(settleWave, 320)
+}
+
+hero.addEventListener('pointermove', event => {
+  if (event.pointerType === 'mouse') liftWave(event.clientX)
+}, {passive: true})
+hero.addEventListener('pointerleave', event => {
+  if (event.pointerType === 'mouse') settleWave()
+})
+hero.addEventListener('pointerup', event => {
+  if (event.isPrimary && event.pointerType !== 'mouse') liftWave(event.clientX, true)
+})
+hero.addEventListener('focusin', event => {
+  if (event.target.matches(':focus-visible')) liftWave(innerWidth / 2, true)
+})
+motion.addEventListener('change', settleWave)
+window.addEventListener('blur', settleWave)
+
 const controls = [...document.querySelectorAll('[data-view]')]
 for (const button of controls) {
   button.addEventListener('click', () => {

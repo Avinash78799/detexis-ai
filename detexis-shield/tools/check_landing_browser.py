@@ -10,8 +10,45 @@ SERVICE = "https://tuf.tailf5963e.ts.net:10000"
 SITE = Path(__file__).resolve().parents[1] / "netlify-site"
 
 
+def check_motion(page, width):
+    page.emulate_media(reduced_motion="no-preference")
+    page.evaluate("document.fonts.ready")
+    page.evaluate("Promise.all(document.getAnimations().map(a => a.finished)).then(() => true)")
+    button = page.locator(".hero .button")
+    before = button.bounding_box()
+    idle = "() => [...document.querySelectorAll('.hero i')].every(b => !b.style.getPropertyValue('--wave'))"
+    page.mouse.move(width * .155, 180)
+    page.wait_for_function("""() => {
+        const bars = document.querySelectorAll('.hero i')
+        return parseFloat(getComputedStyle(bars[2]).scale.split(' ')[1]) > 1.06 &&
+               getComputedStyle(bars[15], '::after').opacity === '0'
+    }""", timeout=4000)
+    assert button.bounding_box() == before
+    page.mouse.move(1, 1)
+    page.wait_for_function(idle, timeout=1500)
+    if width <= 820:
+        page.touchscreen.tap(width // 2, 180)
+        page.wait_for_function("() => !!document.querySelector('.hero i[style*=\"--wave\"]')", timeout=1500)
+        page.wait_for_function(idle, timeout=1500)
+    page.mouse.move(width * .7, 175)
+    page.emulate_media(reduced_motion="reduce")
+    page.wait_for_function(idle, timeout=1500)
+    page.mouse.move(width * .3, 190)
+    assert page.evaluate(idle)
+    assert page.evaluate("document.getAnimations().length") == 0
+    choice = page.locator('[data-view="canary"]')
+    choice.focus()
+    page.keyboard.press("Enter")
+    expect(page.locator("#view-canary")).to_be_visible()
+    assert page.evaluate("document.getAnimations().length") == 0
+    page.emulate_media(reduced_motion="no-preference")
+    page.locator('[data-view="domain"]').click()
+    expect(page.locator("#view-domain")).to_be_visible()
+    page.evaluate("scrollTo({top:0,behavior:'instant'})")
+
+
 def run(browser, width, screenshots=None):
-    page = browser.new_page(viewport={"width": width, "height": 800})
+    page = browser.new_page(viewport={"width": width, "height": 800}, has_touch=width <= 820)
     checks = []
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -36,6 +73,7 @@ def run(browser, width, screenshots=None):
     page.context.add_cookies([{"name": "fixture", "value": "private", "url": SERVICE,
                                "secure": True, "sameSite": "None"}])
     page.goto(LANDING)
+    check_motion(page, width)
     assert not checks
     page.locator(".signin").click()
     expect(page.locator("#retry")).to_be_focused()
