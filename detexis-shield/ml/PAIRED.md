@@ -19,6 +19,51 @@ The paired model flagged no requests across 17,737 normal LogAtlas HTTP sessions
 
 See [paired replay counts](paired-results.json) and the [earlier supplement comparison](FORM-REPLAY.md). Use the same pinned inputs as those experiments.
 
+## LogAtlas URL feature overlap
+
+The [visibility audit](atlas_visibility.py) uses all four [LogAtlas shards](ADVISORY.md)
+and the same 74 inputs as the paired classifier. For each parsed HTTP request,
+it applies SDK redaction before grouping identical feature vectors. URLs, raw
+session identifiers and model inputs stay out of the report.
+
+**The paired classifier missed all 1,369,544 parsed attack requests.**
+It also flagged zero normal requests and zero normal sessions. The
+[aggregate report and input digests](atlas-visibility.json) cover the
+25 December replay. This failed diagnostic is a reason to withhold
+automatic alerts. The [separate behavior rule](ADVISORY.md#separate-behavior-alert-for-path-enumeration)
+uses response status and recent activity that the classifier never sees.
+Do not count that rule's findings as model detections.
+
+Normal traffic produced 2,772 distinct vectors across 1,369,405 requests.
+Among 1,369,544 requests from individual attack records, 5,087 shared an
+input vector with at least one normal request. A deterministic classifier
+using these inputs must make the same decision for both. Most attack records
+had no exact match in this particular normal sample. That does not establish
+that they are recognizable on a different website.
+
+At the release target of 1%, the Wilson limits allow at most 13,465 flagged
+normal requests and 151 affected normal sessions in these samples. An input
+that exceeds either limit by itself must go unflagged. Such inputs accounted
+for 2,632 attack requests. The audit gives all other attack-only vectors
+full credit. For mixed vectors it allocates the remaining normal request
+budget in decreasing order of attack hits per normal request, allowing a
+fraction of the final vector. This relaxation ignores cumulative session
+costs after testing each vector separately. It deliberately overestimates
+what a model could detect. The resulting ceiling is a diagnostic, never a
+measured recall, a fitted threshold or independent validation.
+
+Run from the Shield folder with the ML dependencies, pyarrow 26.0.1 and the
+training files listed above. Omit `--paired` for a feature-only audit.
+
+```powershell
+python ml/atlas_visibility.py $DatasetFolder --paired
+```
+
+The optional replay fits only on the original development sources and
+checks both component cutoffs and the combined threshold against
+`paired-results.json` before scoring. Individual attack rows do not establish
+attack sessions. Keep this dataset out of the release decision.
+
 ## Independent SR-BH request and grouping audit
 
 We froze the model and cutoffs before scoring the [corrected SR-BH 2020 file](https://huggingface.co/datasets/mattebit/SR-BH2020-fix/tree/68522d6278abcdd85761b934154b48b23fce4b95). The publisher warns about automated relabeling and possible errors. The [collection description](https://fkie-cad.github.io/COMIDDS/content/datasets/sr_bh_2020/) also documents a shared source address. This is a diagnostic on a different source. Its labels have not been independently reviewed for Shield.

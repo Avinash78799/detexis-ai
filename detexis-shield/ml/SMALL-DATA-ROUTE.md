@@ -48,9 +48,23 @@ comparison on that source. Full evaluation still needs independent labels,
 modern representative traffic and the additional inputs below.
 [Dataset paper](https://link.springer.com/article/10.1186/s42400-024-00336-3)
 
+## Additional source checks, 25 December 2026
+
+The [enriched CICIDS2017 dataset](https://zenodo.org/records/22730225)
+contains three capture files for brute force, XSS and SQL injection.
+Reading only the CSV headers from the first 4 KiB of each file confirmed
+78 columns per file. They include flow statistics and a label. They lack
+HTTP request paths, queries, request timestamps and application session IDs.
+No additional download of these files is needed for Shield's URL classifier.
+
+The [web session classification study](https://community.wvu.edu/~kagoseva/Papers/ICCCN-2012.pdf#page=3)
+groups requests using source addresses and an inactivity interval. That
+definition cannot establish application session identity for visitors behind
+a shared address. The [LogAtlas visibility audit](PAIRED.md#logatlas-url-feature-overlap)
+therefore keeps its individual attack records separate from normal sessions.
+
 Independent normal-request evaluation still needs permissioned traffic from real
-applications. The current monitor/rule product can be exercised while collecting
-that evidence; it must not advertise a calibrated ML classifier meanwhile.
+applications. Current ML scores are advisory while this evidence is collected.
 Time/session separation, cross-dataset testing and false-positive confidence
 bounds stay required. No threshold or label requirement is relaxed to avoid a
-large download. ML remains disabled until those gates actually pass.
+large download. Automatic ML-only alerts remain disabled until those gates pass.
