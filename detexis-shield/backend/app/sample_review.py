@@ -20,7 +20,7 @@ MAX_CANDIDATES = 250_000
 MAX_SAMPLE = 1000
 
 
-def sample(site_id, start, end, size, seed, output):
+def build_sample(site_id, start, end, size, seed):
     if start.utcoffset() is None or end.utcoffset() is None:
         raise ValueError("provide timezone offsets for the start and end of the window")
     start, end = utc(start), utc(end)
@@ -54,7 +54,7 @@ def sample(site_id, start, end, size, seed, output):
     if not selected:
         raise ValueError("no requests found in the selected site and time window")
 
-    report = {
+    return {
         "site_id": site_id,
         "start": utc(start).isoformat(),
         "end_exclusive": utc(end).isoformat(),
@@ -74,10 +74,14 @@ def sample(site_id, start, end, size, seed, output):
             for row in sorted(selected, key=lambda item: (item.received_at, item.event_id))
         ],
     }
+
+
+def sample(site_id, start, end, size, seed, output):
+    report = build_sample(site_id, start, end, size, seed)
     payload = json.dumps(report, indent=2) + "\n"
     with open(output, "x", encoding="utf-8", opener=lambda path, flags: os.open(path, flags, 0o600)) as stream:
         stream.write(payload)
-    return len(selected), count
+    return report["sample_size"], report["population_requests"]
 
 
 def main():

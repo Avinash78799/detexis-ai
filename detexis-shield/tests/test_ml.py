@@ -35,14 +35,54 @@ def test_session_preflight_requires_both_labels_and_independent_groups():
     assert not training.session_preflight(primary + benign, "other")["counts_sufficient"]
 
 
+def shield_row(row, site="first", event="event-a", session="one"):
+    def digest(value):
+        return hashlib.sha256(value.encode()).hexdigest()
+
+    return dict(row, session_source="application_session", provenance="operator-reviewed site telemetry",
+                session_id=digest(session), site_fingerprint=digest(site), event_fingerprint=digest(event))
+
+
 def test_relabelled_shield_session_cannot_enter_holdout_or_supplement():
     rows = records()
-    rows[0].update(session_source="application_session", provenance="operator-reviewed site telemetry")
+    rows[0] = shield_row(rows[0])
     copied = dict(rows[0], dataset="other", path="/different")
     with pytest.raises(ValueError, match="multiple dataset names"):
         training.session_preflight(rows + [copied], "other")
     with pytest.raises(ValueError, match="multiple dataset names"):
         training.supplemental_vectors(rows, [copied])
+
+
+def test_disjoint_sessions_from_same_site_are_not_independent_sources():
+    rows = records()
+    rows[0] = shield_row(rows[0])
+    other = shield_row(dict(rows[1], dataset="other"), event="event-b", session="two")
+    with pytest.raises(ValueError, match="same Shield site"):
+        training.session_preflight(rows + [other], "other")
+    with pytest.raises(ValueError, match="same Shield site"):
+        training.supplemental_vectors(rows, [other])
+
+
+def test_distinct_events_at_same_url_allowed_but_duplicate_captures_are_not():
+    rows = records()
+    rows[0] = shield_row(rows[0])
+    rows[1] = shield_row(rows[1], event="event-b")
+    cross = shield_row(dict(rows[0], dataset="other"), site="second", event="event-c", session="two")
+    report = training.session_preflight(rows + [cross], "other")
+    assert report["reviewed_sites"] == 2 and report["reviewed_events"] == 3
+    for key in ("session_id", "site_fingerprint", "event_fingerprint"):
+        assert cross[key] not in json.dumps(report)
+    with pytest.raises(ValueError, match="duplicate reviewed event"):
+        training.session_preflight(rows + [cross, dict(cross, label=1)], "other")
+
+
+@pytest.mark.parametrize("field", ["site_fingerprint", "event_fingerprint", "session_id"])
+def test_missing_or_noncanonical_review_fingerprint_fails_closed(field):
+    row = shield_row(records(1)[0])
+    row[field] = "private-fixture"
+    with pytest.raises(ValueError, match="re-export") as error:
+        training.ReviewAudit().add(row)
+    assert "private-fixture" not in str(error.value)
 
 
 def test_attack_recall_counts_distinct_sessions_and_only_attack_hits():

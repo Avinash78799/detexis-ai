@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 import math
+import re
 import sys
 import uuid
 from bisect import bisect_right
@@ -22,27 +23,44 @@ def timestamp(value):
     return parsed.astimezone(timezone.utc)
 
 
-def check_application_session(row, sources):
-    # Shield's exported session hashes already include the site identity.
-    # Public datasets may legitimately reuse locally numbered sessions.
-    if row.get("session_source") == "application_session":
-        key = row["session_id"]
-        if sources.setdefault(key, row["dataset"]) != row["dataset"]:
-            raise ValueError("same application session appears under multiple dataset names")
+class ReviewAudit:
+    """Check Shield exports without sharing identifiers in the metrics report."""
+    def __init__(self):
+        self.sessions = {}
+        self.sites = {}
+        self.events = set()
+
+    def add(self, row):
+        source = row.get("session_source")
+        if source == "daily_ip_proxy" or (row.get("provenance") == "operator-reviewed site telemetry"
+                                          and source != "application_session"):
+            raise ValueError("daily IP groups cannot validate application sessions")
+        if source != "application_session":
+            if "site_fingerprint" in row or "event_fingerprint" in row:
+                raise ValueError("review fingerprints require application session provenance")
+            return  # Public sources may reuse local session identifiers across datasets.
+        site, event, session = (row.get(field) for field in
+                                ("site_fingerprint", "event_fingerprint", "session_id"))
+        if not all(isinstance(v, str) and re.fullmatch("[a-f0-9]{64}", v) for v in (site, event, session)):
+            raise ValueError("missing or malformed review fingerprints; re-export the reviewed records")
+        dataset = row["dataset"]
+        if self.sessions.setdefault(session, (site, dataset)) != (site, dataset):
+            raise ValueError("same application session appears under multiple dataset names or sites")
+        if self.sites.setdefault(site, dataset) != dataset:
+            raise ValueError("same Shield site appears under multiple dataset names")
+        if event in self.events:
+            raise ValueError("duplicate reviewed event; check overlapping review windows")
+        self.events.add(event)
 
 
 def prepare(rows, held_out_dataset, names=NAMES):
     if not rows or not held_out_dataset:
         raise ValueError("request records and a separate cross-dataset holdout are required")
-    sources = {}
+    review = ReviewAudit()
     for row in rows:
         if type(row["label"]) is not int or row["label"] not in (0, 1) or not row["session_id"] or not row["dataset"]:
             raise ValueError("label, session_id and dataset provenance are required")
-        if row.get("session_source") == "daily_ip_proxy" or (
-                row.get("provenance") == "operator-reviewed site telemetry"
-                and row.get("session_source") != "application_session"):
-            raise ValueError("daily IP groups cannot validate application sessions")
-        check_application_session(row, sources)
+        review.add(row)
         row["_time"] = timestamp(row["ts"])
         features = extract_features(row["path"], row["query_redacted"])
         row["_x"] = vector(features, names, row["path"], row["query_redacted"])
@@ -71,7 +89,8 @@ def prepare(rows, held_out_dataset, names=NAMES):
         fingerprints.append({hashlib.sha256(json.dumps([r["path"], r["query_redacted"]], ensure_ascii=True).encode()).hexdigest() for r in partition})
     # Real sites legitimately repeat URLs. Report overlap; do not silently delete benign traffic.
     overlap = {f"{a}-{b}": len(fingerprints[a] & fingerprints[b]) for a in range(4) for b in range(a + 1, 4)}
-    return *partitions, cross, {"purged_session_rows": purged, "duplicate_request_overlap": overlap,
+    return *partitions, cross, {"reviewed_sites": len(review.sites), "reviewed_events": len(review.events),
+                              "purged_session_rows": purged, "duplicate_request_overlap": overlap,
                               "temporal_cutoffs": [cut1.isoformat(), cut2.isoformat()]}
 
 
@@ -155,7 +174,8 @@ def session_preflight(rows, cross_dataset, target=.01):
     fit, calibration, test, cross, audit = prepare(rows, cross_dataset)
     # At zero false positives the Wilson upper bound is z² / (n + z²).
     minimum = math.ceil(1.959963984540054 ** 2 * (1 - target) / target)
-    report = {"purged_session_rows": audit["purged_session_rows"],
+    report = {"reviewed_sites": audit["reviewed_sites"], "reviewed_events": audit["reviewed_events"],
+              "purged_session_rows": audit["purged_session_rows"],
               "minimum_benign_sessions_at_zero_fp": minimum,
               "training_has_both_labels": {r["label"] for r in fit} == {0, 1},
               "splits": {}}
@@ -203,12 +223,12 @@ def supplemental_vectors(rows, supplemental):
     """Keep supplemental records out of all release metrics and remove repeated inputs."""
     reserved = {(r["path"], r["query_redacted"]) for r in rows}
     existing = {r["dataset"] for r in rows}
-    sources = {}
+    review = ReviewAudit()
     for row in rows:
-        check_application_session(row, sources)
+        review.add(row)
     labels = {}
     for record in supplemental:
-        check_application_session(record, sources)
+        review.add(record)
         pair = record["path"], record["query_redacted"]
         label = record["label"]
         if not record["dataset"] or record["dataset"] in existing:
@@ -292,7 +312,8 @@ def train(rows, output, cross_dataset, target_fpr=.01, model_kind="logistic", mi
                 "session_fpr_definition": "At least one benign request flagged in a session containing benign traffic",
                 "training_records": len(fit), "cross_dataset_name": cross_dataset,
                 "dataset_sha256": hashlib.sha256(json.dumps([
-                    [r["path"], r["query_redacted"], r["ts"], r["session_id"], r["dataset"], r["label"]]
+                    [r["path"], r["query_redacted"], r["ts"], r["session_id"], r["dataset"], r["label"],
+                     r.get("site_fingerprint"), r.get("event_fingerprint")]
                     for r in rows], sort_keys=True).encode()).hexdigest()}
     output.mkdir(parents=True, exist_ok=True)
     if validated:

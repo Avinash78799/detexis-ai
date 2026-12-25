@@ -1,5 +1,6 @@
 """Export explicitly labeled, tenant-scoped requests. No automatic attack labels."""
 import argparse
+from datetime import datetime, timezone
 import hashlib
 import json
 import os
@@ -57,6 +58,32 @@ def sample_labels(report, site_id):
     return {event_id: label for event_id, label in labels.items() if label is not None}
 
 
+def reviewed_window(report, site_id):
+    """Recheck the complete closed window, including the evidence shown to the reviewer."""
+    from .sample_review import build_sample, MAX_SAMPLE
+
+    labels = sample_labels(report, site_id)
+    check_labels(labels)
+    try:
+        start = datetime.fromisoformat(report["start"])
+        end = datetime.fromisoformat(report["end_exclusive"])
+        if end.utcoffset() is None or end > datetime.now(timezone.utc):
+            raise ValueError
+    except (KeyError, ValueError, TypeError):
+        raise ValueError("session review requires a closed sample window") from None
+    current = build_sample(site_id, start, end, MAX_SAMPLE, seed=0)
+    count = current["population_requests"]
+    if (len(labels) != count or report.get("population_requests") != count
+            or report.get("sample_size") != count):
+        raise ValueError("session review must cover every request in the original window")
+    submitted = {row["event_id"]: row for row in report["requests"]}
+    for row in current["requests"]:
+        event_id = row["event_id"]
+        if submitted.get(event_id) != {**row, "label": labels.get(event_id)}:
+            raise ValueError("session review evidence changed; sample and review the window again")
+    return labels
+
+
 def export(site_id, labels, dataset, output, *, sessions=None):
     check_labels(labels)
     if sessions is not None:
@@ -88,6 +115,12 @@ def export(site_id, labels, dataset, output, *, sessions=None):
                       "session_source": "daily_ip_proxy" if sessions is None else "application_session",
                       "dataset": dataset, "label": labels[row.event_id],
                       "provenance": "operator-reviewed site telemetry"}
+            if sessions is not None:
+                # Stable across review windows and dataset renames. Neither identifier
+                # is a model feature. Event IDs are unique only within a site.
+                record["site_fingerprint"] = hashlib.sha256(f"site:{site_id}".encode()).hexdigest()
+                record["event_fingerprint"] = hashlib.sha256(
+                    f"event:{site_id}:{row.event_id}".encode()).hexdigest()
             stream.write(json.dumps(record) + "\n")
     return len(rows)
 
@@ -104,7 +137,7 @@ if __name__ == "__main__":
     try:
         labels = read_labels(args.labels)
         if args.from_sample:
-            labels = sample_labels(labels, args.site_id)
+            labels = (reviewed_window if args.sessions else sample_labels)(labels, args.site_id)
         sessions = read_labels(args.sessions) if args.sessions else None
         print(export(args.site_id, labels, args.dataset, args.output, sessions=sessions))
     except (ValueError, OSError) as exc:

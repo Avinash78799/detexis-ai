@@ -27,11 +27,18 @@ the threshold. A benign alert in that same session still counts toward session
 false positives. Attack session recall is diagnostic and is undefined when there
 are no attacks. It supplements the existing request recall requirement.
 
-Keep one dataset name per site across exports. Shield session hashes include
-the site identity, so training rejects a repeated application session under a
-different dataset name, including in the supplement. Preserve the session
-fields when merging exports. This check cannot detect unrelated sessions from
-the same site or establish independence of external datasets.
+Keep one dataset name per site across exports. Session exports include stable
+hashes of the Shield site and site-scoped event IDs. Preflight and training
+reject overlapping review files, repeated events and a site assigned multiple
+dataset names, even for disjoint sessions or supplemental training data.
+Distinct requests to the same URL are allowed. Reports include aggregate
+counts without publishing these identifiers. The model does not use them as
+features. Keep the exports private because the hashes link review windows.
+
+Regenerate older Shield application-session exports with the current exporter
+before training. Do not invent missing hashes. Checks cover a single Shield
+site ID across captures. Separately registered copies of the same site,
+related applications and public source independence still need human review.
 
 The [CSIC corpus audit](CSIC-AUDIT.md) now records a complete 97,065-request
 private-mirror diagnostic, source-normal rule-match counts and SDK observability
@@ -182,8 +189,13 @@ python tools/computer_review.py --beta sample SITE_ID 2026-12-21T00:00:00Z 2026-
 python tools/computer_review.py --beta export SITE_ID C:\PRIVATE\hour.json pilot-a C:\PRIVATE\hour.jsonl --session-log C:\PRIVATE\pairs.jsonl
 ```
 
-The session export rejects subsamples, unlabeled requests, missing mappings
-and conflicting pairs for selected events. If a window exceeds 1,000 events,
+For a session export from a sample, the exporter re-reads the closed time
+window and checks all reviewed rows against the original request evidence.
+Leave the sample intact except for the labels. If records arrived late or
+changed, repeat sampling and review before exporting. The command rejects
+subsamples, unlabeled requests, missing mappings and conflicting pairs for
+selected events. A direct labels-only import lacks a sample window and still
+requires an independent check of coverage. If a window exceeds 1,000 events,
 split it into consecutive half-open windows without gaps. Keep the dataset
 name and session mapping stable. Concatenate all windows before splitting
 for training. The helper selects reviewed pairs locally and sends them to the

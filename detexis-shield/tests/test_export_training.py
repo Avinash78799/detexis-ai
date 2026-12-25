@@ -277,7 +277,38 @@ def test_application_session_export_preserves_groups_without_raw_values(tmp_path
     rows = [json.loads(line) for line in out.read_text().splitlines()]
     assert rows[0]["session_id"] == rows[1]["session_id"]
     assert rows[0]["session_source"] == "application_session"
-    assert session not in out.read_text()
+    assert rows[0]["site_fingerprint"] == rows[1]["site_fingerprint"]
+    assert rows[0]["event_fingerprint"] != rows[1]["event_fingerprint"]
+    assert all(raw not in out.read_text() for raw in [session, site, *reviewed])
+    again = tmp_path / "renamed.jsonl"
+    export_training.export(site, reviewed, "renamed", again, sessions=dict.fromkeys(reviewed, str(uuid4())))
+    renamed = [json.loads(line) for line in again.read_text().splitlines()]
+    for key in ("site_fingerprint", "event_fingerprint"):
+        assert [r[key] for r in rows] == [r[key] for r in renamed]
+
+
+@pytest.mark.parametrize("change", ["missing", "path", "new", "unlabeled", "unclosed"])
+def test_session_review_rechecks_the_closed_database_window(tmp_path, change):
+    site, _ = make_site("review-window-" + change + ".example.test")
+    start = datetime.now(timezone.utc) - timedelta(hours=1)
+    for i in range(2):
+        seed(site, "/catalog", received_at=start + timedelta(seconds=i))
+    report = sample_review.build_sample(site, start, start + timedelta(minutes=1), 1000, seed=17)
+    for row in report["requests"]:
+        row["label"] = 0
+    if change == "missing":
+        report["requests"].pop()
+        report["sample_size"] = report["population_requests"] = 1
+    elif change == "path":
+        report["requests"][0]["path"] = "/changed"
+    elif change == "new":
+        seed(site, "/late", received_at=start + timedelta(seconds=3))
+    elif change == "unlabeled":
+        report["requests"][0]["label"] = None
+    else:
+        report["end_exclusive"] = (start + timedelta(hours=2)).isoformat()
+    with pytest.raises(ValueError, match="session review"):
+        export_training.reviewed_window(report, site)
 
 
 def test_beta_review_groups_only_reviewed_events_locally(tmp_path, monkeypatch):
@@ -285,12 +316,14 @@ def test_beta_review_groups_only_reviewed_events_locally(tmp_path, monkeypatch):
     import computer_review
 
     site, _ = make_site("review-session.example.test")
-    events = [seed(site, "/catalog") for _ in range(3)]
+    start = datetime.now(timezone.utc) - timedelta(hours=1)
+    events = [seed(site, "/catalog", received_at=start + timedelta(seconds=i)) for i in range(3)]
     group, unknown = str(uuid4()), str(uuid4())
     sample = tmp_path / "review.json"
-    sample.write_text(json.dumps({"site_id": site, "sample_size": 2, "population_requests": 2, "requests": [
-        {"event_id": key, "label": label} for key, label in zip(events[:2], [0, 1])
-    ]}))
+    report = sample_review.build_sample(site, start, start + timedelta(seconds=2), 1000, seed=17)
+    for label, row in enumerate(report["requests"]):
+        row["label"] = label
+    sample.write_text(json.dumps(report))
     log = tmp_path / "pairs.jsonl"
     log.write_text("".join(json.dumps(pair) + "\n" for pair in
                            [(events[0], group), (events[1], group), (events[2], unknown)]))
