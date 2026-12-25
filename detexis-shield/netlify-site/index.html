@@ -113,19 +113,76 @@
     <div class="frame block">
       <h2 id="metrics">How much time does the sensor add?</h2>
       <dl>
-        <div><dt>Highest median overhead</dt><dd>0.76 <span>ms</span></dd></div>
-        <div><dt>Highest 95th percentile</dt><dd>4.76 <span>ms</span></dd></div>
-        <div><dt>Paired requests tested</dt><dd>1,800</dd></div>
+        <div><dt>Highest median overhead</dt><dd>0.887 <span>ms</span></dd></div>
+        <div><dt>Highest 95th percentile</dt><dd>4.919 <span>ms</span></dd></div>
+        <div><dt>Paired requests tested</dt><dd>4,800</dd></div>
       </dl>
-      <details><summary>How we measured it</summary><p>We compared requests with and without SDK 0.1.5 using one local client. Twelve scenarios covered ASGI and WSGI, with the collector both available and offline. Each scenario used 150 pairs. Your application, traffic and network can change these timings.</p></details>
+      <details><summary>How we measured it</summary><p>We compared requests with and without SDK 0.1.7 using one local client. Each of 12 scenarios ran 400 pairs on Uvicorn or Waitress, with a synthetic collector available or refusing connections. The numbers show the highest added latency across scenarios. Your traffic and network can change these timings. <a href="downloads/sdk-0.1.7-benchmark.json" download>Download the benchmark data (JSON)</a></p></details>
     </div>
   </section>
   <section class="dark" id="connect" aria-labelledby="guide">
     <div class="frame block">
-      <h2 id="guide">Choose how to connect</h2>
-      <article id="asgi"><h3>FastAPI &amp; Starlette</h3><div><p>Install the Python SDK and add the middleware to your ASGI app. Shield sends events in the background.</p><a href="https://tuf.tailf5963e.ts.net:10000/app/install#fastapi">FastAPI setup <span aria-hidden="true">→</span></a></div></article>
-      <article id="flask"><h3>Flask</h3><div><p>Connect a persistent Flask server with WSGI middleware. Keep the sensor key and site salt in server-side settings.</p><a href="https://tuf.tailf5963e.ts.net:10000/app/install#flask">Flask setup <span aria-hidden="true">→</span></a></div></article>
-      <article id="static"><h3>Static websites</h3><div><p>Choose “Domain scans only” when adding your hostname. Publish the verification file or DNS record. This checks site settings without collecting live traffic.</p><a href="https://tuf.tailf5963e.ts.net:10000/app">Open workspace <span aria-hidden="true">→</span></a></div></article>
+      <h2 id="guide" tabindex="-1">Choose how to connect</h2>
+      <article id="asgi"><h3>FastAPI &amp; Starlette</h3><div><p>Install the Python SDK and add the middleware to your ASGI app. Shield sends events in the background.</p></div>
+        <details class="quickstart">
+          <summary>FastAPI and Starlette setup</summary>
+          <ol>
+            <li><strong>Install the sensor</strong><p>Use the environment that runs your persistent Python 3.10+ server. The server needs outbound HTTPS.</p>
+              <pre tabindex="0" role="region" aria-label="Install the FastAPI and Starlette sensor"><code>python -m pip install --upgrade "https://detexis-shield.netlify.app/downloads/detexis_shield-0.1.7-py3-none-any.whl#sha256=b8a1385e61e7c0094b44d5aa3ce1126140ca01b64d87091720772d2b6c270689"</code></pre></li>
+            <li><strong>Set server secrets</strong><p>When the workspace is available, add your hostname and choose “Request monitoring and domain scans”. Save <code>SHIELD_URL</code>, <code>SHIELD_API_KEY</code> and <code>SHIELD_SALT</code> in your server’s secret settings. Keep them out of browser code and Git.</p></li>
+            <li><strong>Connect your app</strong><p>Place this once after creating your existing <code>app</code>. Set the secrets first so the app can start.</p>
+              <pre tabindex="0" role="region" data-python="fastapi" aria-label="FastAPI and Starlette middleware"><code>import os
+from detexis_shield import ShieldMiddleware
+
+app.add_middleware(
+    ShieldMiddleware,
+    api_url=os.environ[&quot;SHIELD_URL&quot;],
+    api_key=os.environ[&quot;SHIELD_API_KEY&quot;],
+    site_salt=os.environ[&quot;SHIELD_SALT&quot;],
+    ca_file=os.getenv(&quot;SHIELD_CA_FILE&quot;) or None,
+    outage_retry_window=30,
+)</code></pre></li>
+            <li><strong>Verify delivery</strong><p>Restart the server, visit a page, then select “Check sensor connection” in your workspace. Confirm that an event was processed.</p></li>
+          </ol>
+          <a href="https://tuf.tailf5963e.ts.net:10000/app/install#fastapi">Full FastAPI and Starlette guide <span aria-hidden="true">→</span></a>
+        </details>
+      </article>
+      <article id="flask"><h3>Flask</h3><div><p>Connect a persistent Flask server with WSGI middleware. Keep the sensor key and site salt in server-side settings.</p></div>
+        <details class="quickstart">
+          <summary>Flask setup</summary>
+          <ol>
+            <li><strong>Install the sensor</strong><p>Use the environment that runs your persistent Python 3.10+ server. The server needs outbound HTTPS.</p>
+              <pre tabindex="0" role="region" aria-label="Install the Flask sensor"><code>python -m pip install --upgrade "https://detexis-shield.netlify.app/downloads/detexis_shield-0.1.7-py3-none-any.whl#sha256=b8a1385e61e7c0094b44d5aa3ce1126140ca01b64d87091720772d2b6c270689"</code></pre></li>
+            <li><strong>Set server secrets</strong><p>When the workspace is available, add your hostname and choose “Request monitoring and domain scans”. Save <code>SHIELD_URL</code>, <code>SHIELD_API_KEY</code> and <code>SHIELD_SALT</code> in your server’s secret settings. Keep them out of browser code and Git.</p></li>
+            <li><strong>Connect your app</strong><p>Place this once after creating your existing <code>app</code>. Set the secrets first so the app can start.</p>
+              <pre tabindex="0" role="region" data-python="flask" aria-label="Flask middleware"><code>import os
+from detexis_shield import ShieldWSGIMiddleware
+
+app.wsgi_app = ShieldWSGIMiddleware(
+    app.wsgi_app,
+    api_url=os.environ[&quot;SHIELD_URL&quot;],
+    api_key=os.environ[&quot;SHIELD_API_KEY&quot;],
+    site_salt=os.environ[&quot;SHIELD_SALT&quot;],
+    ca_file=os.getenv(&quot;SHIELD_CA_FILE&quot;) or None,
+    outage_retry_window=30,
+)</code></pre></li>
+            <li><strong>Verify delivery</strong><p>Restart the server, visit a page, then select “Check sensor connection” in your workspace. Confirm that an event was processed.</p></li>
+          </ol>
+          <a href="https://tuf.tailf5963e.ts.net:10000/app/install#flask">Full Flask guide <span aria-hidden="true">→</span></a>
+        </details>
+      </article>
+      <article id="static"><h3>Static websites</h3><div><p>Choose “Domain scans only” when adding your hostname. Publish the verification file or DNS record. This checks site settings without collecting live traffic.</p></div>
+        <details class="quickstart">
+          <summary>Static site setup</summary>
+          <ol>
+            <li><strong>Add your hostname</strong><p>Choose “Domain scans only” for a site you own or have permission to check. No SDK or sensor key is needed.</p></li>
+            <li><strong>Publish your proof</strong><p>Select “Verify domain &amp; scan”. Use the DNS record or download the public verification file. For Vite, place it at <code>public/.well-known/detexis-shield.txt</code> and rebuild.</p></li>
+            <li><strong>Check the published file</strong><p>Open <code>/.well-known/detexis-shield.txt</code> on your site. If you see your homepage or a 404, check that the deployed folder contains the file and that your app’s redirect rules leave it accessible.</p></li>
+            <li><strong>Confirm ownership</strong><p>Return to Shield, confirm the proof, then review your scan results. Publish only the verification value, never a password or sensor key.</p></li>
+          </ol>
+          <a href="https://tuf.tailf5963e.ts.net:10000/app">Open workspace <span aria-hidden="true">→</span></a>
+        </details>
+      </article>
     </div>
   </section>
   <section class="frame block faq" id="faq" aria-labelledby="answers">
@@ -160,6 +217,7 @@
   <div class="check-actions">
     <button type="button" id="retry" hidden>Try again</button>
     <a id="direct">Open directly</a>
+    <a id="setup-help" href="#guide">Read setup steps on this page</a>
   </div>
 </dialog>
 </body>

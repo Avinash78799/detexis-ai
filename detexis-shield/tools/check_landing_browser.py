@@ -10,7 +10,7 @@ SERVICE = "https://tuf.tailf5963e.ts.net:10000"
 SITE = Path(__file__).resolve().parents[1] / "netlify-site"
 
 
-def run(browser, width):
+def run(browser, width, screenshots=None):
     page = browser.new_page(viewport={"width": width, "height": 800})
     checks = []
     errors = []
@@ -42,13 +42,43 @@ def run(browser, width):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.keyboard.press("Escape")
     expect(page.locator("#workspace-check")).not_to_be_visible()
+    page.locator(".signin").click()
+    expect(page.locator("#retry")).to_be_visible()
+    page.locator("#setup-help").click()
+    expect(page.locator("#workspace-check")).not_to_be_visible()
+    expect(page.locator("#guide")).to_be_focused()
+    for framework in ("asgi", "flask", "static"):
+        section = page.locator("#" + framework)
+        section.locator("summary").click()
+        expect(section.locator("ol")).to_be_visible()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        if framework != "static":
+            assert section.locator("pre").count() == 2
+            page.evaluate("""Object.defineProperty(navigator, 'clipboard', {
+                configurable:true, value:{writeText: async value => {window.copied = value}}
+            })""")
+            section.locator(".copy-code").first.click()
+            expect(section.get_by_role("status").first).to_have_text("Copied.")
+            assert page.evaluate("window.copied") == section.locator("pre").first.text_content()
+            page.evaluate("() => { navigator.clipboard.writeText = async () => { throw Error('denied') } }")
+            section.locator(".copy-code").last.click()
+            expect(section.get_by_role("status").last).to_contain_text("selected text")
+            assert page.evaluate("getSelection().toString()") == section.locator("pre").last.text_content()
+            page.evaluate("getSelection().removeAllRanges()")
+        else:
+            expect(section.locator("ol")).to_contain_text("public/.well-known/")
+        if screenshots and framework == "asgi":
+            section.evaluate("node => node.scrollIntoView({behavior:'instant'})")
+            page.screenshot(path=str(screenshots / f"setup-{width}.png"))
+        section.locator("summary").click()
+    assert len(checks) == 2
     page.locator(".code").click()
     expect(page.locator("#retry")).to_be_visible()
     expect(page.locator("#direct")).to_have_attribute("href", SERVICE + "/app?join=1#auth")
     healthy = True
     page.locator("#retry").click()
     page.wait_for_url(SERVICE + "/app?join=1#auth")
-    assert len(checks) == 3 and all("cookie" not in h and "referer" not in h for h in checks)
+    assert len(checks) == 4 and all("cookie" not in h and "referer" not in h for h in checks)
     assert not errors, errors
     page.close()
 

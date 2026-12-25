@@ -110,6 +110,7 @@ async function openWorkspace() {
 dismiss.addEventListener('click', cancelCheck)
 panel.addEventListener('cancel', cancelCheck)
 direct.addEventListener('click', cancelCheck)
+document.getElementById('setup-help').addEventListener('click', cancelCheck)
 retry.addEventListener('click', openWorkspace)
 window.addEventListener('pagehide', cancelCheck)
 document.addEventListener('click', event => {
@@ -122,3 +123,28 @@ document.addEventListener('click', event => {
   direct.href = link.href
   openWorkspace()
 })
+
+// Keep the guide readable with scripts disabled or clipboard access denied.
+for (const snippet of document.querySelectorAll('.quickstart pre')) {
+  const copy = document.createElement('button')
+  copy.type = 'button'
+  copy.className = 'copy-code'
+  copy.textContent = 'Copy code'
+  copy.setAttribute('aria-label', 'Copy code for ' + snippet.getAttribute('aria-label'))
+  const status = document.createElement('span')
+  status.setAttribute('role', 'status')
+  snippet.after(copy, status)
+  let reset
+  copy.addEventListener('click', async () => {
+    clearTimeout(reset)
+    try {
+      await navigator.clipboard.writeText(snippet.textContent)
+      status.textContent = 'Copied.'
+    } catch {
+      snippet.focus()
+      window.getSelection()?.selectAllChildren(snippet)
+      status.textContent = 'Copy the selected text with your browser’s Copy command.'
+    }
+    reset = setTimeout(() => { status.textContent = '' }, 5000)
+  })
+}

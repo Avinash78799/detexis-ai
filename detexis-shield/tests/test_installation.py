@@ -133,6 +133,15 @@ def test_download_matches_install_command_and_reviewed_sensor_sources():
     sha = hashlib.sha256(wheel.read_bytes()).hexdigest()
     expected = f'https://detexis-shield.netlify.app/downloads/{wheel.name}#sha256={sha}'
     assert f'python -m pip install --upgrade "{expected}"' in page.text
+    landing = Path("netlify-site/index.html").read_text(encoding="utf-8")
+    assert landing.count(f'python -m pip install --upgrade "{expected}"') == 2
+    public, workspace = Examples(), Examples()
+    public.feed(landing)
+    workspace.feed(page.text)
+    assert set(public.snippets) == {"fastapi", "flask"}
+    for framework, snippet in public.snippets.items():
+        compile(snippet, framework, "exec")
+        assert all(line in workspace.snippets[framework].splitlines() for line in snippet.splitlines())
     assert 'src="/static/install.js?v=' in page.text
     assert 'expose_event_id=True' in page.text
     examples = Examples()
@@ -146,3 +155,19 @@ def test_download_matches_install_command_and_reviewed_sensor_sources():
         assert len(archive.namelist()) == len(set(archive.namelist()))
         for name, source in sources.items():
             assert archive.read(name).decode().splitlines() == source.read_text(encoding="utf-8").splitlines()
+
+
+def test_published_performance_matches_packaged_report():
+    import json
+    from pathlib import Path
+
+    root = Path("netlify-site")
+    page = (root / "index.html").read_text(encoding="utf-8")
+    report = json.loads((root / "downloads/sdk-0.1.7-benchmark.json").read_text())
+    assert report["sdk"]["version"] == "0.1.7" and report["sdk"]["matches_checkout"]
+    profiles = [p for case in report["cases"] for p in case["profiles"].values()]
+    assert len(profiles) == 12 and all(p["samples"] == 400 for p in profiles)
+    assert "<dd>4,800</dd>" in page
+    for metric in ("median_ms", "p95_ms"):
+        peak = max(p["paired_added_latency"][metric] for p in profiles)
+        assert f"<dd>{peak:.3f} <span>ms</span></dd>" in page
