@@ -1,5 +1,8 @@
 # ML evaluation before deployment
 
+See [the 404 behavior experiment](BEHAVIOR.md) for a comparison with the live
+path enumeration rule on later traffic and a separate web log.
+
 The [paired classifier evaluation](PAIRED.md) compares two XGBoost fits, their combined release limits and the independent log audit.
 
 The [previous detector replay](DETECTOR-REPLAY.md) tests the 74-feature candidate and the new live traffic rules. The 69-feature comparison below is historical.
