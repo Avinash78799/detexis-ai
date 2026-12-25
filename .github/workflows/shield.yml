@@ -28,6 +28,7 @@ jobs:
     env:
       INTEGRATION_DATABASE_URL: postgresql+psycopg2://shield:ci-only@localhost:5432/shield
       INTEGRATION_REDIS_URL: redis://localhost:6379/15
+      SHIELD_RECOVERY_DRILL: '1'
     defaults:
       run:
         working-directory: detexis-shield

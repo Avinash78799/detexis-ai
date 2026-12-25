@@ -10,6 +10,37 @@ omit its rows, so owners sign in again after recovery. The verifier reports
 the restored application. Passwords, recovery codes and sensor keys keep their
 backed-up state.
 
+## Restored workspace acceptance test
+
+The Linux test job runs `tests/test_recovered_workspace.py` with the job's
+cached PostgreSQL 16 image. To repeat locally from the Shield directory,
+install the development requirements and SDK, start Docker and run in PowerShell
+
+```powershell
+docker pull postgres:16-alpine
+$env:SHIELD_RECOVERY_DRILL = '1'
+python -m pytest -q tests/test_recovered_workspace.py
+```
+
+The test creates two synthetic owners using invitations, gives each one an
+active and a revoked sensor key, and saves different scan preferences. It
+takes a backup with the computer backup code, removes the source container,
+clears the in-memory test queue and restores to a second disposable container.
+Both databases use random loopback ports. No existing database URL, owner
+credentials or private backup files are needed.
+
+The restored API must accept original passwords and active keys, refuse
+pre-backup sessions and revoked keys, and keep each owner out of the other's
+dashboard and key list. It checks event retry deduplication, new writes and
+single-use recovery codes. The test uses FastAPI's in-process client and fake
+Redis. It does not test a public cutover or recover deleted queue entries.
+
+**After a real recovery**, review every credential change and deletion since
+the snapshot before reopening access. A key revoked after the snapshot could
+be active again. Reapply revocations and removals, reconcile account recovery
+changes and review schedules before restarting workers. Keep an independent
+record of those changes in an access-controlled location.
+
 ## Separate-runner recovery rehearsal, 12 December 2026
 
 The pull-request workflow built a disposable Shield instance, added one
