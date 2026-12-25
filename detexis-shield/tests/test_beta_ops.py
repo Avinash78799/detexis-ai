@@ -257,7 +257,7 @@ def test_scheduled_retention_protects_manual_foreign_and_incomplete_sets(ops, tm
 @pytest.mark.parametrize("case", ["fresh", "due", "clock", "low_disk", "restore_failed", "new_cluster"])
 def test_automatic_backup_only_rotates_after_new_receipt(ops, monkeypatch, tmp_path, case):
     now = datetime.now(timezone.utc).replace(microsecond=0)
-    monkeypatch.setattr(ops, "database", lambda: ("beta", "0012", "image"))
+    monkeypatch.setattr(ops, "database_identity", lambda: ("beta", "0012", "image"))
     monkeypatch.setattr(ops, "compose", lambda *args: "1000000")
     free = (2048 if case == "low_disk" else 4096) * ops.MIB
     monkeypatch.setattr(ops.shutil, "disk_usage", lambda p: SimpleNamespace(free=free))
@@ -268,7 +268,8 @@ def test_automatic_backup_only_rotates_after_new_receipt(ops, monkeypatch, tmp_p
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
         path.with_suffix(".dump.sha256").write_text(digest)
         path.with_suffix(".verified.json").write_text(json.dumps(dict(
-            source=source, project=ops.PROJECT, scheduled_archive=path.name, sha256=digest)))
+            source=ops.source_hash(source, "0012"), migration="0012",
+            project=ops.PROJECT, scheduled_archive=path.name, sha256=digest)))
         return path
     previous = write(now - timedelta(hours={"fresh": 1, "clock": -1}.get(case, 180)), "beta")
     def create(folder, *, scheduled):
@@ -291,3 +292,66 @@ def test_automatic_backup_only_rotates_after_new_receipt(ops, monkeypatch, tmp_p
             ops.scheduled_backup(tmp_path)
     assert previous.exists() == (case != "due")
     assert bool(calls) == (case in ("due", "restore_failed", "new_cluster"))
+
+
+@pytest.mark.parametrize("case", [
+    "upgrade", "foreign", "future_schema", "bad_revision", "tampered", "broken_dump",
+    "restore_failed", "disk_full", "already_upgraded",
+])
+def test_schedule_across_migrations(ops, monkeypatch, tmp_path, case):
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    monkeypatch.setattr(ops, "database_identity", lambda: ("12345", "0013", "image"))
+    monkeypatch.setattr(ops, "compose", lambda *args: "1000")
+    free = 0 if case == "disk_full" else 4096 * ops.MIB
+    monkeypatch.setattr(ops.shutil, "disk_usage", lambda p: SimpleNamespace(free=free))
+
+    def archive(hours, revision="0012", cluster="12345", scheduled=True, claimed=None):
+        stamp = (now - timedelta(hours=hours)).strftime("%Y%m%dT%H%M%SZ")
+        path = tmp_path / ("shield-" + stamp + "-" + "a"*32 + ".dump")
+        path.write_bytes(b"PGDMPfixture")
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        path.with_suffix(".dump.sha256").write_text(digest)
+        receipt = dict(project=ops.PROJECT, migration=claimed or revision, sha256=digest,
+                       source=hashlib.sha256(f"{cluster}|{revision}".encode()).hexdigest())
+        if scheduled:
+            receipt["scheduled_archive"] = path.name
+        path.with_suffix(".verified.json").write_text(json.dumps(receipt))
+        return path
+
+    expired = archive(169)
+    archive(170, scheduled=False)
+    archive(171, cluster="99999")
+    archive(172, revision="0014")
+    archive(173, claimed="0011")
+    archive(174).write_bytes(b"corrupt")
+    previous = archive(1, revision={"future_schema": "0014", "already_upgraded": "0013"}.get(case, "0012"),
+                       cluster="99999" if case == "foreign" else "12345",
+                       claimed={"bad_revision": ["0012"], "tampered": "0013"}.get(case))
+    if case == "broken_dump":
+        previous.write_bytes(b"corrupt")
+    original = {p: p.read_bytes() for p in tmp_path.iterdir()}
+    calls = []
+
+    def create(folder, *, scheduled):
+        assert scheduled and expired.exists()
+        calls.append("backup")
+        if case == "restore_failed":
+            raise RuntimeError("restore failed")
+        return {"backup": str(archive(0, revision="0013")), "bytes": 12}
+
+    monkeypatch.setattr(ops, "backup", create)
+    if case == "upgrade":
+        with pytest.raises(RuntimeError, match="Latest"):
+            ops.backup_age(tmp_path, ops.database()[0], now)
+    if case in ("upgrade", "already_upgraded"):
+        result = ops.scheduled_backup(tmp_path)
+        assert result["created"] == (case == "upgrade")
+        assert result["expired"] == 1
+        assert not list(tmp_path.glob(expired.stem + "*"))
+        assert not ops.scheduled_backup(tmp_path)["created"]
+        original = {p: data for p, data in original.items() if not p.name.startswith(expired.stem)}
+    else:
+        with pytest.raises(RuntimeError):
+            ops.scheduled_backup(tmp_path)
+    assert calls == (["backup"] if case in ("upgrade", "restore_failed") else [])
+    assert all(p.read_bytes() == data for p, data in original.items())

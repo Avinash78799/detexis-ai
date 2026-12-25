@@ -2,6 +2,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import datetime, timezone
+import json
 import os
 import secrets
 import subprocess
@@ -63,16 +64,37 @@ def database(image, monkeypatch):
         docker("stop", "-t", "10", container)
 
 
-def backup_database(container, folder):
+def fixture_commands(container):
     # Route the real backup command exclusively to the new disposable database.
     def fixture_compose(command, *args, capture=False):
+        if command == "ps" and args == ("-q", "db"):
+            return container
         if command == "exec" and args[:2] == ("-T", "db"):
             return docker("exec", container, *args[2:])
         if command == "cp" and args[0].startswith("db:/tmp/"):
             return docker("cp", container + args[0][2:], args[1])
         raise AssertionError("Unexpected backup operation")
 
-    return computer.create_backup(folder, run_compose=fixture_compose)
+    return fixture_compose
+
+
+@pytest.mark.skipif(os.getenv("SHIELD_RECOVERY_DRILL") != "1", reason="Requires local Docker PostgreSQL image")
+def test_scheduled_backup_after_real_upgrade(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend("tools")
+    import beta_ops
+
+    image = os.environ.get("SHIELD_RECOVERY_POSTGRES", "postgres:16-alpine")
+    with database(image, monkeypatch) as (container, url):
+        monkeypatch.setattr(beta_ops, "compose", fixture_commands(container))
+        for revision in ("0012", "0013"):
+            subprocess.run([sys.executable, "-m", "alembic", "-c", "backend/alembic.ini", "upgrade", revision],
+                           env={**os.environ, "DATABASE_URL": url}, check=True, capture_output=True, timeout=60)
+            result = beta_ops.scheduled_backup(tmp_path)
+            assert result["created"] and result["restored"] and result["expired"] == 0
+        receipts = [json.loads(p.read_text()) for p in tmp_path.glob("*.verified.json")]
+        assert sorted(r["migration"] for r in receipts) == ["0012", "0013"]
+        assert all((tmp_path / r["scheduled_archive"]).is_file() for r in receipts)
+        assert not beta_ops.scheduled_backup(tmp_path)["created"]
 
 
 ORIGIN = {"Origin": "https://testserver"}
@@ -142,7 +164,7 @@ def test_recovered_workspace(tmp_path, monkeypatch, isolated_redis):
             with TestClient(app, base_url=ORIGIN["Origin"]) as client:
                 owners.append(enroll(client, name, secret))
                 assert client.get("/app/api/session").status_code == 200
-        result = backup_database(source, tmp_path)
+        result = computer.create_backup(tmp_path, run_compose=fixture_commands(source))
 
     isolated_redis.flushdb()  # In-memory test fixture only. No shared cache survives.
     with database(image, monkeypatch) as (target, _):

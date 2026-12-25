@@ -50,7 +50,7 @@ def compose(*args, capture=True):
                   "-f", "docker-compose.yml", "-f", "docker-compose.beta.yml", *args)
 
 
-def database():
+def database_identity():
     container = compose("ps", "-q", "db")
     if not re.fullmatch("[0-9a-f]{64}", container):
         raise RuntimeError("Expected one running beta database.")
@@ -59,7 +59,18 @@ def database():
                      "-U", "detexis", "-d", "detexis", "-c", SOURCE_SQL)
     if not re.fullmatch(r"\d+\|\d{4}", source) or not re.fullmatch("sha256:[0-9a-f]{64}", image):
         raise RuntimeError("Could not identify the running beta database.")
-    return hashlib.sha256(source.encode()).hexdigest(), source.split("|")[1], image
+    cluster, revision = source.split("|")
+    return cluster, revision, image
+
+
+def source_hash(cluster, revision):
+    # Preserve the fingerprint format used by existing restore receipts.
+    return hashlib.sha256(f"{cluster}|{revision}".encode("ascii")).hexdigest()
+
+
+def database():
+    cluster, revision, image = database_identity()
+    return source_hash(cluster, revision), revision, image
 
 
 def backup(folder, *, scheduled=False):
@@ -83,7 +94,7 @@ def backup(folder, *, scheduled=False):
     return {**result, "restored": True, "migration": revision, "browser_sessions_restored": 0}
 
 
-def verified_age(path, source, now):
+def verified_age(path, source, now, *, history=None):
     # Derive the snapshot age from the dump name, never from the last copy time.
     match = ARCHIVE.fullmatch(path.name)
     if not match:
@@ -93,7 +104,18 @@ def verified_age(path, source, now):
         receipt = json.loads(path.with_suffix(".verified.json").read_text(encoding="ascii"))
         checksum = path.with_suffix(".dump.sha256").read_text(encoding="ascii").strip()
         if (not isinstance(receipt, dict) or receipt.get("project") != PROJECT
-                or receipt.get("source") != source or receipt.get("sha256") != checksum):
+                or receipt.get("sha256") != checksum):
+            raise ValueError
+        if history is not None:
+            # Only the scheduler may recognize an earlier revision, and only
+            # when the recorded fingerprint matches this cluster at that revision.
+            cluster, current = history
+            revision = receipt.get("migration")
+            if (not isinstance(revision, str) or not re.fullmatch("[0-9]{4}", revision)
+                    or not "0004" <= revision <= current):
+                raise ValueError
+            source = source_hash(cluster, revision)
+        if receipt.get("source") != source:
             raise ValueError
         with path.open("rb") as stream:
             if verify_backup.checksum(stream) != checksum:
@@ -113,7 +135,7 @@ def backup_age(folder, source, now):
     return int(age)
 
 
-def expire_scheduled(folder, source, now, current):
+def expire_scheduled(folder, source, now, current, *, history=None):
     """Rotate only intact scheduled sets from this cluster after a verified restore."""
     expired = 0
     cutoff = (now - timedelta(days=7)).strftime("%Y%m%dT%H%M%SZ")
@@ -130,7 +152,7 @@ def expire_scheduled(folder, source, now, current):
             marker = json.loads(receipt.read_text(encoding="ascii"))
             if not isinstance(marker, dict) or marker.get("scheduled_archive") != path.name:
                 continue
-            age, checked = verified_age(path, source, now)
+            age, checked = verified_age(path, source, now, history=history)
         except (ValueError, OSError, RuntimeError):
             continue
         if age >= 7 * 86400 and checked.get("scheduled_archive") == path.name:
@@ -145,16 +167,18 @@ def scheduled_backup(folder):
     if folder.is_relative_to(ROOT.parent):
         raise RuntimeError("Choose a private backup directory outside the repository.")
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-    source, _, _ = database()
+    cluster, revision, _ = database_identity()
+    history = (cluster, revision)
+    source = source_hash(cluster, revision)
     latest = max(folder.glob("shield-*.dump"), default=None)
     now = datetime.now(timezone.utc)
     if latest:
-        age, _ = verified_age(latest, source, now)
+        age, previous = verified_age(latest, source, now, history=history)
         if age < 0:
             raise RuntimeError("Check the computer clock and latest archive date.")
-        if age < 18 * 3600:
+        if previous["migration"] == revision and age < 18 * 3600:
             return {"created": False, "verified_backup_age_seconds": int(age),
-                    "expired": expire_scheduled(folder, source, now, latest)}
+                    "expired": expire_scheduled(folder, source, now, latest, history=history)}
     # Rehearsal needs room for both a dump and a separate PostgreSQL instance.
     size = int(compose("exec", "-T", "db", "psql", "-XqAt", "-U", "detexis", "-d", "detexis",
                        "-c", "SELECT pg_database_size(current_database())"))
@@ -164,10 +188,11 @@ def scheduled_backup(folder):
     current = Path(result["backup"])
     now = datetime.now(timezone.utc)
     age, receipt = verified_age(current, source, now)
-    if not 0 <= age < 3600 or receipt.get("scheduled_archive") != current.name:
+    if (not 0 <= age < 3600 or receipt.get("migration") != revision
+            or receipt.get("scheduled_archive") != current.name):
         raise RuntimeError("New verified snapshot could not be confirmed. Rotation skipped.")
     return {"created": True, "restored": True, "bytes": result["bytes"],
-            "expired": expire_scheduled(folder, source, now, current)}
+            "expired": expire_scheduled(folder, source, now, current, history=history)}
 
 
 def service_problems(rows):

@@ -119,13 +119,20 @@ The task runs with limited rights while the owner is signed in. It checks
 every two hours and catches up after a missed run. It cannot start Docker,
 restart Shield, publish services, or upload archives. It uses the default
 private backup folder. A valid manual or automatic backup less than 18 hours
-old counts as fresh. Otherwise it checks disk space, creates a new dump,
-verifies its digest and performs an isolated restore. Only a successful
-verification permits rotation. The task expires complete scheduled sets aged
-seven days or more from the same cluster and schema revision. Offline time,
-failed checks and upgrades can delay expiry. Manually review old revisions,
-foreign sets, partial files and damaged archives. Never assume deletion of
-a live account removed its backup copies.
+old counts as fresh only for the current schema. After a migration the task
+recognizes an older snapshot by checking the database fingerprint at its
+recorded revision. It takes a new snapshot even if the previous one is only
+minutes old. To run this check immediately after an upgrade, use
+`python tools/beta_ops.py scheduled-backup`. Until the new restore succeeds,
+the health check continues to report the missing current backup.
+
+When due, the task checks disk space, creates a new dump, verifies its digest
+and performs an isolated restore. Only a verified current backup permits
+rotation. The task expires complete scheduled sets aged seven days or more
+from this cluster at the current or an earlier supported schema revision.
+It preserves manual backups. Offline time and failed checks can delay expiry.
+Review foreign sets, newer revisions, partial files and damaged archives
+manually. Never assume deletion of a live account removed its backup copies.
 
 When the task returns to Ready, check LastTaskResult. Zero means success,
 including a verified fresh backup. For a failure, run
