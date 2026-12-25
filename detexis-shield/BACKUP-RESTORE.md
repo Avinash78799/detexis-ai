@@ -41,6 +41,11 @@ be active again. Reapply revocations and removals, reconcile account recovery
 changes and review schedules before restarting workers. Keep an independent
 record of those changes in an access-controlled location.
 
+Migration 0013 preserves invitation redemptions recorded before the snapshot.
+If a still-valid invitation could have been used since the snapshot, or the
+snapshot predates 0013, rotate the invitation secret and recreate the API
+before opening registration. Reissue any outstanding invitations.
+
 ## Separate-runner recovery rehearsal, 12 December 2026
 
 The pull-request workflow built a disposable Shield instance, added one

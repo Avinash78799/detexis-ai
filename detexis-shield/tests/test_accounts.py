@@ -38,6 +38,45 @@ def test_beta_registration_requires_an_invitation_for_the_email(monkeypatch):
         assert logged_in.status_code == 200
 
 
+def test_redeemed_invite_survives_deletion_and_failed_registration_rolls_back(monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from app import accounts, maintenance
+    from app.models import RedeemedInvite
+
+    secret = "fixture-only-invite-test-secret-32-bytes"
+    monkeypatch.setenv("SHIELD_BETA_INVITE_SECRET", secret)
+    email = "redeem-once@example.test"
+    now = int(datetime.now(timezone.utc).timestamp())
+    code = accounts._signed_invite(email, secret, now - 10)
+    second = accounts._signed_invite(email, secret, now - 5)
+    credentials = {"email": email, "password": "synthetic-test-password"}
+    with TestClient(app, base_url="https://testserver") as client:
+        def signup(invite):
+            return client.post("/app/api/register", headers=ORIGIN, json={**credentials, "invite_code": invite})
+
+        original = signup(code.upper())
+        assert original.status_code == 201
+        assert signup(second).status_code == 409
+        with SessionLocal() as db:
+            assert db.get(RedeemedInvite, accounts.digest(second)) is None
+            marker = db.get(RedeemedInvite, accounts.digest(code))
+            assert marker.expires_at.replace(tzinfo=timezone.utc).timestamp() == now - 10 + 72 * 3600
+            db.add(RedeemedInvite(code_hash=accounts.digest("expired-test-code"),
+                                  expires_at=datetime.now(timezone.utc) - timedelta(seconds=10)))
+            db.commit()
+        headers = {**ORIGIN, "X-CSRF-Token": original.json()["csrf_token"]}
+        assert client.post("/app/api/account/delete", headers=headers, json={
+            "password": credentials["password"], "confirmation": "DELETE"
+        }).status_code == 204
+        with SessionLocal() as db:
+            maintenance.purge_access_records(db, datetime.now(timezone.utc))
+            db.commit()
+            assert db.get(RedeemedInvite, accounts.digest("expired-test-code")) is None
+        replay = signup(code)
+        assert replay.status_code == 409 and "already used" in replay.text and code not in replay.text
+        assert signup(second).status_code == 201
+
+
 def test_scan_only_site_issues_no_sensor_key_until_monitoring_is_enabled():
     with TestClient(app, base_url="https://testserver") as client:
         headers = register(client, "scan-only-owner")

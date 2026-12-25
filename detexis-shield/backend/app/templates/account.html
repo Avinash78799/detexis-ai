@@ -47,7 +47,7 @@
 
       {% if joining %}
       <label>Invitation code for new accounts<input name="invite_code" type="password" autocomplete="off" spellcheck="false" minlength="64" maxlength="64" required aria-describedby="invite-help"></label>
-      <p id="invite-help" class="subtitle">Your code expires {{ invite_hours }} hours after issue.</p>
+      <p id="invite-help" class="subtitle">Use your code once within {{ invite_hours }} hours. Already used it? Sign in or recover your account.</p>
       {% endif %}
       {% if not joining %}<button type="submit" name="action" value="login">Sign in</button>{% endif %}
       {% if joining or not invite_only %}<button type="submit" name="action" value="register"{% if not joining %} class="secondary"{% endif %}>Create account</button>{% endif %}

@@ -151,13 +151,17 @@ and a code generated in the running beta API. From the Shield directory run
 Read-Host 'Email for the invitation' | docker exec -i detexis-shield-beta-api-1 python -m app.invite
 ```
 
-Codes expire after 72 hours. The code is tied to the normalized email. Anyone
-with the code and address can register while it is valid if the account does
-not exist, including after deletion. Issuing another code does not revoke the
-first one. Rotating the invitation secret and recreating the API invalidates
-all open invitations. Invitations issued before the time-limited format need
-to be reissued. Never include codes in URLs or public posts. Participants
-choose their own password and save their own recovery code.
+Each code is tied to the normalized email and expires after 72 hours.
+Successful signup consumes it even if the participant later deletes the
+account. A failed registration leaves it usable. Codes issued to the same
+address in the same second are identical. Issuing another code later leaves
+other unused codes valid. Never include codes in URLs or public posts.
+Participants choose their own password and save their own recovery code.
+
+Migration 0013 starts recording redemptions. If a previously used code
+could still be valid at upgrade time, rotate the invitation secret and
+recreate the API before reopening registration. This invalidates all
+outstanding codes. Reissue invitations as needed.
 
 Invite holders can add their own websites. Static sites can start with domain
 scans after proving ownership. Request monitoring uses the Python SDK on a

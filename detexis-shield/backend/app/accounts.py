@@ -21,7 +21,7 @@ from .auth import new_api_key
 from .db import get_db
 from . import event_budget
 from .delivery import latest_issue
-from .models import User, BrowserSession, Site, ApiKey, Event
+from .models import User, BrowserSession, RedeemedInvite, Site, ApiKey, Event
 from .redis_store import get_redis
 from .safe_fetch import domain_name, UnsafeTarget
 
@@ -145,6 +145,15 @@ def register(body: Registration, request: Request, response: Response, db=Depend
         code = body.invite_code.strip().lower()
         if not valid_invite(body.email, secret, code):
             raise HTTPException(403, "Beta registration requires a valid invitation code for this email address. Check the address or request a new code.")
+        # Reserve the code in the same transaction as the new user and session.
+        # The primary key also serializes simultaneous redemptions.
+        expires = datetime.fromtimestamp(int(code[:8], 16), timezone.utc) + timedelta(hours=INVITE_HOURS)
+        db.add(RedeemedInvite(code_hash=digest(code), expires_at=expires))
+        try:
+            db.flush()
+        except IntegrityError:
+            db.rollback()
+            raise HTTPException(409, "Invitation already used. Sign in or request a new code.") from None
     recovery = secrets.token_urlsafe(32)
     user = User(email=body.email, password_hash=hasher.hash(body.password), recovery_hash=digest("recovery:" + recovery))
     db.add(user)

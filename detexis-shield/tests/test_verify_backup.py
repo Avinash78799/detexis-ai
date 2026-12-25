@@ -75,9 +75,15 @@ def test_schema_requires_objects_from_the_archive_revision():
     schema["indexes"] = ["ix_events_site_connection", "ix_events_unprocessed", "uq_sensor_health_open_site",
                          "ix_incidents_workspace_attention", "ix_events_site_unprocessed"]
     tool.check_schema(schema, "0012")
+    schema["revision"] = "0013"
+    with pytest.raises(RuntimeError, match="ix_redeemed_invites_expires_at.*redeemed_invites"):
+        tool.check_schema(schema, "0013")
+    schema["tables"].append("redeemed_invites")
+    schema["indexes"].append("ix_redeemed_invites_expires_at")
+    tool.check_schema(schema, "0013")
     schema["invalid_indexes"] = 1
     with pytest.raises(RuntimeError, match="invalid indexes"):
-        tool.check_schema(schema, "0012")
+        tool.check_schema(schema, "0013")
 
 
 def test_restore_rejects_a_different_source_fingerprint(monkeypatch, tmp_path):

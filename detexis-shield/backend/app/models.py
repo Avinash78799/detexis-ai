@@ -150,6 +150,13 @@ class User(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
+class RedeemedInvite(Base):
+    # Independent of the user so that deletion cannot revive a spent code.
+    __tablename__ = "redeemed_invites"
+    code_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+
+
 class BrowserSession(Base):
     __tablename__ = "browser_sessions"
     token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)

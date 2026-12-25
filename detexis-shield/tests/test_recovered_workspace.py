@@ -1,4 +1,5 @@
 """Application recovery using two disposable PostgreSQL instances and synthetic accounts."""
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import datetime, timezone
 import os
@@ -80,8 +81,9 @@ ORIGIN = {"Origin": "https://testserver"}
 def enroll(client, name, secret):
     email = f"{name}@example.test"
     credentials = {"email": email, "password": secrets.token_urlsafe(32)}
+    invitation = beta_invite(email, secret)
     registration = client.post("/app/api/register", headers=ORIGIN,
-                               json={**credentials, "invite_code": beta_invite(email, secret)})
+                               json={**credentials, "invite_code": invitation})
     assert registration.status_code == 201
     headers = {**ORIGIN, "X-CSRF-Token": registration.json()["csrf_token"]}
     site = client.post("/app/api/sites", headers=headers, json={"domain": f"{name}.example.test"})
@@ -96,7 +98,7 @@ def enroll(client, name, secret):
     event = {"event_id": str(uuid4()), "ts": datetime.now(timezone.utc).isoformat(),
              "ip_hash": "a" * 64, "method": "GET", "path": "/hello", "status": 200, "latency_ms": 1}
     assert client.post("/v1/events", headers=active, json={"events": [event]}).json()["accepted"] == 1
-    return dict(credentials=credentials, recovery=registration.json()["recovery_code"],
+    return dict(credentials=credentials, invitation=invitation, recovery=registration.json()["recovery_code"],
                 cookie=client.cookies[COOKIE], site=site_id, active=active, event=event,
                 revoked={"X-API-Key": key["api_key"]}, settings=settings)
 
@@ -152,3 +154,22 @@ def test_recovered_workspace(tmp_path, monkeypatch, isolated_redis):
         for owner, other in ((first, second), (second, first)):
             with TestClient(app, base_url=ORIGIN["Origin"]) as client:
                 check_restored_owner(client, owner, other)
+        # Exercise the redeemed-code constraint on restored PostgreSQL.
+        isolated_redis.flushdb()
+        with TestClient(app, base_url=ORIGIN["Origin"]) as client:
+            retry = client.post("/app/api/register", headers=ORIGIN,
+                                json={**first["credentials"], "invite_code": first["invitation"]})
+            assert retry.status_code == 409 and "already used" in retry.text
+
+        email = "concurrent@example.test"
+        invitation = beta_invite(email, secret)
+
+        def redeem(_):
+            with TestClient(app, base_url=ORIGIN["Origin"]) as client:
+                result = client.post("/app/api/register", headers=ORIGIN, json={
+                    "email": email, "password": secrets.token_urlsafe(32), "invite_code": invitation,
+                })
+                return result.status_code, "already used" in result.text
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            assert sorted(pool.map(redeem, range(2))) == [(201, False), (409, True)]

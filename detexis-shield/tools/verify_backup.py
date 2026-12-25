@@ -12,13 +12,14 @@ from uuid import uuid4
 POSTGRES_IMAGE = "postgres:16-alpine"
 REQUIRED_TABLES = {"alembic_version", "users", "browser_sessions", "sites", "api_keys", "events",
                    "incidents", "scans", "alerts", "hour_buckets"}
-ADDED_TABLES = {5: {"incident_actions"}, 9: {"sensor_health_alerts"}}
+ADDED_TABLES = {5: {"incident_actions"}, 9: {"sensor_health_alerts"}, 13: {"redeemed_invites"}}
 ADDED_INDEXES = {
     7: {"ix_events_site_connection"},
     8: {"ix_events_unprocessed"},
     9: {"uq_sensor_health_open_site"},
     11: {"ix_incidents_workspace_attention"},
     12: {"ix_events_site_unprocessed"},
+    13: {"ix_redeemed_invites_expires_at"},
 }
 SCHEMA_CHECK = """
 SELECT json_build_object(

@@ -11,7 +11,8 @@ from sqlalchemy import delete, select
 from .alerts import send_pending
 from .db import SessionLocal
 from .delivery import latest_issue, REPORT_KEY
-from .models import Alert, Event, HourBucket, Incident, Scan, BrowserSession, IncidentAction, SensorHealthAlert, Site
+from .models import (Alert, Event, HourBucket, Incident, Scan, BrowserSession, IncidentAction,
+                     RedeemedInvite, SensorHealthAlert, Site)
 from .worker import recover_pending
 
 RECOVERY_INTERVAL_SECONDS = 5
@@ -20,13 +21,18 @@ RECOVERY_ROWS_PER_PASS = 4_000
 MAINTENANCE_INTERVAL_SECONDS = 60
 
 
+def purge_access_records(db, now):
+    db.execute(delete(BrowserSession).where(BrowserSession.expires_at < now))
+    db.execute(delete(RedeemedInvite).where(RedeemedInvite.expires_at <= now))
+
+
 def purge(days=None):
     days = int(os.getenv("RETENTION_DAYS", "30")) if days is None else days
     if days < 7:
         raise ValueError("retention must be at least seven days")
     cutoff = datetime.now(timezone.utc) - timedelta(days=days)
     with SessionLocal() as db:
-        db.execute(delete(BrowserSession).where(BrowserSession.expires_at < datetime.now(timezone.utc)))
+        purge_access_records(db, datetime.now(timezone.utc))
         db.commit()
         sites = list(db.scalars(select(Site.id).order_by(Site.id)))
     for site_id in sites:
