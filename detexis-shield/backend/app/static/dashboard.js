@@ -61,7 +61,7 @@
   });
   retry.addEventListener('click', () => {
     if (reading()) {
-      showStatus('Close open scan details before refreshing the feed.');
+      if (status.dataset.state !== 'error') showStatus('Close open scan details before refreshing the feed.');
       return;
     }
     manual = true;
@@ -71,7 +71,11 @@
   pause.addEventListener('click', () => {
     paused = !paused;
     pause.textContent = paused ? 'Resume automatic updates' : 'Pause automatic updates';
-    showStatus(paused ? 'Automatic updates paused.' : 'Automatic updates on.');
+    // Only a successful refresh can clear an interrupted or expired session.
+    if (status.dataset.state !== 'error') {
+      showStatus(paused ? 'Automatic updates paused.' : 'Automatic updates on.');
+    }
+    if (!paused && !document.hidden && !reading()) window.htmx.trigger(feed, 'refresh');
   });
   pause.hidden = false;
 })();

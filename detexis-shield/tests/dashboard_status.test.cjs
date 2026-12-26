@@ -9,13 +9,13 @@ test('dashboard warns on failed refresh, recovers after swap, and retries', () =
   const feed = {contains: () => false, querySelector: () => null};
   const status = {dataset: {}, textContent: ''};
   const updated = {};
-  let click, retried = false;
+  let click, toggle, retries = 0;
   const nodes = {'feed': feed, 'feed-status': status, 'feed-updated': updated,
-    'pause-feed': {addEventListener() {}},
+    'pause-feed': {addEventListener: (_, fn) => {toggle = fn;}},
     'refresh-feed': {addEventListener: (_, fn) => {click = fn;}}};
   runInNewContext(readFileSync(join(__dirname, '../backend/app/static/dashboard.js'), 'utf8'), {
     document: {getElementById: id => nodes[id], body: {addEventListener: (name, fn) => {listeners[name] = fn;}}},
-    window: {htmx: {trigger: (target, name) => {assert.equal(target, feed); assert.equal(name, 'refresh'); retried = true;}}},
+    window: {htmx: {trigger: (target, name) => {assert.equal(target, feed); assert.equal(name, 'refresh'); retries++;}}},
   });
   for (const name of ['htmx:responseError', 'htmx:sendError', 'htmx:timeout']) {
     listeners[name]({detail: {elt: feed, xhr: {status: 503}}});
@@ -30,8 +30,16 @@ test('dashboard warns on failed refresh, recovers after swap, and retries', () =
   assert.match(status.textContent, /session expired/);
   listeners['htmx:afterSwap']({detail: {elt: {}}});
   assert.equal(status.dataset.state, 'error');
+  toggle();
+  assert.equal(retries, 0);
+  toggle();
+  assert.equal(retries, 1);
+  assert.match(status.textContent, /session expired/);
   click();
-  assert.equal(retried, true);
+  assert.equal(retries, 2);
+  assert.equal(status.dataset.state, 'error');
+  listeners['htmx:afterSwap']({detail: {elt: feed}});
+  assert.equal(status.dataset.state, 'ok');
 });
 
 test('dashboard preserves feed focus and open details, including during an in-flight poll', () => {

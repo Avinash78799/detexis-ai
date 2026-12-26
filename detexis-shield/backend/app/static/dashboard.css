@@ -198,7 +198,12 @@ td .badge { margin: 2px }
   .summary, .summary.scan-summary { grid-template-columns: 100% }
 }
 @media (prefers-reduced-motion: no-preference) {
-  button, .workspace-action { transition: background-color .16s, border-color .16s }
+  button, .workspace-action { transition: background-color .16s, border-color .16s, color .16s, transform .14s ease-out }
+  .menu summary::after { transition: transform .18s ease-out }
+  @media (hover: hover) and (pointer: fine) {
+    button:enabled:hover, .workspace-action:hover { transform: translateY(-2px) }
+  }
+  button:enabled:active, .workspace-action:active { transform: translateY(1px) }
 }
 @media (forced-colors: active) {
   h1 span { -webkit-text-fill-color: currentColor }
