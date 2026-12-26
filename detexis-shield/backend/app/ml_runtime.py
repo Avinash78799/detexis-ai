@@ -23,6 +23,10 @@ def load_model(path):
         raise ValueError("model schema mismatch")
     if not 0 <= metadata["threshold"] <= 1 or metadata.get("evaluation_status") != "validated":
         raise ValueError("model has no validated operating threshold")
+    if metadata.get("model_kind") not in ("logistic", "xgboost", "paired"):
+        raise ValueError("Unsupported model kind")
+    if metadata["model_kind"] == "logistic" and metadata.get("evaluation_mode") != "single_request":
+        raise ValueError("Reevaluate logistic model with single-request scoring")
     if metadata.get("model_kind") == "paired" and (
             metadata["feature_names"] != URL or metadata["threshold"] < .5):
         raise ValueError("Invalid paired model settings")
@@ -36,18 +40,21 @@ def load_model(path):
     if not 0 <= min_recall <= 1 or any(not min_recall <= metadata["metrics"][split]["recall"] <= 1
                                         for split in splits):
         raise ValueError("model lacks validated recall")
-    if metadata["feature_names"] in (URL, URL_V1):
-        if target > .01 or min_recall < .10:
-            raise ValueError("URL model criteria cannot be relaxed")
-        for split in splits:
-            result = metadata["metrics"][split]
-            tp, fn, fp, tn, bad, total = (result[k] for k in (
-                "tp", "fn", "fp", "tn", "false_positive_sessions", "benign_sessions"))
-            if (any(type(x) is not int or x < 0 for x in (tp, fn, fp, tn, bad, total))
-                    or not bad <= total <= fp + tn or bad > fp or tp + fn == 0
-                    or tp / (tp + fn) < min_recall
-                    or max(upper_fpr(fp, fp + tn), upper_fpr(bad, total)) > target):
-                raise ValueError("URL evaluation counts fail release criteria")
+    if target > .01 or min_recall < .10:
+        raise ValueError("Model release criteria cannot be relaxed")
+    for split in splits:
+        result = metadata["metrics"][split]
+        tp, fn, fp, tn, bad, total = (result[k] for k in (
+            "tp", "fn", "fp", "tn", "false_positive_sessions", "benign_sessions"))
+        if (any(type(x) is not int or x < 0 for x in (tp, fn, fp, tn, bad, total))
+                or not bad <= total <= fp + tn or bad > fp or tp + fn == 0
+                or (bad == 0) != (fp == 0) or total - bad > tn):
+            raise ValueError("Inconsistent request and session counts")
+        observed = (upper_fpr(fp, fp + tn), upper_fpr(bad, total), tp / (tp + fn))
+        if (max(observed[:2]) > target or observed[2] < min_recall or
+                any(not math.isclose(result[key], value)
+                    for key, value in zip((*bounds, "recall"), observed))):
+            raise ValueError("Evaluation counts fail release criteria")
     expected_digest = metadata["model_sha256"]
     model_bytes = (root / "model.joblib").read_bytes()
     if hashlib.sha256(model_bytes).hexdigest() != expected_digest:

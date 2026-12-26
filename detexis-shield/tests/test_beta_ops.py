@@ -165,6 +165,8 @@ def test_report_surfaces_operational_failures(ops, monkeypatch, services, tmp_pa
     def compose(*args):
         if args[0] == "ps":
             return "\n".join(json.dumps(row) for row in services)
+        if args[-1] == ops.ML_CHECK:
+            return json.dumps(["ready", "off"])
         assert args == ("exec", "-T", "api", "python", "-c", ops.API_CHECK)
         return json.dumps([5000, 512, scanner])
 
@@ -183,7 +185,23 @@ def test_report_surfaces_operational_failures(ops, monkeypatch, services, tmp_pa
     status = ops.check(tmp_path, "test.example.ts.net")
     assert status["https_checked"]
     assert status["file_scan"] == scanner
+    assert status["ml"] == {"advisory": "ready", "automatic": "off"}
     assert len(status["issues"]) == (0 if healthy else 4) + int(scanner in ("stale_definitions", "unavailable"))
+
+
+@pytest.mark.parametrize("api,worker", [
+    (["ready", "off"], ["off", "off"]),
+    (["ready", "off"], ["ready", "ready"]),
+    (["unavailable", "off"], ["unavailable", "off"]),
+    (["ready", "unavailable"], ["ready", "unavailable"]),
+])
+def test_model_check_detects_mismatches_and_failed_predictions(ops, monkeypatch, api, worker):
+    def compose(*args):
+        assert args == ("exec", "-T", args[2], "python", "-c", ops.ML_CHECK)
+        return json.dumps({"api": api, "worker": worker}[args[2]])
+    monkeypatch.setattr(ops, "compose", compose)
+    with pytest.raises(RuntimeError):
+        ops.check_models()
 
 
 @pytest.mark.parametrize("host", ["http://a.b.ts.net", "localhost", "example.com", "a.b.ts.net/path", "a.b.ts.net:80"])

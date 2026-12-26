@@ -34,6 +34,23 @@ print(json.dumps([int(os.environ["SHIELD_DAILY_EVENTS"]), int(os.environ["SHIELD
 """
 
 
+ML_CHECK = """
+import json, os
+from app import advisory
+from app.ml_runtime import classify
+from detexis_shield.features import extract_features
+
+path = '/welcome'
+result = advisory.predict(path, '') if advisory.enabled() else None
+advice = ('ready' if result else 'unavailable') if advisory.enabled() else 'off'
+alerts = 'off'
+if os.getenv('SHIELD_MODEL_DIR'):
+    scored = classify(extract_features(path, ''), path_value=path, query='')
+    alerts = 'ready' if scored is not None else 'unavailable'
+print(json.dumps([advice, alerts]))
+"""
+
+
 def docker(*args):
     environment = {k: v for k, v in os.environ.items()
                    if not k.upper().startswith(("COMPOSE_", "SHIELD_", "POSTGRES_"))}
@@ -247,6 +264,19 @@ def entry_check(host):
             connection.close()
 
 
+def check_models():
+    # An in-memory prediction exercises the installed artifact without creating events.
+    reports = {}
+    for role in ("api", "worker"):
+        advisory, automatic = json.loads(compose("exec", "-T", role, "python", "-c", ML_CHECK))
+        reports[role] = {"advisory": advisory, "automatic": automatic}
+    if reports["worker"] != reports["api"]:
+        raise RuntimeError("ML configuration differs between the API and worker.")
+    if any(value not in ("off", "ready") for value in reports["worker"].values()):
+        raise RuntimeError("A configured classifier could not score a request.")
+    return reports["worker"]
+
+
 def check(folder, host):
     raw = compose("ps", "--all", "--format", "json")
     rows = json.loads(raw) if raw.startswith("[") else [json.loads(line) for line in raw.splitlines()]
@@ -279,6 +309,10 @@ def check(folder, host):
             problems.append("Check the event budget and database pause threshold.")
     except RuntimeError:
         problems.append("Check scanner connectivity, invitation settings and event limits.")
+    try:
+        status["ml"] = check_models()
+    except (ValueError, TypeError, RuntimeError):
+        problems.append("Check the API and worker ML configuration and artifacts. Rules remain independent.")
     try:
         entry_check(host)
         status["https_checked"] = True

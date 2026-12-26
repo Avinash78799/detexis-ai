@@ -183,35 +183,39 @@ def test_pipeline_artifact_and_runtime_on_controlled_fixture(tmp_path, monkeypat
     if model_kind == 'xgboost':
         pytest.importorskip('xgboost')
     # This is a software test, not evidence of real-world classifier performance.
-    rows = records(2000)
+    rows = records(3000)
     for index, row in enumerate(rows):
         row["label"] = int(index % 5 == 0)
         row["path"] = "/../../private/secret" if row["label"] else "/home"
         row["query_redacted"] = "q=%3Cscript%3E" if row["label"] else "q=hello"
     rows += [{**row, "dataset": "independent-fixture"} for row in rows[:500]]
-    metadata = training.train(rows, tmp_path / "artifact", "independent-fixture", target_fpr=.05, model_kind=model_kind)
+    metadata = training.train(rows, tmp_path / "artifact", "independent-fixture", model_kind=model_kind)
     assert metadata["evaluation_status"] == "validated"
     assert metadata["metrics"]["cross_dataset"]["benign_sessions"] == 400
-    assert metadata["metrics"]["cross_dataset"]["session_fpr_upper_95"] <= .05
+    assert metadata["metrics"]["cross_dataset"]["session_fpr_upper_95"] <= .01
     assert (tmp_path / "artifact/model.joblib").is_file()
     assert metadata["model_sha256"] == hashlib.sha256((tmp_path / "artifact/model.joblib").read_bytes()).hexdigest()
     from app.ml_runtime import classify
     from detexis_shield.features import extract_features
     monkeypatch.setenv("SHIELD_MODEL_DIR", str(tmp_path / "artifact"))
-    assert classify(extract_features("/home", "q=hello"))["alert"] is False
+    benign = classify(extract_features("/home", "q=hello"))
+    assert benign["alert"] is False
+    if model_kind == "logistic":
+        assert metadata["evaluation_mode"] == "single_request"
+        assert benign["probability"] == metadata["threshold"]
     assert classify(extract_features("/../../private/secret", "q=%3Cscript%3E"))["alert"] is True
 
 
 def test_repeated_benign_holdout_requests_cannot_validate_an_artifact(tmp_path):
-    rows = records(2000)
+    rows = records(3000)
     for index, row in enumerate(rows):
         row["label"] = int(index % 5 == 0)
         row["path"] = "/fixture-review" if row["label"] else "/"
     rows += [{**row, "dataset":"cross", "session_id":"repeated"} for row in rows[:500]]
-    metadata = training.train(rows, tmp_path / "rejected", "cross", target_fpr=.05)
+    metadata = training.train(rows, tmp_path / "rejected", "cross")
     cross = metadata["metrics"]["cross_dataset"]
-    assert cross["fpr_upper_95"] <= .05
-    assert cross["session_fpr_upper_95"] > .05 and cross["benign_sessions"] == 1
+    assert cross["fpr_upper_95"] <= .01
+    assert cross["session_fpr_upper_95"] > .01 and cross["benign_sessions"] == 1
     assert metadata["evaluation_status"] == "rejected"
     assert not (tmp_path / "rejected/model.joblib").exists()
 
@@ -243,7 +247,9 @@ def test_nonfinite_model_probability_falls_back_to_rules(monkeypatch):
     assert classify({name: 0 for name in training.NAMES}) is None
 
 
-@pytest.mark.parametrize('defect', ['file_changed', 'missing_hash', 'recall_below_minimum'])
+@pytest.mark.parametrize('defect', ['file_changed', 'missing_hash', 'recall_below_minimum',
+                                  'weak_target', 'weak_recall', 'few_sessions', 'missing_counts',
+                                  'inconsistent_sessions', 'stale_recall', 'stale_bound', 'old_logistic'])
 def test_evaluation_must_match_model_before_deserialization(tmp_path, monkeypatch, defect):
     from unittest.mock import Mock
     import joblib
@@ -252,8 +258,12 @@ def test_evaluation_must_match_model_before_deserialization(tmp_path, monkeypatc
     original = b'synthetic fixture model'
     metadata = {
         'schema_version': training.FEATURE_SCHEMA_VERSION, 'feature_names': training.NAMES,
+        'model_kind': 'logistic', 'evaluation_mode': 'single_request',
         'threshold': .5, 'evaluation_status': 'validated', 'target_fpr': .01, 'min_recall': .1,
-        'metrics': {split: {'fpr_upper_95': .005, 'session_fpr_upper_95': .005, 'recall': .4}
+        'metrics': {split: {'fpr_upper_95': training.upper_fpr(0, 1000),
+                            'session_fpr_upper_95': training.upper_fpr(0, 500), 'recall': .4,
+                            'tp': 4, 'fn': 6, 'fp': 0, 'tn': 1000,
+                            'benign_sessions': 500, 'false_positive_sessions': 0}
                     for split in ('calibration', 'temporal_test', 'cross_dataset')},
         'model_sha256': hashlib.sha256(original).hexdigest(),
     }
@@ -261,6 +271,23 @@ def test_evaluation_must_match_model_before_deserialization(tmp_path, monkeypatc
         del metadata['model_sha256']
     if defect == 'recall_below_minimum':
         metadata['metrics']['cross_dataset']['recall'] = .05
+    cross = metadata['metrics']['cross_dataset']
+    if defect == 'old_logistic':
+        del metadata['evaluation_mode']
+    if defect == 'weak_target':
+        metadata['target_fpr'] = .05
+    if defect == 'weak_recall':
+        metadata['min_recall'] = 0
+    if defect == 'few_sessions':
+        cross['benign_sessions'] = 10
+    if defect == 'missing_counts':
+        del cross['tn']
+    if defect == 'inconsistent_sessions':
+        cross.update(fp=1, fpr_upper_95=training.upper_fpr(1, 1001))
+    if defect == 'stale_recall':
+        cross['recall'] = .9
+    if defect == 'stale_bound':
+        cross['session_fpr_upper_95'] = .001
     (tmp_path / 'metadata.json').write_text(json.dumps(metadata), encoding='utf-8')
     (tmp_path / 'model.joblib').write_bytes(b'different model' if defect == 'file_changed' else original)
     load = Mock()
@@ -298,11 +325,12 @@ def test_url_model_uses_same_features_in_training_and_worker(tmp_path, monkeypat
     assert classify(features, path_value="/exec", query="") is None
 
 
-def test_url_model_release_criteria_cannot_be_relaxed(tmp_path):
+@pytest.mark.parametrize("url_features", [False, True])
+def test_model_release_criteria_cannot_be_relaxed(tmp_path, url_features):
     with pytest.raises(ValueError, match="cannot be relaxed"):
-        training.train([], tmp_path, "held", target_fpr=.05, url_features=True)
+        training.train([], tmp_path, "held", target_fpr=.05, url_features=url_features)
     with pytest.raises(ValueError, match="cannot be relaxed"):
-        training.train([], tmp_path, "held", min_recall=0, url_features=True)
+        training.train([], tmp_path, "held", min_recall=0, url_features=url_features)
 
 
 @pytest.mark.parametrize("source", [None, "daily_ip_proxy"])

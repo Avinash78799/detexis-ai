@@ -8,6 +8,7 @@ import sys
 import uuid
 from bisect import bisect_right
 from datetime import datetime, timezone
+from functools import lru_cache
 from pathlib import Path
 
 from detexis_shield.features import FEATURE_SCHEMA_VERSION, extract_features
@@ -248,8 +249,8 @@ def train(rows, output, cross_dataset, target_fpr=.01, model_kind="logistic", mi
     url_features = url_features or paired
     if not 0 < target_fpr < 1 or not 0 <= min_recall <= 1:
         raise ValueError("invalid evaluation thresholds")
-    if url_features and (target_fpr > .01 or min_recall < .10):
-        raise ValueError("URL model release criteria cannot be relaxed")
+    if target_fpr > .01 or min_recall < .10:
+        raise ValueError("Model release criteria cannot be relaxed")
     output = Path(output)
     if output.exists() and any(output.iterdir()):
         raise ValueError("use a new, empty artifact directory for each model version")
@@ -282,7 +283,14 @@ def train(rows, output, cross_dataset, target_fpr=.01, model_kind="logistic", mi
         model = make_pipeline(StandardScaler(), LogisticRegression(class_weight="balanced", random_state=42, max_iter=1000)).fit(x, y)
     else:
         raise ValueError("unsupported model")
+    @lru_cache(maxsize=8192)
+    def single_probability(values):
+        # Matrix and single-row dot products can round differently at a strict cutoff.
+        return float(model.predict_proba([list(values)])[0][1])
+
     def scores(partition):
+        if model_kind == "logistic":
+            return [single_probability(tuple(r["_x"])) for r in partition]
         inputs = [r["_x"] for r in partition]
         return model.scores(inputs) if paired else model.predict_proba(inputs)[:, 1]
 
@@ -295,7 +303,7 @@ def train(rows, output, cross_dataset, target_fpr=.01, model_kind="logistic", mi
     threshold = max(request_threshold, session_threshold, .5 if paired else 0)
     evaluations = {}
     for name, partition in [("calibration", calibration), ("temporal_test", test), ("cross_dataset", cross)]:
-        probabilities = scores(partition)
+        probabilities = calibration_prob if partition is calibration else scores(partition)
         evaluations[name] = {
             **metrics([r["label"] for r in partition], probabilities, threshold),
             **session_metrics(benign_session_scores(partition, probabilities), threshold),
@@ -304,6 +312,7 @@ def train(rows, output, cross_dataset, target_fpr=.01, model_kind="logistic", mi
     validated = all(m["fpr_upper_95"] <= target_fpr and m["session_fpr_upper_95"] <= target_fpr
                     and m["recall"] is not None and m["recall"] >= min_recall for m in evaluations.values())
     metadata = {"schema_version": FEATURE_SCHEMA_VERSION, "feature_names": names,
+                "evaluation_mode": "single_request" if model_kind == "logistic" else "tree_batch",
                 "threshold": threshold, "target_fpr": target_fpr, "min_recall": min_recall,
                 "model_version": str(uuid.uuid4()), "model_kind": model_kind,
                 "evaluation_status": "validated" if validated else "rejected",

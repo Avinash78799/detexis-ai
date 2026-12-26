@@ -14,6 +14,15 @@ See the [standalone URL feature comparison](STANDALONE.md) for the independent W
 Automatic ML alerts default to off. Controlled fixtures test pipeline mechanics and are not portfolio
 accuracy claims.
 
+All alert models, including the four-feature baseline, require a false-positive
+upper bound of at most 1% and recall of at least 10% on each evaluation split.
+The worker checks these limits against counts before loading the artifact.
+Re-train older logistic artifacts before deployment. Calibration and evaluation
+now use the same single-request calculation as the worker because batch
+rounding can change a decision at the exact threshold. The beta operator
+check runs an in-memory prediction in both the API and the worker. A ready
+result confirms scoring works. Only independent evaluation measures quality.
+
 Before fitting, run `python ml/check_sessions.py reviewed.jsonl --cross-dataset independent-site`
 with the actual held-out source name. Exit code 1 means the counts cannot support release.
 At the default 1% limit, calibration, temporal test and independent test each need at
