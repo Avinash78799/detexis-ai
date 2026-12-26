@@ -73,11 +73,33 @@ def database():
     return source_hash(cluster, revision), revision, image
 
 
+def check_backup_space(folder):
+    size = int(compose("exec", "-T", "db", "psql", "-XqAt", "-U", "detexis", "-d", "detexis",
+                       "-c", "SELECT pg_database_size(current_database())"))
+    # Allow for the dump, isolated restore and working space on shared drives.
+    required = 2048 * MIB + 3 * size
+    if size <= 0 or min(shutil.disk_usage(p).free for p in (ROOT, folder)) < required:
+        raise RuntimeError("Insufficient host space for a backup and restore.")
+    # Docker Desktop has a separate capacity limit even when Windows has space.
+    for path in ("/tmp", "/var/lib/postgresql/data"):
+        rows = compose("exec", "-T", "db", "df", "-Pk", path).splitlines()
+        fields = rows[1].split() if len(rows) == 2 else []
+        if len(fields) < 6 or not fields[3].isdecimal():
+            raise RuntimeError(f"Could not verify Docker space for {path}.")
+        if int(fields[3]) * 1024 < required:
+            raise RuntimeError(f"Insufficient Docker space for {path} during backup and restore.")
+
+
 def backup(folder, *, scheduled=False):
     folder = folder.resolve()
     if folder.is_relative_to(ROOT.parent):
         raise RuntimeError("Choose a private backup directory outside the repository.")
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    check_backup_space(folder)
+    return _create_verified_backup(folder, scheduled=scheduled)
+
+
+def _create_verified_backup(folder, *, scheduled):
     source, revision, image = database()
     result = computer.create_backup(folder, run_compose=compose)
     path = Path(result["backup"])
@@ -179,11 +201,6 @@ def scheduled_backup(folder):
         if previous["migration"] == revision and age < 18 * 3600:
             return {"created": False, "verified_backup_age_seconds": int(age),
                     "expired": expire_scheduled(folder, source, now, latest, history=history)}
-    # Rehearsal needs room for both a dump and a separate PostgreSQL instance.
-    size = int(compose("exec", "-T", "db", "psql", "-XqAt", "-U", "detexis", "-d", "detexis",
-                       "-c", "SELECT pg_database_size(current_database())"))
-    if size <= 0 or min(shutil.disk_usage(p).free for p in (ROOT, folder)) < 2048 * MIB + 3 * size:
-        raise RuntimeError("Insufficient free space for an automatic backup and restore.")
     result = backup(folder, scheduled=True)
     current = Path(result["backup"])
     now = datetime.now(timezone.utc)

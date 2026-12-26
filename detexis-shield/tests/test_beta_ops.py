@@ -77,6 +77,7 @@ def test_refuses_to_publish_into_checkout(ops):
 
 @pytest.fixture
 def snapshot(ops, monkeypatch, tmp_path):
+    monkeypatch.setattr(ops, "check_backup_space", lambda folder: None)
     path = tmp_path / ("shield-20261214T120000Z-" + "a" * 32 + ".dump")
     data = b"PGDMPsynthetic"
     digest = hashlib.sha256(data).hexdigest()
@@ -254,11 +255,31 @@ def test_scheduled_retention_protects_manual_foreign_and_incomplete_sets(ops, tm
     assert untouched == {p: p.read_bytes() for p in tmp_path.iterdir()}
 
 
-@pytest.mark.parametrize("case", ["fresh", "due", "clock", "low_disk", "restore_failed", "new_cluster"])
+def disk_probe(*args, fault=None):
+    if args[3] == "psql":
+        return "1000000"
+    assert args[3:5] == ("df", "-Pk")
+    if fault == "unreadable":
+        return "header\noverlay 5000000 0 unknown 0% /"
+    low = {"low_tmp": "/tmp", "low_volume": "/var/lib/postgresql/data"}
+    available = 2097152 if args[-1] == low.get(fault) else 4194304
+    return f"header\noverlay 5000000 0 {available} 0% /"
+
+
+def test_manual_backup_stops_before_dump_when_docker_is_full(ops, monkeypatch, tmp_path):
+    monkeypatch.setattr(ops.shutil, "disk_usage", lambda p: SimpleNamespace(free=4096 * ops.MIB))
+    monkeypatch.setattr(ops, "compose", lambda *args: disk_probe(*args, fault="low_tmp"))
+    with pytest.raises(RuntimeError, match="Insufficient Docker space for /tmp"):
+        ops.backup(tmp_path)
+    assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("case", ["fresh", "due", "clock", "low_disk", "low_tmp", "low_volume",
+                                  "unreadable", "restore_failed", "new_cluster"])
 def test_automatic_backup_only_rotates_after_new_receipt(ops, monkeypatch, tmp_path, case):
     now = datetime.now(timezone.utc).replace(microsecond=0)
     monkeypatch.setattr(ops, "database_identity", lambda: ("beta", "0012", "image"))
-    monkeypatch.setattr(ops, "compose", lambda *args: "1000000")
+    monkeypatch.setattr(ops, "compose", lambda *args: disk_probe(*args, fault=case))
     free = (2048 if case == "low_disk" else 4096) * ops.MIB
     monkeypatch.setattr(ops.shutil, "disk_usage", lambda p: SimpleNamespace(free=free))
     calls = []
@@ -279,7 +300,7 @@ def test_automatic_backup_only_rotates_after_new_receipt(ops, monkeypatch, tmp_p
             raise RuntimeError("failed restore")
         path = write(now, "different" if case == "new_cluster" else "beta")
         return {"backup": str(path), "bytes": 14}
-    monkeypatch.setattr(ops, "backup", create)
+    monkeypatch.setattr(ops, "_create_verified_backup", create)
     if case == "fresh":
         old = write(now - timedelta(days=8), "beta")
         result = ops.scheduled_backup(tmp_path)
@@ -301,7 +322,7 @@ def test_automatic_backup_only_rotates_after_new_receipt(ops, monkeypatch, tmp_p
 def test_schedule_across_migrations(ops, monkeypatch, tmp_path, case):
     now = datetime.now(timezone.utc).replace(microsecond=0)
     monkeypatch.setattr(ops, "database_identity", lambda: ("12345", "0013", "image"))
-    monkeypatch.setattr(ops, "compose", lambda *args: "1000")
+    monkeypatch.setattr(ops, "compose", disk_probe)
     free = 0 if case == "disk_full" else 4096 * ops.MIB
     monkeypatch.setattr(ops.shutil, "disk_usage", lambda p: SimpleNamespace(free=free))
 
@@ -339,7 +360,7 @@ def test_schedule_across_migrations(ops, monkeypatch, tmp_path, case):
             raise RuntimeError("restore failed")
         return {"backup": str(archive(0, revision="0013")), "bytes": 12}
 
-    monkeypatch.setattr(ops, "backup", create)
+    monkeypatch.setattr(ops, "_create_verified_backup", create)
     if case == "upgrade":
         with pytest.raises(RuntimeError, match="Latest"):
             ops.backup_age(tmp_path, ops.database()[0], now)

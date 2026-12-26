@@ -126,6 +126,12 @@ minutes old. To run this check immediately after an upgrade, use
 `python tools/beta_ops.py scheduled-backup`. Until the new restore succeeds,
 the health check continues to report the missing current backup.
 
+Before a manual or due scheduled backup, Shield requires 2 GiB plus three times
+the database size on the project drive, backup drive, Docker temporary storage
+and PostgreSQL data filesystem. This estimate assumes the default Docker volume
+storage for the isolated restore. If a check fails, the run stops before dumping
+or expiring archives. Check both Docker Desktop storage and Windows free space.
+
 When due, the task checks disk space, creates a new dump, verifies its digest
 and performs an isolated restore. Only a verified current backup permits
 rotation. The task expires complete scheduled sets aged seven days or more
