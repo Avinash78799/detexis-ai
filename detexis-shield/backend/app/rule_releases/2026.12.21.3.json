@@ -1,0 +1,13 @@
+{
+  "release_id": "2026.12.21.3",
+  "rules_version": 6,
+  "released_on": "2026-12-21",
+  "rules_source_sha256": "66b073bd20864592a00449f6b6a1820695baa60cac3c3874495e7f19a5d6be2d",
+  "changes": [
+    "Report a sensor-originated execution signal from opt-in local form inspection. Never accept a raw body as evidence."
+  ],
+  "references": [
+    "https://cwe.mitre.org/data/definitions/78.html",
+    "https://github.com/Avinash78799/detexis-ai/commit/f017edc3ae847bbb2f707f3007967307036e2444"
+  ]
+}

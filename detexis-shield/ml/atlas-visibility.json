@@ -1,0 +1,36 @@
+{
+  "alert_eligible": false,
+  "feature_count": 74,
+  "counts": {
+    "session_rows": 26996,
+    "skipped_normal": 60186,
+    "normal_http_sessions": 17737,
+    "individual_attack_rows": 1677510
+  },
+  "normal_requests": 1369405,
+  "attack_requests": 1369544,
+  "normal_vectors": 2772,
+  "attack_vectors": 10364,
+  "bounds": {
+    "target": 0.01,
+    "normal_request_budget": 13465,
+    "normal_session_budget": 151,
+    "attack_requests_without_normal_match": 1364457,
+    "attack_requests_with_normal_match": 5087,
+    "attacks_individually_over_budget": 2632,
+    "optimistic_max_detections": 1366912,
+    "optimistic_recall_ceiling": 0.9980781924494576
+  },
+  "paired": {
+    "detected_attack_requests": 0,
+    "request_recall": 0.0,
+    "flagged_normal_requests": 0,
+    "flagged_normal_sessions": 0
+  },
+  "inputs": {
+    "ranged-atlas-train-00000-of-00004.parquet": "73f486adcbaebf1ea6a21e10580ca669cfcd6df3706d68d92ebebd1b848fa1b3",
+    "ranged-atlas-train-00001-of-00004.parquet": "1717959889f748b3f13e6ea04ec05d10b3536963942851d5b1e93146d704fc96",
+    "ranged-atlas-train-00002-of-00004.parquet": "2c0efd3efed4a593f1a1c8d34acc9e2af1f07f5d6a69b3d9f59926099d5a4780",
+    "ranged-atlas-train-00003-of-00004.parquet": "e9b3a3a13561df52cf2c608f96b1e705807e269cff28c5fd80f693a8a52de024"
+  }
+}

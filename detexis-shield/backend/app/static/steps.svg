@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 240" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="light" x1="0" x2="0" y1="0" y2="1">
+      <stop stop-color="#6123d1" stop-opacity="0"/>
+      <stop offset=".5" stop-color="#6a2de1" stop-opacity=".9"/>
+      <stop offset=".8" stop-color="#b08aff"/>
+      <stop offset="1" stop-color="#e7dcff"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="34" width="61" height="206" fill="url(#light)"/>
+  <rect x="60" y="19" width="61" height="221" fill="url(#light)"/>
+  <rect x="120" y="5" width="61" height="235" fill="url(#light)"/>
+  <rect x="180" y="26" width="61" height="214" fill="url(#light)"/>
+  <rect x="240" y="43" width="61" height="197" fill="url(#light)"/>
+  <rect x="300" y="60" width="61" height="180" fill="url(#light)"/>
+  <rect x="360" y="74" width="61" height="166" fill="url(#light)"/>
+  <rect x="420" y="86" width="61" height="154" fill="url(#light)"/>
+  <rect x="480" y="96" width="61" height="144" fill="url(#light)"/>
+  <rect x="540" y="96" width="61" height="144" fill="url(#light)"/>
+  <rect x="600" y="86" width="61" height="154" fill="url(#light)"/>
+  <rect x="660" y="74" width="61" height="166" fill="url(#light)"/>
+  <rect x="720" y="60" width="61" height="180" fill="url(#light)"/>
+  <rect x="780" y="43" width="61" height="197" fill="url(#light)"/>
+  <rect x="840" y="26" width="61" height="214" fill="url(#light)"/>
+  <rect x="900" y="5" width="61" height="235" fill="url(#light)"/>
+  <rect x="960" y="19" width="61" height="221" fill="url(#light)"/>
+  <rect x="1020" y="34" width="61" height="206" fill="url(#light)"/>
+</svg>

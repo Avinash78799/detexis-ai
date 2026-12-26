@@ -1,0 +1,13 @@
+{
+  "release_id": "2026.12.21.1",
+  "rules_version": 4,
+  "released_on": "2026-12-21",
+  "rules_source_sha256": "be0e25b93a08cd03ff13c59fdfd7aba155d90630cfd40c9f7081b042a973ab3c",
+  "changes": [
+    "Detect bursts of distinct missing GET routes per site and source. Exclude common static assets and collapse numeric route variants."
+  ],
+  "references": [
+    "https://huggingface.co/datasets/chYassine/LogAtlas-Defense-Set",
+    "https://attack.mitre.org/techniques/T1595/003/"
+  ]
+}

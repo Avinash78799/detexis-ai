@@ -1,0 +1,185 @@
+"""Small, explainable heuristics. A match is evidence, not proof of exploitation."""
+import ipaddress
+import re
+from dataclasses import asdict, dataclass
+from urllib.parse import parse_qsl, unquote, urlsplit
+
+RULESET_VERSION = 6
+RULESET_RELEASE = "2026.12.21.3"
+RULESET_DATE = "2026-12-21"
+MAX_PATH = 2048
+MAX_QUERY = 2048
+MAX_FIELDS = 50
+MAX_UA = 512
+
+
+@dataclass(frozen=True)
+class Finding:
+    rule_id: str
+    severity: str
+    cwe: str
+    owasp: str
+    reason: str
+
+    def json(self):
+        return {**asdict(self), "rules_release": RULESET_RELEASE}
+
+
+RULES = {
+    "sqli_boolean": ("high", "CWE-89", "A05:2025", "SQL boolean tautology"),
+    "sqli_union": ("high", "CWE-89", "A05:2025", "UNION SELECT syntax"),
+    "sqli_time": ("high", "CWE-89", "A05:2025", "SQL delay function syntax"),
+    "xss": ("high", "CWE-79", "A05:2025", "Executable HTML or JavaScript pattern"),
+    "path_traversal": ("high", "CWE-22", "A01:2025", "Parent-directory traversal syntax"),
+    "command_injection": ("high", "CWE-78", "A05:2025", "Shell separator followed by executable"),
+    "ssrf_params": ("high", "CWE-918", "A01:2025", "URL parameter points at nonpublic destination"),
+    "scanner_ua": ("low", "CWE-200", "A02:2025", "Known automated scanning client; may be authorized"),
+    "sensitive_path": ("medium", "CWE-200", "A02:2025", "Probe for a commonly exposed sensitive file"),
+    "auth_post_burst": ("medium", "CWE-307", "A07:2025", "Rapid login or XML-RPC submissions. Verify automation and shared clients. Authentication outcomes are unknown."),
+    "form_execution_signal": ("high", "CWE-78", "A05:2025", "Sensor reported execution syntax in a form. Verify locally before taking action."),
+    "code_execution_probe": ("high", "CWE-94", "A05:2025", "Server-side execution syntax in request. Execution is unconfirmed."),
+    "login_brute_force": ("high", "CWE-307", "A07:2025", "Repeated failed logins from the same daily IP hash"),
+    "honeytoken": ("high", "CWE-200", "A02:2025", "Configured canary path accessed; verify scanner context"),
+    "path_enumeration": ("medium", "CWE-200", "A01:2025", "One source requested at least 40 distinct missing routes in one minute"),
+    "request_flood": ("medium", "CWE-400", "A06:2025", "Request rate exceeds the site's configured threshold"),
+}
+
+# A standalone name=value word does not execute the command named "name".
+# Keep bounded leading assignments so ";cat=x id" still finds the actual id
+# command. Substitutions are searched independently, including inside values.
+# This is a heuristic: at most four simple assignment words, not a shell parser.
+SHELL_ASSIGNMENT = r"""[A-Za-z_][A-Za-z0-9_]{0,63}=(?:[^\s;|&$`()<>\\'\"]{0,128}|"[^"\r\n]{0,128}"|'[^'\r\n]{0,128}')\s+"""
+COMMAND_PATTERN = re.compile(
+    r"(?:;|\|\||&&|\$\(|`)\s*(?:" + SHELL_ASSIGNMENT + r"){0,4}"
+    r"(?:/(?:usr/)?(?:local/)?s?bin/)?(?:id|whoami|cat|curl|wget|bash|sh)\b(?!=)", re.I)
+
+PATTERNS = {
+    "sqli_boolean": re.compile(r"\b(?:or|and)\s+(?:(\d{1,6})\s*=\s*\1\b|'([^']{1,20})'\s*=\s*'\2')", re.I),
+    "sqli_union": re.compile(r"\bunion\s+(?:all\s+)?select\b", re.I),
+    "sqli_time": re.compile(r"\b(?:sleep|pg_sleep|benchmark)\s*\(\s*\d|\bwaitfor\s+delay\s+'", re.I),
+    "xss": re.compile(r"<\s*script\b|<\s*(?:svg|img)\b[^>]{0,300}\bon(?:load|error)\s*=|\bjavascript\s*:", re.I),
+    "path_traversal": re.compile(r"\.\.[\\/]"),
+    "command_injection": COMMAND_PATTERN,
+}
+URL_FIELDS = {"url", "uri", "target", "redirect", "callback", "webhook", "dest", "host"}
+LOGIN_PATHS = {"/login", "/signin", "/auth/login", "/api/login", "/wp-login.php"}
+SENSITIVE_PATHS = {"/.env", "/.git/config", "/wp-config.php", "/etc/passwd", "/backup.sql"}
+MYSQL_COMMENT_VERSION = re.compile(r"^[0-9]{5,6}")
+
+
+def sql_view(value):
+    """Bounded heuristic view, not a SQL parser. Keep original HTML evidence.
+
+    Comments separate SQL tokens. MySQL's executable comments retain their
+    contents. Ordinary comment contents are ignored rather than treated as SQL.
+    Never normalize across two request fields or concatenate split keywords.
+    """
+    if "/*" not in value:
+        return value
+    parts, cursor = [], 0
+    while True:
+        start = value.find("/*", cursor)
+        end = value.find("*/", start + 2) if start >= 0 else -1
+        if start < 0 or end < 0:
+            parts.append(value[cursor:])
+            break
+        parts.append(value[cursor:start])
+        body = value[start + 2:end]
+        parts.append(" " + MYSQL_COMMENT_VERSION.sub("", body[1:]) + " " if body.startswith("!") else " ")
+        cursor = end + 2
+    return "".join(parts)
+
+
+def private_target(value):
+    try:
+        parsed = urlsplit(value)
+        if parsed.scheme.lower() not in {"http", "https"}:
+            return False
+        host = (parsed.hostname or "").lower().rstrip(".")
+        if host == "localhost" or host.endswith((".localhost", ".internal", ".local")) or host == "metadata.google.internal":
+            return True
+        try:
+            return not ipaddress.ip_address(host).is_global
+        except ValueError:
+            return False  # No outbound DNS requests are made by detection rules.
+    except ValueError:
+        return False
+
+
+# A second decoding pass is bounded. Keep the original detector input intact.
+EVENT_TAG = re.compile(r"<[a-z][^<>]{0,320}?[\s/]on[a-z]{3,24}\s*=\s*['\"]?\s*[^'\"\s>]", re.I)
+EVENT_CALL = re.compile(r"""[\s'"/]on[a-z]{3,24}\s*=\s*['"]?\s*(?:alert|confirm|prompt|eval|fetch)\s*\(""", re.I)
+CODE_CALL = re.compile(r"\b(?:system|shell_exec|passthru|popen|proc_open|phpinfo|exec|eval|assert)\s*\(", re.I)
+CODE_CONTEXT = re.compile(r"<\?php\b|(?:^|[?&])(?:cmd|exec|command|shell|code|payload|system)\s*=|"
+                          r"\b(?:base64_decode|gzinflate)\s*\(|\bphpinfo\s*\(\s*\)", re.I)
+SHELL_CHAIN = re.compile(r"(?:[;|]|\$\(|&&)\s*(?:/(?:usr/)?s?bin/)?"
+                         r"(?:uname|nslookup|chmod|ping|powershell|whoami|wget|curl|bash|cat|sh|id)"
+                         r"(?=\s|[|;)]|$)", re.I)
+
+
+def syntax_features(path, query):
+    text = unquote(unquote(path[:MAX_PATH] + "?" + query[:MAX_QUERY]).replace("+", " "))
+    return tuple(int(bool(pattern.search(text))) for pattern in
+                 (EVENT_TAG, EVENT_CALL, CODE_CALL, CODE_CONTEXT, SHELL_CHAIN))
+
+
+def submission_route(method, path):
+    if method != "POST":
+        return None
+    route = path[:MAX_PATH].lower().rstrip("/")
+    if route in LOGIN_PATHS or route.endswith("/wp-login.php"):
+        return "login"
+    if route.endswith("/xmlrpc.php"):
+        return "xmlrpc"
+    return None
+
+
+MISSING_PATH_LIMIT = 40
+ASSET_SUFFIXES = (".js", ".css", ".map", ".jpg", ".jpeg", ".png", ".gif", ".svg",
+                  ".ico", ".webp", ".woff", ".woff2", ".ttf", ".avif", ".mp4")
+
+
+def missing_path(method, status, path):
+    """Collapse common dynamic routes and ignore broken static asset bundles."""
+    if method != "GET" or status != 404:
+        return None
+    route = path[:MAX_PATH].lower().rstrip("/")
+    if not route or route.endswith(ASSET_SUFFIXES):
+        return None
+    return re.sub(r"\d+|[a-f0-9]{12,}", "#", route)
+
+
+def evaluate(path, query="", ua="", status=200, *, honeytokens=(), failed_logins=0,
+             method="GET", form_signal=False, submissions=0, missing_count=0, request_count=0, login_threshold=10, flood_threshold=300):
+    path = path[:MAX_PATH]
+    pairs = parse_qsl("&".join(query[:MAX_QUERY].split("&", MAX_FIELDS)[:MAX_FIELDS]), keep_blank_values=True)
+    # One query decoding pass; bounded second path decoding catches common encodings.
+    inputs = [unquote(path)] + [k + "=" + v for k, v in pairs]
+    sql_inputs = [sql_view(value) for value in inputs]
+    hits = [name for name, pattern in PATTERNS.items()
+            if any(pattern.search(value) for value in (sql_inputs if name.startswith("sqli_") else inputs))]
+    tag, handler, call, context, chain = syntax_features(path, query)
+    if (tag or handler) and "xss" not in hits:
+        hits.append("xss")
+    if ((call and context) or chain) and "command_injection" not in hits:
+        hits.append("code_execution_probe")
+    if form_signal is True and method in {"POST", "PUT", "PATCH"}:
+        hits.append("form_execution_signal")
+    route = submission_route(method, path)
+    if route and submissions >= max(30 if route == "login" else 60, login_threshold):
+        hits.append("auth_post_burst")
+    if any(k.lower() in URL_FIELDS and private_target(v) for k, v in pairs):
+        hits.append("ssrf_params")
+    if re.search(r"\b(?:sqlmap|nikto|nuclei|masscan|zgrab)\b", ua[:MAX_UA], re.I):
+        hits.append("scanner_ua")
+    if path.lower().rstrip("/") in SENSITIVE_PATHS:
+        hits.append("sensitive_path")
+    if path in honeytokens:
+        hits.append("honeytoken")
+    if path.rstrip("/").lower() in LOGIN_PATHS and status in {401, 403} and failed_logins >= login_threshold:
+        hits.append("login_brute_force")
+    if request_count >= flood_threshold:
+        hits.append("request_flood")
+    if status == 404 and missing_count >= MISSING_PATH_LIMIT:
+        hits.append("path_enumeration")
+    return [Finding(name, *RULES[name]) for name in hits]
