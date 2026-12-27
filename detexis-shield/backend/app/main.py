@@ -19,6 +19,7 @@ from .scan_api import router as scan_router
 from .accounts import router as account_router, pages as account_pages
 from .incident_inbox import router as inbox_router
 from .threat_analysis import router as analysis_router
+from .av_link import router as av_router
 from .rule_manifest import RULESET_VERSION, RULESET_RELEASE, RULES_SHA256
 from .detection import router as detection_router
 from .sensor_health import router as sensor_health_router
@@ -38,6 +39,7 @@ app.include_router(account_router)
 app.include_router(account_pages)
 app.include_router(inbox_router)
 app.include_router(analysis_router)
+app.include_router(av_router)
 app.include_router(detection_router)
 app.include_router(sensor_health_router)
 app.mount("/static", StaticFiles(directory=str(Path(__file__).parent / "static")), name="static")

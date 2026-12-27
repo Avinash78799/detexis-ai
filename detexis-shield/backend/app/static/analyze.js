@@ -39,7 +39,10 @@ function wire(id, output, statusId, progress, action) {
       }
     }
   });
-  form.addEventListener(isFile ? 'change' : 'input', () => {
+  form.addEventListener(isFile ? 'change' : 'input', event => {
+    if (isFile && event.target?.name === 'file' && form.elements?.operator_scan) {
+      form.elements.operator_scan.checked = false;
+    }
     verdict.hidden = true;
     status.textContent = '';
   });
@@ -67,7 +70,9 @@ wire('file-form', 'file-result', 'file-status', 'Scanning the file…', async da
   if (!file || !file.size || file.size > 1048576) throw new Error('Choose a nonempty file no larger than 1 MiB.');
   const bytes = new Uint8Array(await file.arrayBuffer());
   let binary = ''; for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
-  const value = await window.shieldApi('analyze/file', {content_base64:btoa(binary)}, csrf);
+  const payload = {content_base64:btoa(binary)};
+  if (data.get('operator_scan') === 'yes') payload.operator_scan = true;
+  const value = await window.shieldApi('analyze/file', payload, csrf);
   const titles = {signature_detected:'Signature detected', no_signature_detected:'No signature detected', needs_review:'Inspection needs review'};
   const box = result('file-result', titles[value.verdict] || 'No verdict available', value.verdict !== 'no_signature_detected');
   if (value.verdict === 'needs_review') {

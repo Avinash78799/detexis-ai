@@ -23,7 +23,7 @@
       <p><strong>FastAPI, Starlette and Flask</strong>Install the sensor on your server to group suspicious requests into incidents and get in-app alerts.</p>
     </div>
     {% if daily_events %}<p class="beta-limit">Each workspace can record up to {{ "{:,}".format(daily_events) }} sensor events per UTC day. Domain scans use a separate limit.</p>{% endif %}
-    <p class="beta-limit">Connect only sites you own or have permission to monitor. {% if railway_beta %}This Railway beta can pause when hosting credits run out. File scanning is unavailable here.{% else %}This pilot runs on the operator’s computer and can go offline.{% endif %}</p>
+    <p class="beta-limit">Connect only sites you own or have permission to monitor. {% if railway_beta %}This Railway beta can pause when hosting credits run out. {% if file_agent %}File scanning depends on the operator’s computer being online.{% else %}File scanning is unavailable here.{% endif %}{% else %}This pilot runs on the operator’s computer and can go offline.{% endif %}</p>
   </div>
   {% else %}
   <p class="eyebrow">WEBSITE SECURITY</p>

@@ -43,6 +43,61 @@ def shield_row(row, site="first", event="event-a", session="one"):
                 session_id=digest(session), site_fingerprint=digest(site), event_fingerprint=digest(event))
 
 
+def test_frozen_model_rejects_unreviewed_and_missed_attacks(monkeypatch):
+    monkeypatch.syspath_prepend("ml")
+    from validate_frozen import evaluate
+    with pytest.raises(ValueError, match="reviewed"):
+        evaluate(records(), "other")
+    # The same ordinary path has both labels. The real model misses every
+    # positive here, even though each split has enough normal sessions.
+    rows = [shield_row(dict(r, dataset=source), source, source+str(i), source+str(i))
+            for source, count in (("primary", 4000), ("other", 800))
+            for i, r in enumerate(records(count))]
+    report = evaluate(rows, "other")
+    assert report["evaluation_status"] == "rejected"
+    assert report["metrics"]["cross_dataset"]["recall"] == 0
+    assert report["metrics"]["temporal_test"]["session_fpr_upper_95"] <= .01
+
+
+def test_frozen_release_to_incident_and_alert(tmp_path, monkeypatch, isolated_redis):
+    monkeypatch.syspath_prepend("ml")
+    from sqlalchemy import select
+    from app import advisory, ml_runtime
+    from app.db import SessionLocal
+    from app.models import Alert, Incident
+    from app.worker import process_batch
+    from test_pipeline import seed
+    from test_smoke import make_site
+    from validate_frozen import evaluate
+    # Deterministic scoring stub for plumbing only. Nothing leaves pytest's temporary directory.
+    monkeypatch.setattr(advisory, "score", lambda model, values: float(values[-1] > 0))
+    monkeypatch.setattr(advisory, "describe", lambda path, query: [0]*64 + [int(path == "/review")])
+    monkeypatch.setattr("app.ml_features.describe", advisory.describe)
+    rows = [shield_row(dict(r, dataset=source, path="/review" if r["label"] else "/"),
+                       source, source+str(i), source+str(i))
+            for source, count in (("primary", 4000), ("other", 800))
+            for i, r in enumerate(records(count))]
+    report = evaluate(rows, "other")
+    assert report["evaluation_status"] == "validated"
+    target = tmp_path / "metadata.json"
+    monkeypatch.setenv("SHIELD_MODEL_DIR", str(tmp_path))
+    for change in ({"threshold": .1}, {"model_sha256": "bad"}, {"evaluation_status": "rejected"}):
+        target.write_text(json.dumps({**report, **change}))
+        with pytest.raises(ValueError):
+            ml_runtime.load_model(str(tmp_path))
+    target.write_text(json.dumps(report))
+    site, _ = make_site("validated-model.test")
+    try:
+        events = [seed(site, path) for path in ("/", "/review", "/review")]
+        assert process_batch(site, events, isolated_redis) == 3
+        with SessionLocal() as db:
+            incident = db.scalars(select(Incident).where(Incident.site_id == site)).one()
+            assert incident.rules == ["ml_request"] and incident.event_count == 2
+            assert db.scalars(select(Alert).where(Alert.site_id == site)).one().incident_id == incident.id
+    finally:
+        ml_runtime.load_model.cache_clear()
+
+
 def test_relabelled_shield_session_cannot_enter_holdout_or_supplement():
     rows = records()
     rows[0] = shield_row(rows[0])

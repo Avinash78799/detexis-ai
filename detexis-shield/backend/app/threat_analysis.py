@@ -52,10 +52,13 @@ def analyze_request(body: RequestSample, request: Request, user=Depends(owner), 
 class FileSample(BaseModel):
     # One MiB decoded; base64's expansion is bounded before decoding.
     content_base64: str = Field(min_length=4, max_length=4 * ((malware.MAX_FILE_BYTES + 2) // 3))
+    operator_scan: bool = Field(default=False, strict=True)
 
 
 @router.post("/file")
 def analyze_file(body: FileSample, request: Request, user=Depends(owner), redis=Depends(get_redis)):
+    if malware.linked() and not body.operator_scan:
+        raise HTTPException(422, "Confirm transmission to the operator's scanner before scanning.")
     throttle(request, redis, identity=user.id, limit=5, namespace="file-analysis")
     try:
         content = base64.b64decode(body.content_base64, validate=True)

@@ -1,4 +1,6 @@
 """Build a source-only Railway upload directory, outside the checkout."""
+import argparse
+import json
 from pathlib import Path
 import shutil
 import subprocess
@@ -8,10 +10,23 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 
 
-def stage(dest):
+def stage(dest, reviewed=None):
     dest = dest.resolve()
     if dest.is_relative_to(ROOT.parent) or dest.exists():
         raise ValueError("Choose a new staging directory outside the repository")
+    promotion = ""
+    if reviewed is not None:
+        # Never accept a pickle or copy the private review records into an image.
+        path = reviewed.resolve()
+        report = json.loads((path / "metadata.json").read_text(encoding="utf-8"))
+        if report.get("model_kind") != "frozen_url" or not report.get("dataset_sha256"):
+            raise ValueError("Only a reviewed frozen URL report can be staged")
+        sys.path[:0] = [str(ROOT / "backend"), str(ROOT / "sensor-sdk")]
+        from app.ml_runtime import load_model
+        _, checked = load_model(str(path))
+        if checked != report:
+            raise ValueError("Evaluation changed during staging")
+        promotion = "COPY metadata.json /srv/evaluated/metadata.json\nENV SHIELD_MODEL_DIR=/srv/evaluated\n"
     files = subprocess.check_output([
         "git", "ls-files", "--", "backend/app", "backend/migrations",
         "backend/create_site.py", "backend/alembic.ini", "backend/requirements.txt",
@@ -32,12 +47,18 @@ def stage(dest):
     (dest / "Dockerfile").write_text(base + """
 RUN apt-get update && apt-get install -y --no-install-recommends redis-server && rm -rf /var/lib/apt/lists/*
 COPY web.py /srv/web.py
-USER 10001
+""" + promotion + """USER 10001
 CMD ["python", "-u", "web.py"]
 """, encoding="utf-8")
     for name in ("web.py", "railway.json"):
         shutil.copyfile(HERE / name, dest / name)
+    if reviewed is not None:
+        (dest / "metadata.json").write_text(json.dumps(report, allow_nan=False), encoding="utf-8")
 
 
 if __name__ == "__main__":
-    stage(Path(sys.argv[1]))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("destination", type=Path)
+    parser.add_argument("--reviewed", type=Path)
+    args = parser.parse_args()
+    stage(args.destination, args.reviewed)

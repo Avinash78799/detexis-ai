@@ -10,6 +10,7 @@ from pathlib import Path
 
 from detexis_shield.features import FEATURE_SCHEMA_VERSION
 
+from . import advisory
 from .ml_features import BASE as FEATURE_NAMES, URL, URL_V1, upper_fpr, vector
 
 log = logging.getLogger(__name__)
@@ -23,7 +24,7 @@ def load_model(path):
         raise ValueError("model schema mismatch")
     if not 0 <= metadata["threshold"] <= 1 or metadata.get("evaluation_status") != "validated":
         raise ValueError("model has no validated operating threshold")
-    if metadata.get("model_kind") not in ("logistic", "xgboost", "paired"):
+    if metadata.get("model_kind") not in ("logistic", "xgboost", "paired", "frozen_url"):
         raise ValueError("Unsupported model kind")
     if metadata["model_kind"] == "logistic" and metadata.get("evaluation_mode") != "single_request":
         raise ValueError("Reevaluate logistic model with single-request scoring")
@@ -56,6 +57,18 @@ def load_model(path):
                     for key, value in zip((*bounds, "recall"), observed))):
             raise ValueError("Evaluation counts fail release criteria")
     expected_digest = metadata["model_sha256"]
+    if metadata["model_kind"] == "frozen_url":
+        # No deserialization or adjustable threshold for the embedded JSON model.
+        model = advisory.load()
+        audit = metadata["audit"]
+        if (expected_digest != advisory.DIGEST or metadata["model_version"] != model["version"]
+                or metadata["threshold"] != model["threshold"] or metadata["feature_names"] != URL_V1
+                or metadata.get("evaluation_mode") != "reviewed_application_sessions"
+                or audit["reviewed_sites"] < 2 or audit["reviewed_events"] !=
+                sum(sum(metadata["metrics"][s][k] for k in ("tp", "tn", "fp", "fn"))
+                    for s in splits) + audit["purged_session_rows"] + metadata["reserved_rows"]):
+            raise ValueError("Incompatible frozen URL evaluation")
+        return model, metadata
     model_bytes = (root / "model.joblib").read_bytes()
     if hashlib.sha256(model_bytes).hexdigest() != expected_digest:
         raise ValueError("model file differs from evaluated artifact")
@@ -76,7 +89,10 @@ def classify(features, *, path_value=None, query=None):
         model, metadata = load_model(path)
         names = metadata["feature_names"]
         values_in = vector(features, names, path_value, query)
-        if metadata.get("model_kind") == "paired":
+        if metadata.get("model_kind") == "frozen_url":
+            value = advisory.score(model, values_in[len(FEATURE_NAMES):])
+            result = {"decision_index": value}
+        elif metadata.get("model_kind") == "paired":
             value, component = model.decision(values_in)
             model = model.models[component]
             result = {"decision_index": value, "component": component}

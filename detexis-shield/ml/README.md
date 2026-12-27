@@ -1,5 +1,37 @@
 # ML evaluation before deployment
 
+## Evaluate the model installed on Railway
+
+The operator may evaluate the existing URL-GBT-2 weights without installing
+scikit-learn or loading a pickle on the cloud host. The ordinary deployment
+remains advisory. No score from the advisory UI is sent to the alert queue.
+
+Combine complete reviewed application-session exports from independent sites
+in a private JSONL file. Confirm the sites and time windows were not used to
+develop the classifier. Review the session boundaries, labels and scope before
+evaluating. The software can check provenance fields and repeated identifiers
+but cannot verify a reviewer's judgment or detect a relabeled fixture.
+
+```powershell
+python ml/validate_frozen.py reviewed.jsonl private-report --cross-dataset independent-site
+```
+
+Use a new directory for every evaluation. The earliest 60% of primary data
+is reserved, with both classes required. Session overlap across temporal
+splits is purged. The fixed model and threshold are checked separately on
+calibration, later primary traffic and a different site. Every split needs
+both request and session Wilson upper bounds at most 1% and at least 10%
+attack request recall. A failed run cannot publish a model. A rejected
+evaluation writes only rejected.json. Missing or malformed inputs can fail
+before writing any report.
+
+Only after verifying the source and the resulting metrics, stage with
+`python ops/railway/stage.py NEW_DIRECTORY --reviewed private-report`.
+The image receives aggregate metadata only. The runtime rechecks model
+identity, threshold, counts and bounds. This uses the same incident and
+alert deduplication as other validated models. Omit the option and redeploy
+to return to advisory scoring. Never promote reports from test fixtures.
+
 See [the 404 behavior experiment](BEHAVIOR.md) for a comparison with the live
 path enumeration rule on later traffic and a separate web log.
 

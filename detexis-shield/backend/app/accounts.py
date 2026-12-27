@@ -529,6 +529,7 @@ def account_page(request: Request):
     return templates.TemplateResponse(request=request, name="account.html", context={
         "invite_only": invite_only, "joining": invite_only and request.query_params.get("join") == "1",
         "invite_hours": INVITE_HOURS, "daily_events": event_budget.DAILY_EVENTS,
+        "file_agent": bool(os.getenv("SHIELD_AV_AGENT_SHA256")),
         "railway_beta": os.getenv("SHIELD_HOSTING") == "railway",
     })
 
@@ -554,7 +555,8 @@ def data_handling_page(request: Request, redis=Depends(get_redis)):
 @pages.get("/app/analyze")
 def analysis_page(request: Request, user=Depends(owner)):
     from .dashboard import templates
-    return templates.TemplateResponse(request=request, name="analyze.html", context={})
+    from .malware import linked
+    return templates.TemplateResponse(request=request, name="analyze.html", context={"file_agent": linked()})
 
 
 @pages.get("/")

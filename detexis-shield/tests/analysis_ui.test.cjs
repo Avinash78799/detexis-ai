@@ -42,6 +42,16 @@ async function screen(analysis, capability = () => ({file_scan:'ready', signatur
 }
 function content(node) {return node.textContent + node.children.map(content).join(' ');}
 
+test('operator transfer consent is sent explicitly and resets on file selection', async () => {
+  const ui = await screen(async () => ({verdict:'no_signature_detected', bytes:1}));
+  const form = ui.get('file-form');
+  form.elements = {operator_scan:{checked:true}};
+  await ui.submit('file-form', {file:{size:1,arrayBuffer:async()=>new Uint8Array([65]).buffer}, operator_scan:'yes'});
+  assert.equal(ui.calls[0].body.operator_scan, true);
+  form.handlers.change({target:{name:'file'}});
+  assert.equal(form.elements.operator_scan.checked, false);
+});
+
 test('offline scanner disables uploads while request inspection stays usable, and manual status retry recovers', async () => {
   let ready = false;
   const ui = await screen(async () => {}, () => ({file_scan:ready ? 'ready':'unavailable', signatures_updated_at:'2026-11-08T00:00:00Z'}));

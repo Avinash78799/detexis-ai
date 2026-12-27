@@ -10,6 +10,19 @@ web = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(web)
 
 
+def test_cloud_stage_refuses_unreviewed_or_rejected_models(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend("ops/railway")
+    from stage import stage
+    report = tmp_path / "metadata.json"
+    for contents in ('{"model_kind":"logistic"}',
+                     '{"model_kind":"frozen_url","dataset_sha256":"abc","schema_version":1,'
+                     '"feature_names":[],"evaluation_status":"rejected"}'):
+        report.write_text(contents)
+        with pytest.raises(ValueError):
+            stage(tmp_path / "out", tmp_path)
+        assert not (tmp_path / "out").exists()
+
+
 @pytest.fixture
 def env():
     return {

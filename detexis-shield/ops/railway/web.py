@@ -97,6 +97,7 @@ def main():
         children.append(subprocess.Popen([
             python, "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0",
             "--port", port, "--no-access-log", "--limit-concurrency", "24",
+            "--ws-max-size", "4112", "--ws-per-message-deflate", "false",
         ]))
         while not stop.wait(1):
             if any(child.poll() is not None for child in children):
