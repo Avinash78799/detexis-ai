@@ -158,6 +158,11 @@ i.pending { background: repeating-linear-gradient(120deg,#8d849e 0 3px,#d4cfe1 3
 .scan-result .scan-action { margin-top: 8px }
 .scan-action strong { color: var(--ink); margin-inline-end: 5px }
 .table-wrap { overflow: auto; margin-top: 16px }
+.request-tools { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:20px }
+.request-tools button { border-radius:24px; padding:9px 15px; font-size:14px }
+.request-tools button[aria-pressed=false]:not(:hover) { color:#48316d; background:white; border-color:#d8cfea }
+.request-tools span { color:var(--muted); font-size:14px; margin-inline-start:auto }
+#requests tbody tr:hover { background:#f4f0ff }
 table { border-collapse: collapse; width: 100%; font-size: 14px }
 th, td { text-align: left; padding: 15px 18px; vertical-align: top; border-bottom: 1px solid #ebe8f4 }
 th { background: var(--lilac); color: #493c69; font-weight: 570; white-space: nowrap }

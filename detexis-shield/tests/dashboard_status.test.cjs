@@ -4,6 +4,36 @@ const {readFileSync} = require('node:fs');
 const {runInNewContext} = require('node:vm');
 const {join} = require('node:path');
 
+test('request filters survive new rows, including when nothing matches', () => {
+  const handlers = {};
+  const result = {};
+  const buttons = ['all','signals','pending','errors'].map(filter => ({
+    dataset: {filter}, setAttribute(key, value) { this[key] = value; }
+  }));
+  const tools = {querySelectorAll: () => buttons, querySelector: () => result};
+  const row = groups => ({dataset: {groups}});
+  let rows = [row('signals errors'), row('pending'), row('reviewed errors')];
+  const listen = (name, fn) => {handlers[name] = fn;};
+  const feed = {querySelector: () => tools, querySelectorAll: () => rows, addEventListener: listen};
+  const nodes = {feed, 'feed-status': {dataset: {}}, 'feed-updated': {},
+    'pause-feed': {addEventListener() {}}, 'refresh-feed': {addEventListener() {}}};
+  runInNewContext(readFileSync(join(__dirname, '../backend/app/static/dashboard.js'), 'utf8'), {
+    document: {getElementById: id => nodes[id], body: {addEventListener: listen}}
+  });
+  const select = i => handlers.click({target: {closest: () => buttons[i]}});
+  select(3);
+  assert.deepEqual(rows.map(r => r.hidden), [false,true,false]);
+  select(1);
+  assert.equal(result.textContent, '1 of 3 requests');
+  rows = [row('reviewed')];
+  handlers['htmx:afterSwap']({detail: {elt: feed}});
+  assert.equal(rows[0].hidden, true);
+  assert.equal(buttons[1]['aria-pressed'], 'true');
+  assert.match(result.textContent, /No matches/);
+  select(0);
+  assert.equal(rows[0].hidden, false);
+});
+
 test('dashboard warns on failed refresh, recovers after swap, and retries', () => {
   const listeners = {};
   const feed = {contains: () => false, querySelector: () => null};

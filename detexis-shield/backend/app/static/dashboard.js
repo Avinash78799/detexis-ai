@@ -9,6 +9,31 @@
   let paused = false;
   let manual = false;
   let version = '';
+  // Keep the choice in this tab only, outside the refreshed fragment.
+  let selected = 'all';
+  function filterFeed() {
+    const tools = feed.querySelector('.request-tools');
+    if (!tools?.querySelectorAll) return;
+    const rows = feed.querySelectorAll('#requests tbody tr');
+    let shown = 0;
+    for (const row of rows) {
+      row.hidden = selected !== 'all' && !row.dataset.groups.split(' ').includes(selected);
+      if (!row.hidden) shown++;
+    }
+    for (const button of tools.querySelectorAll('button')) {
+      button.setAttribute('aria-pressed', String(button.dataset.filter === selected));
+    }
+    tools.querySelector('[role=status]').textContent = shown
+      ? shown + ' of ' + rows.length + ' requests' : 'No matches. Choose All to reset.';
+    tools.hidden = false;
+  }
+  feed.addEventListener?.('click', event => {
+    const button = event.target.closest('.request-tools button');
+    if (!button) return;
+    selected = button.dataset.filter;
+    filterFeed();
+  });
+  filterFeed();
   document.body.addEventListener('htmx:configRequest', event => {
     if (isFeed(event) && version && !manual) event.detail.headers['X-Shield-Feed'] = version;
   });
@@ -54,6 +79,7 @@
   document.body.addEventListener('htmx:afterSwap', event => {
     if (!isFeed(event)) return;
     version = event.detail.xhr?.getResponseHeader('X-Shield-Feed') || '';
+    filterFeed();
     refreshed();
   });
   document.body.addEventListener('htmx:afterRequest', event => {

@@ -7,7 +7,7 @@
 <script src="/static/navigation.js?v={{ asset_versions['navigation.js'] }}" defer></script>
 </head>
 {% set scan_only = site.settings.get('scan_only') %}
-<body class="page-dashboard">
+<body class="page-dashboard" hx-history="false">
 {% set page = 'dashboard' %}
 {% include '_navigation.html' %}
 <main id="overview">

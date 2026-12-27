@@ -98,6 +98,45 @@ for (const button of controls) {
 }
 
 const workspace = 'https://shield-web-production-5ef01a1c.up.railway.app'
+const demo = document.getElementById('demo')
+const launch = document.getElementById('try-demo')
+if (typeof demo.showModal === 'function') {
+  const events = [...demo.querySelectorAll('.demo-events button')]
+  const notes = [...demo.querySelector('.verdict').children]
+  const review = document.getElementById('demo-review')
+  const trace = demo.querySelector('.trace')
+  const reviewed = new Set()
+  let current = 2
+  for (const height of [12,25,14,32,22,16,37,56,41,34,22,15,21,12,23,17,31,46,35,53,77,55,24,21,12,23,30,24,47,72,97,76,52,61,34,19]) {
+    const bar = document.createElement('span')
+    bar.style.height = height + '%'
+    trace.append(bar)
+  }
+  function selectEvent(index) {
+    current = index
+    events.forEach((item, i) => {
+      item.setAttribute('aria-pressed', String(i === index))
+      notes[i].hidden = i !== index
+    })
+    trace.dataset.event = index
+    review.setAttribute('aria-pressed', String(reviewed.has(index)))
+    review.textContent = reviewed.has(index) ? 'Reviewed ✓ · Undo' : 'Mark reviewed'
+  }
+  events.forEach((item, i) => item.addEventListener('click', () => selectEvent(i)))
+  review.addEventListener('click', () => {
+    if (reviewed.has(current)) reviewed.delete(current)
+    else reviewed.add(current)
+    events[current].classList.toggle('reviewed', reviewed.has(current))
+    selectEvent(current)
+  })
+  launch.addEventListener('click', () => {
+    selectEvent(2)
+    demo.showModal()
+    demo.scrollTop = 0
+  })
+  document.getElementById('demo-close').addEventListener('click', () => demo.close())
+  launch.hidden = false
+}
 const panel = document.getElementById('workspace-check')
 const direct = document.getElementById('direct')
 const retry = document.getElementById('retry')

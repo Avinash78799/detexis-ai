@@ -48,9 +48,29 @@
       <p class="label">Website security monitoring</p>
       <h1 id="headline">Spot suspicious activity<br>on <em>your website</em></h1>
       <p class="lead">Detexis Shield turns suspicious requests into incidents you can investigate. Check your site’s security settings and get alerts without blocking visitors.</p>
-      <a class="button" href="#monitor">Explore Shield <span aria-hidden="true">→</span></a>
+      <div class="hero-actions">
+        <button class="button" id="try-demo" aria-haspopup="dialog" type="button" hidden><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M4 3q0-2 2-1l12 7q2 1 0 2L6 18q-2 1-2-1Z"/></svg>Try the demo</button>
+        <a class="button" href="#monitor">Explore Shield <span aria-hidden="true">→</span></a>
+      </div>
     </div>
   </section>
+  <dialog id="demo" aria-labelledby="demo-title">
+    <div class="demo-top"><span>Detexis Shield · Sample data</span><button type="button" aria-label="Close demo" id="demo-close" autofocus>×</button></div>
+    <h2 id="demo-title">Investigate a request</h2>
+    <p>Choose an event to see what Shield picked up on store.example.</p>
+    <div class="trace" aria-hidden="true"></div>
+    <div class="demo-events" role="group" aria-label="Sample requests in UTC">
+      <button type="button" aria-pressed="false"><time>14:02:05</time><b>GET /shop</b><span>200</span></button>
+      <button type="button" aria-pressed="false"><time>14:02:11</time><b>POST /login</b><span>401</span></button>
+      <button type="button" aria-pressed="true"><time>14:02:13</time><b>GET /admin-backup</b><span>404</span></button>
+    </div>
+    <div class="verdict" aria-live="polite" aria-atomic="true">
+      <div hidden><strong>No rule matched</strong><p>The shop loaded successfully. Shield recorded the request without opening an incident.</p></div>
+      <div hidden><strong>One failed sign-in</strong><p>A mistyped password can cause this. Look for repeated failures before treating it as an attack.</p></div>
+      <div><strong>Decoy route visited</strong><p>The page returned 404, but someone requested a hidden route. Check for authorized tests before escalating.</p></div>
+    </div>
+    <div class="demo-end"><span>Local simulation · No traffic sent</span><button type="button" id="demo-review" aria-pressed="false">Mark reviewed</button></div>
+  </dialog>
   <section class="compat" aria-labelledby="works">
     <h2 id="works">Connect the site you already run</h2>
     <div class="platforms frame">
