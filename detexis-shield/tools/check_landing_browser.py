@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 from playwright.sync_api import expect, sync_playwright
 
 LANDING = "https://detexis-shield.netlify.app"
-SERVICE = "https://tuf.tailf5963e.ts.net:10000"
+SERVICE = "https://shield-web-production-5ef01a1c.up.railway.app"
 SITE = Path(__file__).resolve().parents[1] / "netlify-site"
 
 

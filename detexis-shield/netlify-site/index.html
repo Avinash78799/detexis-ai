@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; script-src 'self'; connect-src https://tuf.tailf5963e.ts.net:10000/ready; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; script-src 'self'; connect-src https://shield-web-production-5ef01a1c.up.railway.app/ready; base-uri 'none'; form-action 'none'">
   <meta name="theme-color" content="#0a0920">
   <title>Detexis Shield | Website security monitoring</title>
   <meta name="description" content="See suspicious requests, review incidents and check website settings. Free, invite-only monitoring for Python applications and verified static websites.">
@@ -32,13 +32,13 @@
         <a href="#static">Static websites<small>Verify a domain without an SDK</small></a>
       </div></details>
       <details><summary>Resources</summary><div class="drop">
-        <a href="https://tuf.tailf5963e.ts.net:10000/app/install">Installation guide <span aria-hidden="true">→</span></a>
-        <a href="https://tuf.tailf5963e.ts.net:10000/app/data">Data and retention <span aria-hidden="true">→</span></a>
+        <a href="https://shield-web-production-5ef01a1c.up.railway.app/app/install">Installation guide <span aria-hidden="true">→</span></a>
+        <a href="https://shield-web-production-5ef01a1c.up.railway.app/app/data">Data and retention <span aria-hidden="true">→</span></a>
         <a href="mailto:shield.org787@gmail.com">Contact support <span aria-hidden="true">→</span></a>
       </div></details>
       <a href="#faq">FAQ</a>
     </nav>
-    <a class="signin" href="https://tuf.tailf5963e.ts.net:10000/app#auth">Sign in <span aria-hidden="true">→</span></a>
+    <a class="signin" href="https://shield-web-production-5ef01a1c.up.railway.app/app#auth">Sign in <span aria-hidden="true">→</span></a>
   </div>
 </header>
 <main id="main">
@@ -144,7 +144,7 @@ app.add_middleware(
 )</code></pre></li>
             <li><strong>Verify delivery</strong><p>Restart the server, visit a page, then select “Check sensor connection” in your workspace. Confirm that an event was processed.</p></li>
           </ol>
-          <a href="https://tuf.tailf5963e.ts.net:10000/app/install#fastapi">Full FastAPI and Starlette guide <span aria-hidden="true">→</span></a>
+          <a href="https://shield-web-production-5ef01a1c.up.railway.app/app/install#fastapi">Full FastAPI and Starlette guide <span aria-hidden="true">→</span></a>
         </details>
       </article>
       <article id="flask"><h3>Flask</h3><div><p>Connect a persistent Flask server with WSGI middleware. Keep the sensor key and site salt in server-side settings.</p></div>
@@ -168,7 +168,7 @@ app.wsgi_app = ShieldWSGIMiddleware(
 )</code></pre></li>
             <li><strong>Verify delivery</strong><p>Restart the server, visit a page, then select “Check sensor connection” in your workspace. Confirm that an event was processed.</p></li>
           </ol>
-          <a href="https://tuf.tailf5963e.ts.net:10000/app/install#flask">Full Flask guide <span aria-hidden="true">→</span></a>
+          <a href="https://shield-web-production-5ef01a1c.up.railway.app/app/install#flask">Full Flask guide <span aria-hidden="true">→</span></a>
         </details>
       </article>
       <article id="static"><h3>Static websites</h3><div><p>Choose “Domain scans only” when adding your hostname. Publish the verification file or DNS record. This checks site settings without collecting live traffic.</p></div>
@@ -180,7 +180,7 @@ app.wsgi_app = ShieldWSGIMiddleware(
             <li><strong>Check the published file</strong><p>Open <code>/.well-known/detexis-shield.txt</code> on your site. If you see your homepage or a 404, check that the deployed folder contains the file and that your app’s redirect rules leave it accessible.</p></li>
             <li><strong>Confirm ownership</strong><p>Return to Shield, confirm the proof, then review your scan results. Publish only the verification value, never a password or sensor key.</p></li>
           </ol>
-          <a href="https://tuf.tailf5963e.ts.net:10000/app">Open workspace <span aria-hidden="true">→</span></a>
+          <a href="https://shield-web-production-5ef01a1c.up.railway.app/app">Open workspace <span aria-hidden="true">→</span></a>
         </details>
       </article>
     </div>
@@ -190,9 +190,9 @@ app.wsgi_app = ShieldWSGIMiddleware(
     <div>
       <details><summary>Does Shield block attacks?</summary><p>No. Shield monitors and alerts. You review the evidence and decide what to change. False alarms and missed activity are possible.</p></details>
       <details><summary>Which websites can I connect?</summary><p>Use only sites you own or have permission to monitor. Continuous request monitoring needs a persistent Python 3.10+ application with outbound HTTPS. A static site can use ownership-verified configuration checks.</p></details>
-      <details><summary>What happens if Shield goes offline?</summary><p>The beta runs on the operator’s computer and can go offline. The sensor lets your site keep serving requests. It retries briefly and can drop events if its buffer fills. Check sensor health when the workspace returns.</p></details>
+      <details><summary>What happens if Shield goes offline?</summary><p>The cloud beta can pause if it reaches its hosting limits. The sensor lets your site keep serving requests. It retries briefly and can drop events if its buffer fills. Check sensor health when the workspace returns.</p></details>
       <details><summary>How much does the beta cost?</summary><p>It’s free by invitation. Each workspace can record up to 5,000 sensor events per UTC day. Scans have a separate limit. Check your workspace for alerts.</p></details>
-      <details><summary>What happens to my data?</summary><p>The SDK hashes IP addresses and redacts named sensitive query values before sending events. Request metadata may still contain personal information. The beta uses a seven-day telemetry window. Backups are separate. <a href="https://tuf.tailf5963e.ts.net:10000/app/data">Read the data notice</a> before connecting.</p></details>
+      <details><summary>What happens to my data?</summary><p>The SDK hashes IP addresses and redacts named sensitive query values before sending events. Request metadata may still contain personal information. The beta uses a seven-day telemetry window. The cloud database has no scheduled operator backup. <a href="https://shield-web-production-5ef01a1c.up.railway.app/app/data">Read the data notice</a> before connecting.</p></details>
     </div>
   </section>
   <section id="join" class="join" aria-labelledby="join-title">
@@ -200,14 +200,14 @@ app.wsgi_app = ShieldWSGIMiddleware(
     <h2 id="join-title">Try Shield on your website</h2>
     <p>Email us the type of site you run. Leave out keys, passwords and visitor data.</p>
     <a class="button" href="mailto:shield.org787@gmail.com?subject=Detexis%20Shield%20beta%20invitation">Request an invitation <span aria-hidden="true">→</span></a>
-    <a class="code" href="https://tuf.tailf5963e.ts.net:10000/app?join=1#auth">I have an invitation code</a>
+    <a class="code" href="https://shield-web-production-5ef01a1c.up.railway.app/app?join=1#auth">I have an invitation code</a>
   </section>
 </main>
 <footer><div class="frame foot">
   <div><a class="brand" href="#top" aria-label="Detexis Shield home"><img src="mark.svg" alt="" width="29" height="32">detexis<span>shield</span></a><p>Free beta · Monitor only</p></div>
   <div><strong>Platform</strong><a href="#monitor">Incident examples</a><a href="#connect">Integrations</a><a href="#numbers">Performance</a></div>
-  <div><strong>Resources</strong><a href="https://tuf.tailf5963e.ts.net:10000/app/install">SDK guide</a><a href="https://tuf.tailf5963e.ts.net:10000/app/data">Data and retention</a><a href="#faq">FAQ</a></div>
-  <div><strong>Support</strong><a href="mailto:shield.org787@gmail.com">shield.org787@gmail.com</a><a href="https://tuf.tailf5963e.ts.net:10000/app#auth">Sign in</a><a href="#top">Back to top ↑</a></div>
+  <div><strong>Resources</strong><a href="https://shield-web-production-5ef01a1c.up.railway.app/app/install">SDK guide</a><a href="https://shield-web-production-5ef01a1c.up.railway.app/app/data">Data and retention</a><a href="#faq">FAQ</a></div>
+  <div><strong>Support</strong><a href="mailto:shield.org787@gmail.com">shield.org787@gmail.com</a><a href="https://shield-web-production-5ef01a1c.up.railway.app/app#auth">Sign in</a><a href="#top">Back to top ↑</a></div>
 </div></footer>
 <dialog id="workspace-check" aria-labelledby="check-title" aria-describedby="check-detail">
   <button class="dismiss" type="button" aria-label="Close connection check" autofocus>×</button>

@@ -529,6 +529,7 @@ def account_page(request: Request):
     return templates.TemplateResponse(request=request, name="account.html", context={
         "invite_only": invite_only, "joining": invite_only and request.query_params.get("join") == "1",
         "invite_hours": INVITE_HOURS, "daily_events": event_budget.DAILY_EVENTS,
+        "railway_beta": os.getenv("SHIELD_HOSTING") == "railway",
     })
 
 
@@ -545,7 +546,8 @@ def data_handling_page(request: Request, redis=Depends(get_redis)):
     from .maintenance_health import reported_retention_days
     from .malware import configured
     return templates.TemplateResponse(request=request, name="data.html",
-                                      context={"retention_days": reported_retention_days(redis),
+                                        context={"retention_days": reported_retention_days(redis),
+                                                 "railway_beta": os.getenv("SHIELD_HOSTING") == "railway",
                                                "file_scanning": configured()})
 
 

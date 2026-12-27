@@ -97,7 +97,7 @@ for (const button of controls) {
   })
 }
 
-const workspace = 'https://tuf.tailf5963e.ts.net:10000'
+const workspace = 'https://shield-web-production-5ef01a1c.up.railway.app'
 const panel = document.getElementById('workspace-check')
 const direct = document.getElementById('direct')
 const retry = document.getElementById('retry')
