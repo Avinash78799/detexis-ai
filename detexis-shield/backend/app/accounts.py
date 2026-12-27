@@ -548,6 +548,7 @@ def data_handling_page(request: Request, redis=Depends(get_redis)):
     from .malware import configured
     return templates.TemplateResponse(request=request, name="data.html",
                                         context={"retention_days": reported_retention_days(redis),
+                                                 "cloud_backups": os.getenv("SHIELD_CLOUD_BACKUPS") == "1",
                                                  "railway_beta": os.getenv("SHIELD_HOSTING") == "railway",
                                                "file_scanning": configured()})
 

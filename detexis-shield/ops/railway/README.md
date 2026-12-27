@@ -46,13 +46,43 @@ Issue an invitation with the local operator shortcut or run
 `python -m app.invite` in the web container and enter the intended email.
 Give the resulting one-use code privately to its owner. It expires in 72 hours.
 
+## Backup and recovery
+
+Use one private Railway bucket named `shield-backups`. Set the web service's
+`SHIELD_BACKUP_BUCKET`, `SHIELD_BACKUP_ACCESS_KEY_ID`, `SHIELD_BACKUP_SECRET_ACCESS_KEY`
+and `SHIELD_BACKUP_ENDPOINT` from its private references. Use the S3 API region
+(`SHIELD_BACKUP_REGION=auto`) and only the public age X25519 recipient in
+`SHIELD_BACKUP_RECIPIENT`. Keep the private identity off Railway.
+
+At startup and hourly the web supervisor checks for a completed UTC daily
+snapshot. Failures retry after 15 minutes. Monitor logs for backup failures.
+The export excludes browser sessions, streams through age and has a 240 MiB
+encrypted archive cap. A full download and SHA-256 comparison precede the
+completion marker and deletion of verified copies aged seven days or more.
+Interrupted, unmarked uploads need separate inspection. Check bucket usage.
+
+From a Railway-linked folder, run `ops/railway/verify_cloud.ps1` by absolute
+path with the CLI, Docker and Python (boto3 1.45.8 and pyrage 1.4.0).
+Use the Windows profile holding `~/.detexis-shield/railway/restore-key.dpapi`.
+The drill decrypts into that profile temporarily, restores into isolated
+PostgreSQL 16 and removes the temporary database and dump. Update the expected
+migration when changing schema. This never overwrites a live database.
+Keep a separate encrypted offline recovery identity before retiring the PC.
+The DPAPI file alone is insufficient on a new computer. Same-provider copies
+do not cover loss of the Railway account.
+
+`acceptance.py` takes the beta invite signing secret on stdin from a trusted
+operator. It creates a disposable account on the fixed pilot URL, records
+synthetic events, checks incident review, export and queue drain, then deletes
+the account. It consumes quota and leaves a spent invite record.
+
 ## Limits
 
 Redis is bound to loopback with 48 MB and no persistence. Restarting web
-resets rate counters and can lose queued scans. Maintenance requeues pending
-request events from PostgreSQL. The 160 MiB ingest pause is a soft threshold.
-Watch volume use, including WAL, and make a private verified database backup
-before relying on the cloud instance. The existing Windows task covers only
+resets rate counters. Maintenance requeues pending scans and request events
+from PostgreSQL. Orphaned scan job hashes have a two-minute handoff grace
+period. The 160 MiB ingest pause is a soft threshold.
+Watch volume use, including WAL. The existing Windows task covers only
 the computer stack. The cloud app uses an optional outbound ClamAV connection
 as described below. The web container does not load its own virus databases.
 

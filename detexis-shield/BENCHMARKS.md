@@ -1,4 +1,30 @@
-# Local validation results
+# Shield validation results
+
+## Railway pilot and loopback checks, 27 December 2026
+
+One authenticated synthetic workspace, one persistent HTTPS client and
+20 sequential batches of ten normal events with 150 ms pauses produced
+326.6 ms median and 441.8 ms nearest-rank p95 per batch. All 200 events
+were accepted and the pending queue drained. A separate honeytoken event
+appeared in the inbox within 1.275 s including one duplicate submission.
+The duplicate added zero events. Review, export, session invalidation and
+sensor revocation passed. This small sample includes internet latency and
+does not establish maximum cloud throughput.
+
+Local Windows TCP pairs with SDK 0.1.7, one client and 400 pairs per
+profile measured the following **added** latency in ms. Each cell gives
+median / p95. The offline case uses an unavailable collector.
+
+| Server | Online normal | Online large | Offline normal | Offline large |
+| --- | --- | --- | --- | --- |
+| Uvicorn | 0.17 / 1.10 | 0.59 / 3.07 | 0.18 / 1.28 | 0.35 / 1.28 |
+| Waitress | 0.27 / 2.52 | 0.39 / 1.25 | 0.10 / 1.01 | 0.42 / 2.05 |
+| Werkzeug | 0.62 / 10.67 | 1.20 / 13.73 | 0.89 / 13.09 | 0.58 / 4.14 |
+
+Werkzeug missed the 10 ms p95 threshold in three cases. Use Waitress
+for this Windows Flask setup. Reproduce with
+`tools/benchmark_sensor_sockets.py --samples 400` and repeat with
+`--framework wsgi --wsgi-server waitress` using the installed checkout SDK.
 
 ## Latest full mixed run: 7 November 2026
 

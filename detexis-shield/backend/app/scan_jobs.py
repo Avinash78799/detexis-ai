@@ -10,6 +10,7 @@ from .worker import enqueue_if_room, utc
 
 VERIFICATION_MAX_AGE = timedelta(days=7)
 EXPIRED_SCAN_BATCH_SIZE = 200
+SCAN_ORPHAN_GRACE = timedelta(minutes=2)
 
 
 def verification_status(site, now):
@@ -50,16 +51,32 @@ def enqueue_scan(scan_id, redis):
                          .where(Scan.id == scan_id).with_for_update(of=Site, key_share=True))
         if site is None:
             return False
-        record = db.get(Scan, scan_id)
+        # The dispatcher holds this row throughout a scan. Never republish
+        # while a scan is running even if Redis has lost all of its keys.
+        record = db.scalar(select(Scan).where(Scan.id == scan_id).with_for_update(skip_locked=True))
         if record is None or record.status != "pending":
             return False
         queue = Queue("shield", connection=redis)
         identity = "dxs-scan-" + scan_id
         job = queue.fetch_job(identity)
         if job is not None:
-            if job.get_status() in {"queued", "started", "deferred", "scheduled"}:
+            if job.get_status() in {"deferred", "scheduled"}:
+                return False
+            # A queue list and the RQ job hash can disappear independently.
+            # Give a worker time to move the job between Redis structures.
+            stamp = job.started_at or job.enqueued_at or job.created_at
+            if job.get_status() in {"queued", "started"} and (
+                    datetime.now(timezone.utc) - utc(stamp) < SCAN_ORPHAN_GRACE
+                    or redis.lpos(queue.key, identity) is not None
+                    or redis.lpos(queue.intermediate_queue.key, identity) is not None):
+                return False
+            started = queue.started_job_registry
+            if identity in set(started.get_job_ids(cleanup=False)) - set(started.get_expired_job_ids()):
                 return False
             job.delete()
+        else:
+            # Repair a surviving queue reference before reusing its stable id.
+            redis.lrem(queue.key, 0, identity)
         return enqueue_if_room(queue, "app.scan_jobs.run_scan", args=(scan_id,),
                                job_id=identity, timeout=45, result_ttl=0) is not None
 

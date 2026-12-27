@@ -7,7 +7,7 @@
 {% include '_navigation.html' %}
 <main id="content"><div class="page-title">
   <p class="eyebrow">Privacy</p>
-  {% if railway_beta %}<p>This workspace stores accounts and monitoring data on Railway. It is separate from the computer-hosted beta. Hosting limits can interrupt monitoring. The operator has no scheduled backup of this cloud database. Export important findings before deleting your site.</p>{% endif %}
+  {% if railway_beta %}<p>This workspace stores accounts and monitoring data on Railway. It is separate from the computer-hosted beta. Hosting limits can interrupt monitoring. {% if cloud_backups %}Encrypted database backups run daily while Shield is online. They exclude browser sessions. After seven days, the next verified backup removes expired copies. Deleting live records does not erase them from earlier backups.{% else %}The operator has no scheduled backup of this cloud database.{% endif %} Export important findings before deleting your site.</p>{% endif %}
   <h1>Data and <span>retention</span></h1>
   <p class="subtitle">See what the sensor sends, how long data stays in your workspace and how to remove it.</p>
 </div>

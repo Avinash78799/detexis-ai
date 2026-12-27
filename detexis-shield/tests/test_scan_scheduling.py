@@ -48,6 +48,36 @@ def test_pending_scan_requeues_after_complete_redis_loss(isolated_redis):
     assert {job.args for job in queue.get_jobs()} == before
 
 
+def test_partial_queue_loss_and_stale_status_recover_only_once(isolated_redis):
+    site, _ = make_site("scan-orphan.example.test")
+    with SessionLocal() as db:
+        db.get(Site, site).verified_at = datetime.now(timezone.utc) - timedelta(minutes=2)
+        scan = Scan(site_id=site)
+        db.add(scan)
+        db.commit()
+        identity = scan.id
+    queue = Queue("shield", connection=isolated_redis)
+    job_id = "dxs-scan-" + identity
+    assert enqueue_scan(identity, isolated_redis)
+    isolated_redis.lrem(queue.key, 0, job_id)
+    assert not enqueue_scan(identity, isolated_redis)  # still in the handoff grace period
+    for state in ("queued", "started"):
+        job = queue.fetch_job(job_id)
+        job.enqueued_at = datetime.now(timezone.utc) - timedelta(minutes=5)
+        job.save()
+        job.set_status(state)
+        isolated_redis.lrem(queue.key, 0, job_id)
+        isolated_redis.rpush(queue.intermediate_queue.key, job_id)
+        assert not enqueue_scan(identity, isolated_redis)
+        isolated_redis.lrem(queue.intermediate_queue.key, 0, job_id)
+        assert enqueue_scan(identity, isolated_redis)
+        assert queue.get_job_ids() == [job_id]
+    isolated_redis.delete(queue.fetch_job(job_id).key)
+    assert enqueue_scan(identity, isolated_redis)
+    assert not enqueue_scan(identity, isolated_redis)
+    assert queue.get_job_ids() == [job_id]
+
+
 def test_daily_scans_require_opt_in_and_respect_pause_and_cooldown(isolated_redis):
     site, _ = make_site("schedule-choice.example.test")
     now = datetime.now(timezone.utc)

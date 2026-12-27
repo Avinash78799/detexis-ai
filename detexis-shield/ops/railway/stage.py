@@ -44,13 +44,15 @@ def stage(dest, reviewed=None):
     base = (ROOT / "backend/Dockerfile").read_text().split("USER 10001")[0]
     if "useradd" not in base or "CMD " in base:
         raise ValueError("Review the base Dockerfile before staging")
-    (dest / "Dockerfile").write_text(base + """
-RUN apt-get update && apt-get install -y --no-install-recommends redis-server && rm -rf /var/lib/apt/lists/*
-COPY web.py /srv/web.py
+    (dest / "Dockerfile").write_text("FROM postgres:16-bookworm AS pgtools\n" + base + """
+RUN apt-get update && apt-get install -y --no-install-recommends redis-server libpq5 liblz4-1 libzstd1 && rm -rf /var/lib/apt/lists/*
+COPY --from=pgtools /usr/lib/postgresql/16/bin/pg_dump /usr/local/bin/pg_dump
+RUN pg_dump --version && pip install --only-binary=:all: --no-cache-dir boto3==1.45.8 pyrage==1.4.0
+COPY web.py backup.py /srv/
 """ + promotion + """USER 10001
 CMD ["python", "-u", "web.py"]
 """, encoding="utf-8")
-    for name in ("web.py", "railway.json"):
+    for name in ("web.py", "backup.py", "railway.json"):
         shutil.copyfile(HERE / name, dest / name)
     if reviewed is not None:
         (dest / "metadata.json").write_text(json.dumps(report, allow_nan=False), encoding="utf-8")

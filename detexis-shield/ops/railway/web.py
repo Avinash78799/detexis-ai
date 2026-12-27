@@ -4,7 +4,7 @@ import signal
 import subprocess
 import sys
 import time
-from threading import Event
+from threading import Event, Thread
 from urllib.parse import urlsplit
 
 
@@ -38,10 +38,26 @@ def shutdown(children):
                 child.wait()
 
 
+def backup_loop(stop, env):
+    while not stop.is_set():
+        try:
+            check = subprocess.run([sys.executable, "-B", "/srv/backup.py"], timeout=420,
+                                   env=env, capture_output=True, text=True, check=True)
+            print("Shield cloud backup check:", check.stdout.strip(), flush=True)
+            stop.wait(3600)
+        except (OSError, subprocess.SubprocessError):
+            print("Shield cloud backup failed. Retrying in 15 minutes.", flush=True)
+            stop.wait(900)
+
+
 def main():
     port = validate(os.environ)
     os.environ["SHIELD_HOSTING"] = "railway"
     os.environ["REDIS_URL"] = "redis://127.0.0.1:6379/0"
+    backup_env = {k: os.environ.pop(k) for k in list(os.environ) if k.startswith("SHIELD_BACKUP_")}
+    backup_env.update(PATH=os.environ["PATH"], DATABASE_URL=os.environ["DATABASE_URL"])
+    if "SHIELD_BACKUP_RECIPIENT" in backup_env:
+        os.environ["SHIELD_CLOUD_BACKUPS"] = "1"
     stop = Event()
     for signum in (signal.SIGINT, signal.SIGTERM):
         signal.signal(signum, lambda *_: stop.set())
@@ -99,10 +115,13 @@ def main():
             "--port", port, "--no-access-log", "--limit-concurrency", "24",
             "--ws-max-size", "4112", "--ws-per-message-deflate", "false",
         ]))
+        if "SHIELD_BACKUP_RECIPIENT" in backup_env:
+            Thread(target=backup_loop, args=(stop, backup_env), daemon=True).start()
         while not stop.wait(1):
             if any(child.poll() is not None for child in children):
                 raise RuntimeError("A required Shield process stopped")
     finally:
+        stop.set()
         shutdown(children)
 
 
