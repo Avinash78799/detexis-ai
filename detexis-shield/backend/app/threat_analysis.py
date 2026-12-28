@@ -44,7 +44,8 @@ def analyze_request(body: RequestSample, request: Request, user=Depends(owner), 
     throttle(request, redis, identity=user.id, limit=30, namespace="request-analysis")
     query = redact_query(body.query)
     notes = []
-    findings = [finding.json() for finding in evaluate(body.path, query, body.user_agent, body.status, notes=notes)]
+    findings = [finding.json() for finding in evaluate(body.path, query, body.user_agent, body.status,
+                                                       notes=notes, analytics_only=False)]
     severity = next((level for level in ("high", "medium", "low")
                      if any(f["severity"] == level for f in findings)), "none")
     return {"verdict": "suspicious_pattern" if findings else "no_pattern_detected",

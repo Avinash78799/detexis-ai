@@ -315,6 +315,7 @@ def sites(user=Depends(owner), db=Depends(get_db)):
                        "daily_scans": site.settings.get("daily_scans") is True,
                        "scan_only": site.settings.get("scan_only", False),
                        "analytics_only": site.settings.get("analytics_only") is True,
+                       "analytics_default": site.settings.get("analytics_only") is None,
                        "dkim_selectors": site.settings.get("dkim_selectors", []), "canary_paths": site.honeytokens})
     return result
 
@@ -373,7 +374,7 @@ def save_scan_settings(site_id: str, body: ScanSettings, user=Depends(owner), db
 
 
 class AnalyticsPolicy(BaseModel):
-    analytics_only: bool = Field(strict=True)
+    analytics_only: bool | None = Field(strict=True)
 
 
 @router.post("/sites/{site_id}/analytics-policy")

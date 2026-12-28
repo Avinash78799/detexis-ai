@@ -306,32 +306,43 @@ function analyticsPolicy(site, path) {
   const panel = document.createElement('details');
   const summary = document.createElement('summary');
   const help = document.createElement('p');
-  help.textContent = 'Keep alerts on unless your GET / handler only records the page URL in wmcTrack analytics and never fetches it. Choosing notes keeps matching private page URLs visible in the feed. Other private destinations still trigger alerts.';
-  const change = document.createElement('button');
-  change.type = 'button';
-  change.className = 'secondary';
+  help.textContent = 'By default, complete wmcTrack page views and pings with simple private URLs appear as feed notes. Visitors can imitate this format. Choose strict alerts if your GET / handler might fetch a submitted URL. Use broader notes only if you know the tracker never fetches it.';
+  const choice = document.createElement('select');
+  choice.setAttribute('aria-label', 'Private analytics URL policy for ' + site.domain);
+  for (const [value, label] of [['auto', 'Default · Note complete page views and pings'],
+    ['strict', 'Strict · Alert on all private tracker URLs'], ['notes', 'Broader notes · Verified tracker only']]) {
+    const option = document.createElement('option');
+    option.value = value;
+    option.textContent = label;
+    choice.append(option);
+  }
   const status = document.createElement('p');
   status.setAttribute('role', 'status');
   function render(notes) {
-    site.analytics_only = notes;
-    summary.textContent = 'Private analytics URLs · ' + (notes ? 'Feed notes' : 'Alerts on');
-    change.textContent = notes ? 'Restore alerts' : 'Use notes for this tracker';
+    site.analytics_default = notes === null;
+    site.analytics_only = notes === true;
+    choice.value = site.analytics_default ? 'auto' : notes ? 'notes' : 'strict';
+    summary.textContent = 'Private analytics URLs · ' + (site.analytics_default ? 'Default' : notes ? 'Feed notes' : 'Strict');
   }
-  render(site.analytics_only === true);
-  change.addEventListener('click', async () => {
-    change.disabled = true;
+  const current = () => site.analytics_default ? null : site.analytics_only === true;
+  render(current());
+  choice.addEventListener('change', async () => {
+    choice.disabled = true;
     status.textContent = 'Saving…';
     try {
-      const saved = await api(path + '/analytics-policy', {analytics_only: !site.analytics_only});
+      const saved = await api(path + '/analytics-policy', {
+        analytics_only: choice.value === 'auto' ? null : choice.value === 'notes'
+      });
       render(saved.analytics_only);
       status.textContent = 'Saved for ' + site.domain + '. Existing incidents are unchanged.';
     } catch (error) {
+      render(current());
       status.textContent = error.message;
     } finally {
-      change.disabled = false;
+      choice.disabled = false;
     }
   });
-  panel.append(summary, help, change, status);
+  panel.append(summary, help, choice, status);
   return panel;
 }
 

@@ -4,8 +4,8 @@ import re
 from dataclasses import asdict, dataclass
 from urllib.parse import parse_qsl, unquote, urlsplit
 
-RULESET_VERSION = 8
-RULESET_RELEASE = "2026.12.28.2"
+RULESET_VERSION = 9
+RULESET_RELEASE = "2026.12.28.3"
 RULESET_DATE = "2026-12-28"
 MAX_PATH = 2048
 MAX_QUERY = 2048
@@ -168,6 +168,53 @@ SHELL_PROGRAM = re.compile(
     r"\s+(?:-c|/c|-command|-encodedcommand)\s+\S", re.I)
 
 
+PAGE_FIELDS = TRACK_FIELDS | {"url", "rand", "h", "m", "s", "uid", "pid", "fvts", "vc",
+    "idn", "refts", "lvts", "fullref", "send_image", "pdf", "qt", "rp", "wma", "dir",
+    "fla", "java", "gears", "ag", "cookie", "gtms", "os"}
+
+
+SUBSTITUTION = re.compile(
+    r"(?:^|[=/\s])\x60\s*uname\s+-[a-zA-Z]{1,12}\s*\x60", re.I)
+RUNTIME_CALL = re.compile(
+    r"\bjava\.lang\.Runtime\.getRuntime\(\)\.exec\s*\(|"
+    r"\b(?:os|subprocess)\.(?:popen|system|check_output)\s*\(", re.I)
+
+
+def execution_context(value):
+    # Keep the frozen model's syntax features unchanged. Work within one field.
+    if "/**/" in value:
+        value = value.replace("/**/", " ")
+        if SHELL_CHAIN.search(value) or COMMAND_PATTERN.search(value):
+            return True
+    if "\x60" in value and SUBSTITUTION.search(value):
+        return True
+    return any(mark in value for mark in ("{{", "${", "#{", "%{")) and RUNTIME_CALL.search(value)
+
+
+def page_beacon(pairs, query):
+    """Only after analytics_reference. Request shape is evidence, never authorization."""
+    fields = {key.lower(): value for key, value in pairs}
+    extra = fields.keys() - PAGE_FIELDS
+    if (len(query) >= 1024 or not PAGE_FIELDS <= fields.keys()
+            or extra not in ({"action_name"}, {"ping"})
+            or fields.get("ping", "1") != "1"):
+        return False
+    # Keep links, nested targets, query strings and sensitive routes on alert.
+    route = urlsplit(fields["url"]).path.lower()
+    if ("//" in route or set(route.split("/")) & {
+            "admin", "api", "internal", "metadata", "latest", "config", "debug",
+            "metrics", "health", "status", "actuator", "server-status", "manager"}):
+        return False
+    return (re.fullmatch(r"https?://[0-9.]+/[a-zA-Z0-9_/-]{0,96}", fields["url"]) is not None
+            and re.fullmatch(r"[0-9]{1,10}", fields["siteid"])
+            and re.fullmatch(r"[0-9a-fA-F]{16}", fields["visitorid"])
+            and re.fullmatch(r"[a-zA-Z0-9]{6}", fields["pvid"])
+            and re.fullmatch(r"[0-9]{2,5}x[0-9]{2,5}", fields["res"])
+            and all(re.fullmatch(r"[0-9]{10}", fields[k]) for k in ("fvts", "lvts"))
+            and all(re.fullmatch(r"[0-9]{1,2}", fields[k]) and int(fields[k]) < limit
+                    for k, limit in (("h", 24), ("m", 60), ("s", 60))))
+
+
 def analytics_reference(method, path, pairs, query):
     """Recognize a page-view reference, retaining a private URL note for review."""
     if method != "GET" or path != "/" or len(query) >= MAX_QUERY or query.count("&") >= MAX_FIELDS:
@@ -190,7 +237,7 @@ def analytics_reference(method, path, pairs, query):
 
 
 def evaluate(path, query="", ua="", status=200, *, honeytokens=(), failed_logins=0, notes=None,
-             analytics_only=False,
+             analytics_only=None,
              method="GET", form_signal=False, submissions=0, missing_count=0, request_count=0, login_threshold=10, flood_threshold=300):
     path = path[:MAX_PATH]
     pairs = parse_qsl("&".join(query[:MAX_QUERY].split("&", MAX_FIELDS)[:MAX_FIELDS]), keep_blank_values=True)
@@ -204,6 +251,7 @@ def evaluate(path, query="", ua="", status=200, *, honeytokens=(), failed_logins
         hits.append("xss")
     if "command_injection" not in hits and any(
             SHELL_CHAIN.search(v) or DIRECTIVE.search(v) or SHELL_PROGRAM.search(v)
+            or execution_context(v)
             or (CODE_CALL.search(v) and CODE_CONTEXT.search(v)) for v in inputs):
         hits.append("code_execution_probe")
     if form_signal is True and method in {"POST", "PUT", "PATCH"}:
@@ -215,7 +263,7 @@ def evaluate(path, query="", ua="", status=200, *, honeytokens=(), failed_logins
         if analytics_reference(method, path, pairs, query):
             if notes is not None:
                 notes.append("private_analytics_url")
-            if analytics_only is not True:
+            if analytics_only is not True and not (analytics_only is None and page_beacon(pairs, query)):
                 hits.append("ssrf_params")
         else:
             hits.append("ssrf_params")
