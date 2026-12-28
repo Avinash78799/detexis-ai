@@ -1,0 +1,32 @@
+{
+  "alert_eligible": false,
+  "source_sha256": "e83fb730223d0a1461887aca86c3ae6c3fc6ee1b5c0c22fd6274f2a9ae169f2a",
+  "rules_release": "2026.12.28.2",
+  "model": "url-gbt-2",
+  "counts": {
+    "anomalous": {
+      "total": 3168,
+      "scored": 2750,
+      "advisory_flags": 176,
+      "rule_flags": 90,
+      "execution_flags": 4,
+      "novel_vectors": 427,
+      "paired_flags_on_novel_vectors": 267
+    },
+    "normal": {
+      "total": 1828,
+      "scored": 1823,
+      "advisory_flags": 0,
+      "rule_flags": 0,
+      "execution_flags": 0,
+      "novel_vectors": 21,
+      "paired_flags_on_novel_vectors": 0
+    },
+    "unlabeled": {
+      "total": 4
+    }
+  },
+  "normal_targets": 239,
+  "anomalous_targets": 444,
+  "ambiguous_targets": 0
+}

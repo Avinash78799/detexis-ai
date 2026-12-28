@@ -302,6 +302,39 @@ function scanSettings(site, path) {
   return settings;
 }
 
+function analyticsPolicy(site, path) {
+  const panel = document.createElement('details');
+  const summary = document.createElement('summary');
+  const help = document.createElement('p');
+  help.textContent = 'Keep alerts on unless your GET / handler only records the page URL in wmcTrack analytics and never fetches it. Choosing notes keeps matching private page URLs visible in the feed. Other private destinations still trigger alerts.';
+  const change = document.createElement('button');
+  change.type = 'button';
+  change.className = 'secondary';
+  const status = document.createElement('p');
+  status.setAttribute('role', 'status');
+  function render(notes) {
+    site.analytics_only = notes;
+    summary.textContent = 'Private analytics URLs · ' + (notes ? 'Feed notes' : 'Alerts on');
+    change.textContent = notes ? 'Restore alerts' : 'Use notes for this tracker';
+  }
+  render(site.analytics_only === true);
+  change.addEventListener('click', async () => {
+    change.disabled = true;
+    status.textContent = 'Saving…';
+    try {
+      const saved = await api(path + '/analytics-policy', {analytics_only: !site.analytics_only});
+      render(saved.analytics_only);
+      status.textContent = 'Saved for ' + site.domain + '. Existing incidents are unchanged.';
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      change.disabled = false;
+    }
+  });
+  panel.append(summary, help, change, status);
+  return panel;
+}
+
 function canarySettings(site, path) {
   const settings = document.createElement('details');
   const summary = document.createElement('summary');
@@ -696,7 +729,7 @@ async function refreshSites(verifySiteId) {
     card.append(manage, verify);
     if (!site.scan_only) card.append(connectionPanel);
     card.append(keyStatus, panel, verificationPanel, scanSettings(site, path));
-    if (!site.scan_only) card.append(canarySettings(site, path));
+    if (!site.scan_only) card.append(canarySettings(site, path), analyticsPolicy(site, path));
     card.append(siteRemoval(site, card));
     node('sites').append(card);
     if (verifyNow) verify.focus();

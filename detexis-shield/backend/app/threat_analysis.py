@@ -43,12 +43,13 @@ class RequestSample(BaseModel):
 def analyze_request(body: RequestSample, request: Request, user=Depends(owner), redis=Depends(get_redis)):
     throttle(request, redis, identity=user.id, limit=30, namespace="request-analysis")
     query = redact_query(body.query)
-    findings = [finding.json() for finding in evaluate(body.path, query, body.user_agent, body.status)]
+    notes = []
+    findings = [finding.json() for finding in evaluate(body.path, query, body.user_agent, body.status, notes=notes)]
     severity = next((level for level in ("high", "medium", "low")
                      if any(f["severity"] == level for f in findings)), "none")
     return {"verdict": "suspicious_pattern" if findings else "no_pattern_detected",
             "advisory_enabled": advisory.enabled(), "advisory": advisory.predict(body.path, query),
-            "severity": severity, "findings": findings,
+            "severity": severity, "findings": findings, "notes": notes,
             "features": extract_features(body.path, query), "engine": "shield-rules-v" + str(RULESET_VERSION),
             "rules_release":RULESET_RELEASE, "rules_source_sha256":RULES_SHA256,
             "scope": "Single request; no traffic history, site honeytokens, body inspection or malware analysis.",

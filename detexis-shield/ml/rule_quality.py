@@ -18,8 +18,13 @@ def audit(rows):
         except ValueError:
             counts["skipped"] += 1
             continue
+        notes = []
         hits = {h.rule_id for h in evaluate(data["path"], data["query_redacted"],
-                                            method=method, submissions=submissions)}
+                                            method=method, submissions=submissions, notes=notes)}
+        tuned = {h.rule_id for h in evaluate(data["path"], data["query_redacted"],
+                                             method=method, submissions=submissions, analytics_only=True)} if notes else hits
+        counts["with_owner_confirmed_analytics"] += int(bool(tuned))
+        counts["analytics_notes"] += int(bool(notes))
         counts["any"] += int(bool(hits))
         counts["execution"] += int(bool(hits & {"code_execution_probe", "command_injection"}))
         counts["sql"] += int(any(name.startswith("sqli_") for name in hits))

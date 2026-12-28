@@ -158,7 +158,9 @@ def process_batch(site_id, event_ids, redis=None):
             missing_count = next(counts) if missing else 0
             failed = next(counts) if login else 0
             settings = site.settings or {}
-            hits = [f.json() for f in evaluate(event.path, event.query_redacted, event.ua, event.status,
+            notes = []
+            hits = [f.json() for f in evaluate(event.path, event.query_redacted, event.ua, event.status, notes=notes,
+                analytics_only=settings.get("analytics_only") is True,
                 form_signal="form_execution_syntax" in (event.flags or []),
                 method=event.method, submissions=submissions, honeytokens=site.honeytokens,
                 request_count=count, failed_logins=failed, missing_count=missing_count,
@@ -167,6 +169,8 @@ def process_batch(site_id, event_ids, redis=None):
             hits.extend(login_findings(event.flags, event.status))
             features = extract_features(event.path, event.query_redacted)  # Never trust client features.
             features.update(rules_release=RULESET_RELEASE, rules_source_sha256=RULES_SHA256)
+            if notes:
+                features["private_analytics_url"] = True
             hour = stamp.replace(minute=0, second=0, microsecond=0)
             if hour not in buckets:
                 # Persist a prior hour before using it as baseline history.

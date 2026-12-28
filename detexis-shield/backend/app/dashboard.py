@@ -94,6 +94,7 @@ def context(db, site):
         extra.append(Event.features["advisory"]["above_threshold"].as_boolean().label("advisory_flag"))
     events = db.execute(
         select(Event.received_at, Event.method, Event.path, Event.status, Event.findings,
+               Event.features["private_analytics_url"].as_boolean().label("private_analytics_url"),
                Event.processed_at, *extra, Event.oldest_pending_at(site.id).label("oldest_pending_at"))
         .where(Event.site_id == site.id).order_by(Event.received_at.desc()).limit(50)
     ).all()

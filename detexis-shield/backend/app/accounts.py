@@ -314,6 +314,7 @@ def sites(user=Depends(owner), db=Depends(get_db)):
                        "verified": state == "verified", "verification_status": state,
                        "daily_scans": site.settings.get("daily_scans") is True,
                        "scan_only": site.settings.get("scan_only", False),
+                       "analytics_only": site.settings.get("analytics_only") is True,
                        "dkim_selectors": site.settings.get("dkim_selectors", []), "canary_paths": site.honeytokens})
     return result
 
@@ -369,6 +370,20 @@ def save_scan_settings(site_id: str, body: ScanSettings, user=Depends(owner), db
     site.settings = {**site.settings, **changes}
     db.commit()
     return changes
+
+
+class AnalyticsPolicy(BaseModel):
+    analytics_only: bool = Field(strict=True)
+
+
+@router.post("/sites/{site_id}/analytics-policy")
+def save_analytics_policy(site_id: str, body: AnalyticsPolicy, user=Depends(owner), db=Depends(get_db)):
+    site = owned_site(db, user, site_id)
+    if site.settings.get("scan_only"):
+        raise HTTPException(409, "This setting requires request monitoring.")
+    site.settings = {**site.settings, "analytics_only": body.analytics_only}
+    db.commit()
+    return {"analytics_only": body.analytics_only}
 
 
 class CanarySettings(BaseModel):
@@ -499,7 +514,7 @@ def set_scan_only(site_id: str, user=Depends(owner), db=Depends(get_db)):
     if active_key is not None:
         raise HTTPException(409, "Revoke the active sensor keys before switching to domain scans only")
     if not site.settings.get("scan_only"):
-        site.settings = {**site.settings, "scan_only": True}
+        site.settings = {**site.settings, "scan_only": True, "analytics_only": False}
         db.commit()
     return {"scan_only": True}
 

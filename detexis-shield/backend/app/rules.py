@@ -4,8 +4,8 @@ import re
 from dataclasses import asdict, dataclass
 from urllib.parse import parse_qsl, unquote, urlsplit
 
-RULESET_VERSION = 7
-RULESET_RELEASE = "2026.12.28.1"
+RULESET_VERSION = 8
+RULESET_RELEASE = "2026.12.28.2"
 RULESET_DATE = "2026-12-28"
 MAX_PATH = 2048
 MAX_QUERY = 2048
@@ -159,7 +159,38 @@ def missing_path(method, status, path):
     return re.sub(r"[a-f0-9]{12,}|\d+", "#", route)
 
 
-def evaluate(path, query="", ua="", status=200, *, honeytokens=(), failed_logins=0,
+PRIVATE_LANS = tuple(ipaddress.ip_network(block) for block in
+                     ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
+TRACK_FIELDS = {"siteid", "pvid", "visitorid", "res", "browser", "device", "rec", "wmcaction"}
+DIRECTIVE = re.compile(r"^(?:field|template|expression|code|payload)=[^\r\n]{0,256}:exec:\s*\S", re.I)
+SHELL_PROGRAM = re.compile(
+    r"^(?:command|cmd|shell|exec)=\s*(?:/(?:usr/)?s?bin/)?(?:bash|sh|powershell|cmd(?:\.exe)?)"
+    r"\s+(?:-c|/c|-command|-encodedcommand)\s+\S", re.I)
+
+
+def analytics_reference(method, path, pairs, query):
+    """Recognize a page-view reference, retaining a private URL note for review."""
+    if method != "GET" or path != "/" or len(query) >= MAX_QUERY or query.count("&") >= MAX_FIELDS:
+        return False
+    fields = {key.lower(): value for key, value in pairs}
+    if (len(fields) != len(pairs) or not TRACK_FIELDS <= fields.keys()
+            or fields.get("wmcaction") != "wmcTrack" or fields.get("rec") != "1"
+            or fields.keys() & URL_FIELDS != {"url"}):
+        return False
+    value = fields["url"]
+    if any(c in value for c in "\\@\r\n\t") or value != value.strip():
+        return False
+    try:
+        parsed = urlsplit(value)
+        ip = ipaddress.IPv4Address(parsed.hostname or "")
+        return (parsed.scheme in {"http", "https"} and parsed.netloc == str(ip)
+                and any(ip in network for network in PRIVATE_LANS))
+    except ValueError:
+        return False
+
+
+def evaluate(path, query="", ua="", status=200, *, honeytokens=(), failed_logins=0, notes=None,
+             analytics_only=False,
              method="GET", form_signal=False, submissions=0, missing_count=0, request_count=0, login_threshold=10, flood_threshold=300):
     path = path[:MAX_PATH]
     pairs = parse_qsl("&".join(query[:MAX_QUERY].split("&", MAX_FIELDS)[:MAX_FIELDS]), keep_blank_values=True)
@@ -172,7 +203,8 @@ def evaluate(path, query="", ua="", status=200, *, honeytokens=(), failed_logins
     if "xss" not in hits and any(EVENT_TAG.search(v) or EVENT_CALL.search(" " + v) for v in inputs):
         hits.append("xss")
     if "command_injection" not in hits and any(
-            SHELL_CHAIN.search(v) or (CODE_CALL.search(v) and CODE_CONTEXT.search(v)) for v in inputs):
+            SHELL_CHAIN.search(v) or DIRECTIVE.search(v) or SHELL_PROGRAM.search(v)
+            or (CODE_CALL.search(v) and CODE_CONTEXT.search(v)) for v in inputs):
         hits.append("code_execution_probe")
     if form_signal is True and method in {"POST", "PUT", "PATCH"}:
         hits.append("form_execution_signal")
@@ -180,7 +212,13 @@ def evaluate(path, query="", ua="", status=200, *, honeytokens=(), failed_logins
     if route and submissions >= max(30 if route == "login" else 60, login_threshold):
         hits.append("auth_post_burst")
     if any(k.lower() in URL_FIELDS and private_target(v) for k, v in pairs):
-        hits.append("ssrf_params")
+        if analytics_reference(method, path, pairs, query):
+            if notes is not None:
+                notes.append("private_analytics_url")
+            if analytics_only is not True:
+                hits.append("ssrf_params")
+        else:
+            hits.append("ssrf_params")
     if re.search(r"\b(?:sqlmap|nikto|nuclei|masscan|zgrab)\b", ua[:MAX_UA], re.I):
         hits.append("scanner_ua")
     if path.lower().rstrip("/") in SENSITIVE_PATHS or inputs[0].lower().rstrip("/") in SENSITIVE_PATHS:
