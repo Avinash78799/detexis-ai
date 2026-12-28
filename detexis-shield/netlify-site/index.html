@@ -148,7 +148,7 @@
           <summary>FastAPI and Starlette setup</summary>
           <ol>
             <li><strong>Install the sensor</strong><p>Use the environment that runs your persistent Python 3.10+ server. The server needs outbound HTTPS.</p>
-              <pre tabindex="0" role="region" aria-label="Install the FastAPI and Starlette sensor"><code>python -m pip install --upgrade "https://detexis-shield.netlify.app/downloads/detexis_shield-0.1.7-py3-none-any.whl#sha256=b8a1385e61e7c0094b44d5aa3ce1126140ca01b64d87091720772d2b6c270689"</code></pre></li>
+              <pre tabindex="0" role="region" aria-label="Install the FastAPI and Starlette sensor"><code>python -m pip install --upgrade "https://detexis-shield.netlify.app/downloads/detexis_shield-0.1.8-py3-none-any.whl#sha256=cd97d02d1d6cfd5a4796be40431646df16a22ce3486862d967e07fea0a3f44a7"</code></pre></li>
             <li><strong>Set server secrets</strong><p>When the workspace is available, add your hostname and choose “Request monitoring and domain scans”. Save <code>SHIELD_URL</code>, <code>SHIELD_API_KEY</code> and <code>SHIELD_SALT</code> in your server’s secret settings. Keep them out of browser code and Git.</p></li>
             <li><strong>Connect your app</strong><p>Place this once after creating your existing <code>app</code>. Set the secrets first so the app can start.</p>
               <pre tabindex="0" role="region" data-python="fastapi" aria-label="FastAPI and Starlette middleware"><code>import os
@@ -172,7 +172,7 @@ app.add_middleware(
           <summary>Flask setup</summary>
           <ol>
             <li><strong>Install the sensor</strong><p>Use the environment that runs your persistent Python 3.10+ server. The server needs outbound HTTPS.</p>
-              <pre tabindex="0" role="region" aria-label="Install the Flask sensor"><code>python -m pip install --upgrade "https://detexis-shield.netlify.app/downloads/detexis_shield-0.1.7-py3-none-any.whl#sha256=b8a1385e61e7c0094b44d5aa3ce1126140ca01b64d87091720772d2b6c270689"</code></pre></li>
+              <pre tabindex="0" role="region" aria-label="Install the Flask sensor"><code>python -m pip install --upgrade "https://detexis-shield.netlify.app/downloads/detexis_shield-0.1.8-py3-none-any.whl#sha256=cd97d02d1d6cfd5a4796be40431646df16a22ce3486862d967e07fea0a3f44a7"</code></pre></li>
             <li><strong>Set server secrets</strong><p>When the workspace is available, add your hostname and choose “Request monitoring and domain scans”. Save <code>SHIELD_URL</code>, <code>SHIELD_API_KEY</code> and <code>SHIELD_SALT</code> in your server’s secret settings. Keep them out of browser code and Git.</p></li>
             <li><strong>Connect your app</strong><p>Place this once after creating your existing <code>app</code>. Set the secrets first so the app can start.</p>
               <pre tabindex="0" role="region" data-python="flask" aria-label="Flask middleware"><code>import os

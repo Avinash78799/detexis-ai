@@ -112,3 +112,87 @@ window.shieldApi('session').then(async session => {
   csrf = session.csrf_token; el('request-form').querySelector('fieldset').disabled = false;
   el('message').textContent = ''; await checkScanner();
 }).catch(error => el('message').textContent = error.message);
+
+// Keep local report details out of API requests, URLs and persistent storage.
+function projectFindings(data, known) {
+  const rows = [];
+  function add(name, problem, fix, ids = []) {
+    if (typeof name !== 'string' || typeof problem !== 'string' || !Array.isArray(ids)) throw Error();
+    const priority = ids.find(id => typeof id === 'string' && known.has(id));
+    rows.push({name, problem, fix, priority});
+  }
+  if (Array.isArray(data.dependencies)) {
+    for (const pkg of data.dependencies) {
+      if (pkg.skip_reason) add(pkg.name, 'Skipped by auditor', 'Check this package manually.');
+      else for (const issue of pkg.vulns) {
+        const versions = issue.fix_versions || [];
+        add(pkg.name, issue.id, versions.length ? 'Fixed versions: ' + versions.join(', ') : 'Check the upstream advisory.',
+            [issue.id, ...(issue.aliases || [])]);
+      }
+    }
+  } else if (data.auditReportVersion === 2 && data.vulnerabilities && !Array.isArray(data.vulnerabilities)) {
+    for (const issue of Object.values(data.vulnerabilities)) {
+      const ids = issue.via.flatMap(entry => typeof entry === 'object'
+        ? (String(entry.title).match(/CVE-\d{4}-\d{4,12}/g) || []) : []);
+      add(issue.name, issue.severity + ' · ' + issue.range,
+          issue.fixAvailable?.version ? 'Review upgrade to ' + issue.fixAvailable.version : 'Review the package advisory.', ids);
+    }
+  } else if (Array.isArray(data.tests) && data.summary && Number.isInteger(data.exitcode)) {
+    for (const item of data.tests) {
+      if (['failed', 'error', 'xpassed'].includes(item.outcome)) add(item.nodeid, item.outcome, 'Review the test output locally.');
+    }
+    if (data.exitcode && !rows.length) add('Test run', 'Incomplete or failed', 'Check collection and runner errors.');
+  } else if (Array.isArray(data)) {
+    for (const issue of data) {
+      if (typeof issue.filename !== 'string' || !Number.isInteger(issue.location?.row)) throw Error();
+      add(issue.filename.split(/[\\/]/).pop(), issue.code + ' · line ' + issue.location.row, issue.message);
+    }
+  } else throw Error();
+  return rows.sort((a,b) => Number(Boolean(b.priority)) - Number(Boolean(a.priority)));
+}
+
+function setupHunter(input) {
+  const output = el('report-results'), status = el('report-status'), intel = el('intel-status');
+  let revision = 0;
+  function clear() {
+    revision++;
+    output.replaceChildren();
+    status.textContent = intel.textContent = '';
+  }
+  el('clear-report').addEventListener('click', () => { clear(); input.value = ''; input.focus(); });
+  input.addEventListener('change', async () => {
+    clear();
+    const id = revision, file = input.files[0];
+    if (!file) return;
+    if (file.size > 2097152) { status.textContent = 'Choose a report under 2 MiB.'; return; }
+    status.textContent = 'Reading locally…';
+    try {
+      const report = JSON.parse(await file.text());
+      if (id !== revision) return;
+      const feed = await window.shieldApi('analyze/intelligence').catch(() => ({ids:[]}));
+      if (id !== revision) return;
+      const rows = projectFindings(report, new Set(feed.ids));
+      const stale = feed.stale || Date.now() - Date.parse(feed.released) > 7 * 86400000;
+      intel.textContent = !feed.ids.length ? 'CISA catalog unavailable. Exploitation status unknown.'
+        : (stale ? 'Older or cached catalog. Recheck before acting. ' : '') +
+          'CISA catalog published ' + feed.released.slice(0,10) + ' · checked ' + feed.checked.slice(0,10);
+      status.textContent = rows.length + ' findings · ' + rows.filter(row => row.priority).length +
+        ' known exploitation matches. ' + (rows.length > 100 ? 'Showing the first 100. ' : '') +
+        'Coverage depends on this report. Missing matches do not establish safety.';
+      for (const row of rows.slice(0,100)) {
+        const card = node('article','');
+        card.className = 'analysis-result';
+        card.dataset.state = 'review';
+        if (row.priority) card.append(node('strong','Prioritize · known exploitation · ' + row.priority));
+        card.append(node('h3',row.name.slice(0,150)),node('p',row.problem.slice(0,240)),
+                    node('p',String(row.fix).slice(0,280)));
+        output.append(card);
+      }
+    } catch {
+      if (id !== revision) return;
+      clear();
+      status.textContent = 'Could not read this report. Check the format and use a supported JSON file.';
+    }
+  });
+}
+if (document.getElementById('bug-report')?.type === 'file') setupHunter(el('bug-report'));

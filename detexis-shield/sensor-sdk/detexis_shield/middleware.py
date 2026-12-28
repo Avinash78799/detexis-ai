@@ -11,6 +11,25 @@ HONEYTOKEN_PATHS = {"/.env", "/admin-backup"}  # Fallback until a valid config i
 MAX_USER_AGENT = 512
 
 
+def login_succeeded(context, *, device=None, trusted_devices=(), country=None,
+                    usual_countries=(), failures_last_10m=0, mfa_recently_disabled=False):
+    """Call after final authentication using server-owned account history only."""
+    try:
+        flags = ["auth_success"]
+        if device and trusted_devices and device not in trusted_devices:
+            flags.append("auth_new_device")
+        if country and usual_countries and country not in usual_countries:
+            flags.append("auth_new_country")
+        if failures_last_10m >= 5:
+            flags.append("auth_after_failures")
+        if mfa_recently_disabled is True:
+            flags.append("auth_mfa_removed")
+        context["detexis.auth"] = tuple(flags)
+    except Exception:
+        return False
+    return True
+
+
 class ShieldMiddleware:
     """Pure ASGI middleware for FastAPI/Starlette."""
 
@@ -63,11 +82,12 @@ class ShieldMiddleware:
             await self.app(app_scope, observe if check else receive, send_wrapper)
         finally:
             try:  # telemetry must never break the host app
-                self._record(scope, status["code"], (time.perf_counter() - start) * 1000, check, event_id)
+                self._record(scope, status["code"], (time.perf_counter() - start) * 1000, check, event_id,
+                             app_scope.get("detexis.auth"))
             except Exception:
                 pass
 
-    def _record(self, scope, code: int, latency_ms: float, check=None, event_id=None) -> None:
+    def _record(self, scope, code: int, latency_ms: float, check=None, event_id=None, auth=None) -> None:
         user_agent = b""
         for name, value in scope.get("headers", []):
             if name.lower() == b"user-agent":
@@ -78,6 +98,12 @@ class ShieldMiddleware:
         configured = getattr(self.client, "honeytoken_paths", None)
         paths = configured if isinstance(configured, frozenset) else HONEYTOKEN_PATHS
         flags = ["honeytoken_hit"] if path in paths else []
+        if auth is None:
+            auth = scope.get("detexis.auth")
+        if isinstance(auth, tuple) and 200 <= code < 400:
+            flags.extend(flag for flag in auth if flag in (
+                "auth_success", "auth_new_device", "auth_new_country",
+                "auth_after_failures", "auth_mfa_removed"))
         if check and check.flagged:
             flags.append(FLAG)
         self.client.submit({

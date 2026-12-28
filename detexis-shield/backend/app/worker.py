@@ -16,6 +16,7 @@ from .models import Alert, Event, HourBucket, Incident, Site, IncidentAction
 from .redis_store import get_redis
 from .rules import LOGIN_PATHS, MISSING_PATH_LIMIT, evaluate, missing_path, submission_route
 from .rule_manifest import RULESET_RELEASE, RULES_SHA256
+from .login_risk import login_findings
 
 WINDOW = """
 redis.call('ZADD', KEYS[1], 'NX', ARGV[1], ARGV[2])
@@ -163,6 +164,7 @@ def process_batch(site_id, event_ids, redis=None):
                 request_count=count, failed_logins=failed, missing_count=missing_count,
                 login_threshold=max(3, int(settings.get("login_threshold", 10))),
                 flood_threshold=max(20, int(settings.get("flood_threshold", 300))))]
+            hits.extend(login_findings(event.flags, event.status))
             features = extract_features(event.path, event.query_redacted)  # Never trust client features.
             features.update(rules_release=RULESET_RELEASE, rules_source_sha256=RULES_SHA256)
             hour = stamp.replace(minute=0, second=0, microsecond=0)

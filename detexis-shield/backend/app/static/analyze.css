@@ -1,4 +1,10 @@
 /* Request samples and sensor health */
+#bug-hunter { margin: 18px 0; overflow-wrap: anywhere }
+#bug-hunter pre { overflow-x:auto; background:#f1eefc; border-radius:12px; padding:16px; font-size:13px }
+#bug-hunter label { display:grid; gap:8px; margin-block:16px }
+#bug-hunter input { width:100%; max-width:100%; min-width:0 }
+#report-results strong { color:#902944 }
+#report-results article { padding:16px; border-left:4px solid #7850cd; background:#f6f4fc }
 .analysis-grid, .field-pair, .delivery-counts {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

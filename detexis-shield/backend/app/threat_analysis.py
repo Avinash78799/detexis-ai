@@ -19,6 +19,12 @@ router = APIRouter(prefix="/app/api/analyze")
 scan_slot = threading.BoundedSemaphore(1)
 
 
+@router.get("/intelligence")
+def threat_catalog(user=Depends(owner)):
+    from .intelligence import intelligence
+    return intelligence()
+
+
 class RequestSample(BaseModel):
     path: str = Field(min_length=1, max_length=2048)
     query: str = Field(default="", max_length=1024)

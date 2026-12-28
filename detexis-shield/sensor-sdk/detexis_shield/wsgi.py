@@ -69,6 +69,7 @@ class ShieldWSGIMiddleware(ShieldMiddleware):
             recorded = True
             try:
                 scope = {
+                    "detexis.auth": environ.get("detexis.auth"),
                     "client": (environ.get("REMOTE_ADDR") or "0.0.0.0", 0),
                     "method": environ.get("REQUEST_METHOD", "GET"),
                     # WSGI transports URL bytes through Latin-1 strings (PEP 3333).

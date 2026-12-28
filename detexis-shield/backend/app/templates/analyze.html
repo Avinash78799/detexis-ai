@@ -9,9 +9,28 @@
 <main id="content" class="analysis-shell"><div class="page-title">
   <p class="eyebrow">Threat analysis</p>
   <h1>Inspect a <span>sample</span></h1>
-  <p class="subtitle">Check a request against the installed rules. File checks depend on the scanner’s availability.</p>
+  <p class="subtitle">Review project reports, inspect a request or check file signatures.</p>
 </div>
 <p id="message" role="status" aria-live="polite">Connecting to your session…</p>
+<section id="bug-hunter" class="account-card" aria-labelledby="hunter-title">
+  <p class="eyebrow">BUG HUNTER · PROJECT HEALTH</p>
+  <h2 id="hunter-title">Prioritize fixes</h2>
+  <p>Choose an existing JSON report for a project you maintain. Your browser reads it locally. Shield downloads public CVE identifiers from <a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog">CISA’s Known Exploited Vulnerabilities catalog</a> to prioritize matching advisories. No report or dependency list is uploaded.</p>
+  <details><summary>Supported reports</summary>
+    <p>Use pip-audit JSON for Python dependency advisories, npm audit JSON v2 for JavaScript advisories, Ruff JSON for Python diagnostics or pytest-json-report for failing tests. Only explicit CVE IDs and aliases can match the catalog. Other advisories still need review.</p>
+    <p>Examples for your existing development environment</p>
+    <pre>python -m pip_audit -f json -o audit.json
+npm audit --json &gt; npm-audit.json
+ruff check --output-format json --output-file lint.json
+pytest --json-report --json-report-file=tests.json</pre>
+    <p>Generate reports in a trusted project. Dependency audit tools can contact public package services. Keep reports private.</p>
+  </details>
+  <label>Local JSON report · up to 2 MiB<input type="file" id="bug-report" accept=".json,application/json"></label>
+  <button id="clear-report" type="button" class="secondary">Clear report</button>
+  <p id="intel-status" role="status"></p>
+  <p id="report-status" role="status"></p>
+  <div id="report-results"></div>
+</section>
 <div class="analysis-grid"><section class="account-card"><p class="eyebrow">01 / REQUEST INSPECTOR</p><h2>Read the request.</h2><p>Runs the same single-request rules used by Shield monitoring. Paste only a sample you are allowed to inspect. Remove secrets and personal data first.</p><form id="request-form"><fieldset disabled><label>Request path<input name="path" value="/search" required maxlength="2048" autocomplete="off" spellcheck="false"></label><label>Query string<textarea name="query" rows="3" maxlength="1024" placeholder="q=example" spellcheck="false"></textarea></label><div class="field-pair"><label>User agent<input name="user_agent" maxlength="512" placeholder="Optional" autocomplete="off"></label><label>Response status<input name="status" type="number" value="200" min="100" max="599" required></label></div><button>Inspect request</button></fieldset></form><p id="request-status" role="status" aria-live="polite" aria-atomic="true"></p><details><summary>What this checks</summary><p>SQL injection, executable HTML patterns, path traversal, shell syntax, nonpublic URL targets, scanner user agents and sensitive-path probes. Traffic-dependent rules and site canaries require a connected sensor. Named secret query fields are redacted before matching, so attacks inside those fields are excluded.</p></details><section id="request-result" class="analysis-result" hidden></section></section>
 <section class="account-card"><p class="eyebrow">02 / FILE SIGNATURE SCANNER</p><h2>Check the file.</h2><p>Uses a separate ClamAV engine on the operator’s computer. Files are sent for scanning, never executed, and not retained by this tool. Do not submit confidential material.</p><form id="file-form"><fieldset disabled><label>Choose one file · maximum 1 MiB<input name="file" type="file" required></label><p id="file-capability" role="status" aria-live="polite">Checking scanner readiness…</p>{% if file_agent %}<label><input type="checkbox" name="operator_scan" value="yes" required> I have permission to send this file through Railway to the operator’s ClamAV scanner.</label>{% endif %}<button>Scan file</button></fieldset></form><p id="file-status" role="status" aria-live="polite" aria-atomic="true"></p><button id="scanner-refresh" type="button" class="secondary" disabled>Check scanner status</button><details><summary>How to read a result</summary><p>A detected signature needs investigation. No signature detected does not prove safety. Scan limits or encryption may require review. Missing, stale or unavailable engines produce no safety verdict. This is not a sandbox or a scan of your whole device.</p></details><section id="file-result" class="analysis-result" hidden></section></section></div>
 <footer class="analysis-footer"><strong>How Shield handles samples</strong><p>Samples are not saved as incidents or used to train a model. Live monitoring and historical correlation run through your connected sensor. <a href="/app/data">Read data handling →</a></p></footer></main></body></html>
