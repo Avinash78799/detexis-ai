@@ -14,7 +14,7 @@ from . import advisory
 from .db import SessionLocal
 from .models import Alert, Event, HourBucket, Incident, Site, IncidentAction
 from .redis_store import get_redis
-from .rules import LOGIN_PATHS, MISSING_PATH_LIMIT, evaluate, missing_path, submission_route
+from .rules import login_route, MISSING_PATH_LIMIT, evaluate, missing_path, submission_route
 from .rule_manifest import RULESET_RELEASE, RULES_SHA256
 from .login_risk import login_findings
 
@@ -126,7 +126,7 @@ def process_batch(site_id, event_ids, redis=None):
             stamp = utc(event.received_at)
             key = f"dxs:window:{{{site_id}}}:{event.ip_hash}"
             pipeline.eval(WINDOW, 1, key, stamp.timestamp(), event.event_id)
-            login = event.path.lower().rstrip("/") in LOGIN_PATHS and event.status in {401, 403}
+            login = event.status in {401, 403} and login_route(event.path)
             route = missing_path(event.method, event.status, event.path)
             submission = submission_route(event.method, event.path)
             window_types.append((login, route is not None, submission))

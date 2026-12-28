@@ -4,9 +4,9 @@ import re
 from dataclasses import asdict, dataclass
 from urllib.parse import parse_qsl, unquote, urlsplit
 
-RULESET_VERSION = 6
-RULESET_RELEASE = "2026.12.21.3"
-RULESET_DATE = "2026-12-21"
+RULESET_VERSION = 7
+RULESET_RELEASE = "2026.12.28.1"
+RULESET_DATE = "2026-12-28"
 MAX_PATH = 2048
 MAX_QUERY = 2048
 MAX_FIELDS = 50
@@ -54,15 +54,19 @@ COMMAND_PATTERN = re.compile(
     r"(?:/(?:usr/)?(?:local/)?s?bin/)?(?:id|whoami|cat|curl|wget|bash|sh)\b(?!=)", re.I)
 
 PATTERNS = {
-    "sqli_boolean": re.compile(r"\b(?:or|and)\s+(?:(\d{1,6})\s*=\s*\1\b|'([^']{1,20})'\s*=\s*'\2')", re.I),
-    "sqli_union": re.compile(r"\bunion\s+(?:all\s+)?select\b", re.I),
+    "sqli_boolean": re.compile(r"\b(?:or|and)(?:\s*\(\s*|\s+)(?:(\d{1,6})\s*=\s*\1\b|'([^']{1,20})'\s*=\s*'\2')", re.I),
+    "sqli_union": re.compile(r"\bunion\s+(?:(?:all|distinct)\s+)?select\b", re.I),
     "sqli_time": re.compile(r"\b(?:sleep|pg_sleep|benchmark)\s*\(\s*\d|\bwaitfor\s+delay\s+'", re.I),
-    "xss": re.compile(r"<\s*script\b|<\s*(?:svg|img)\b[^>]{0,300}\bon(?:load|error)\s*=|\bjavascript\s*:", re.I),
-    "path_traversal": re.compile(r"\.\.[\\/]"),
+    "xss": re.compile(r"<\s*script(?=[\s/>]|$)|\bjavascript\s*:(?=\S|\s*[\w.$]+\s*\()"
+                      r"|<[a-z][^<>]{0,320}[\s/]on(?:load|error)\s*=\s*['\"]?\s*$"
+                      r"|<\s*(?:svg|img)\b[^>]{0,300}(?<![-:\w])on(?:load|error)\s*=(?!\s*(?:''|\"\"))"
+                      r"|<[a-z][^<>]{0,320}\bjavascript\s*:", re.I),
+    "path_traversal": re.compile(r"(?:^|[/\\=:\s])\.\.[\\/]"),
     "command_injection": COMMAND_PATTERN,
 }
 URL_FIELDS = {"url", "uri", "target", "redirect", "callback", "webhook", "dest", "host"}
-LOGIN_PATHS = {"/login", "/signin", "/auth/login", "/api/login", "/wp-login.php"}
+LOGIN_PATHS = {"/login", "/signin", "/auth/login", "/api/login", "/wp-login.php",
+               "/sign-in", "/account/login", "/account/sign-in", "/api/auth/login"}
 SENSITIVE_PATHS = {"/.env", "/.git/config", "/wp-config.php", "/etc/passwd", "/backup.sql"}
 MYSQL_COMMENT_VERSION = re.compile(r"^[0-9]{5,6}")
 
@@ -118,16 +122,22 @@ SHELL_CHAIN = re.compile(r"(?:[;|]|\$\(|&&)\s*(?:/(?:usr/)?s?bin/)?"
 
 
 def syntax_features(path, query):
+    # Frozen input contract for existing ML artifacts. Rule evidence below is field-local.
     text = unquote(unquote(path[:MAX_PATH] + "?" + query[:MAX_QUERY]).replace("+", " "))
     return tuple(int(bool(pattern.search(text))) for pattern in
                  (EVENT_TAG, EVENT_CALL, CODE_CALL, CODE_CONTEXT, SHELL_CHAIN))
+
+
+def login_route(path):
+    route = path[:MAX_PATH].lower().rstrip("/")
+    return route in LOGIN_PATHS or route.endswith("/wp-login.php")
 
 
 def submission_route(method, path):
     if method != "POST":
         return None
     route = path[:MAX_PATH].lower().rstrip("/")
-    if route in LOGIN_PATHS or route.endswith("/wp-login.php"):
+    if login_route(route):
         return "login"
     if route.endswith("/xmlrpc.php"):
         return "xmlrpc"
@@ -146,22 +156,23 @@ def missing_path(method, status, path):
     route = path[:MAX_PATH].lower().rstrip("/")
     if not route or route.endswith(ASSET_SUFFIXES):
         return None
-    return re.sub(r"\d+|[a-f0-9]{12,}", "#", route)
+    return re.sub(r"[a-f0-9]{12,}|\d+", "#", route)
 
 
 def evaluate(path, query="", ua="", status=200, *, honeytokens=(), failed_logins=0,
              method="GET", form_signal=False, submissions=0, missing_count=0, request_count=0, login_threshold=10, flood_threshold=300):
     path = path[:MAX_PATH]
     pairs = parse_qsl("&".join(query[:MAX_QUERY].split("&", MAX_FIELDS)[:MAX_FIELDS]), keep_blank_values=True)
-    # One query decoding pass; bounded second path decoding catches common encodings.
+    # Decode only within a field. Never turn an encoded separator into a new parameter.
     inputs = [unquote(path)] + [k + "=" + v for k, v in pairs]
+    inputs += [unquote(value) for value in inputs if "%" in value]
     sql_inputs = [sql_view(value) for value in inputs]
     hits = [name for name, pattern in PATTERNS.items()
             if any(pattern.search(value) for value in (sql_inputs if name.startswith("sqli_") else inputs))]
-    tag, handler, call, context, chain = syntax_features(path, query)
-    if (tag or handler) and "xss" not in hits:
+    if "xss" not in hits and any(EVENT_TAG.search(v) or EVENT_CALL.search(" " + v) for v in inputs):
         hits.append("xss")
-    if ((call and context) or chain) and "command_injection" not in hits:
+    if "command_injection" not in hits and any(
+            SHELL_CHAIN.search(v) or (CODE_CALL.search(v) and CODE_CONTEXT.search(v)) for v in inputs):
         hits.append("code_execution_probe")
     if form_signal is True and method in {"POST", "PUT", "PATCH"}:
         hits.append("form_execution_signal")
@@ -172,11 +183,11 @@ def evaluate(path, query="", ua="", status=200, *, honeytokens=(), failed_logins
         hits.append("ssrf_params")
     if re.search(r"\b(?:sqlmap|nikto|nuclei|masscan|zgrab)\b", ua[:MAX_UA], re.I):
         hits.append("scanner_ua")
-    if path.lower().rstrip("/") in SENSITIVE_PATHS:
+    if path.lower().rstrip("/") in SENSITIVE_PATHS or inputs[0].lower().rstrip("/") in SENSITIVE_PATHS:
         hits.append("sensitive_path")
     if path in honeytokens:
         hits.append("honeytoken")
-    if path.rstrip("/").lower() in LOGIN_PATHS and status in {401, 403} and failed_logins >= login_threshold:
+    if login_route(path) and status in {401, 403} and failed_logins >= login_threshold:
         hits.append("login_brute_force")
     if request_count >= flood_threshold:
         hits.append("request_flood")
