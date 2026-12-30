@@ -2,7 +2,7 @@ import time
 import uuid
 from datetime import datetime, timezone
 
-from .form_check import FLAG, FormCheck
+from .form_check import FLAG, URL_FLAG, FormCheck
 from .client import ShieldClient
 from .features import MAX_PATH_STORED, extract_features
 from .redact import MAX_QUERY_INPUT, hash_ip, redact_query
@@ -106,6 +106,8 @@ class ShieldMiddleware:
                 "auth_after_failures", "auth_mfa_removed"))
         if check and check.flagged:
             flags.append(FLAG)
+        if check and check.private:
+            flags.append(URL_FLAG)
         self.client.submit({
             "event_id": event_id or str(uuid.uuid4()),
             "ts": datetime.now(timezone.utc).isoformat(),
