@@ -122,11 +122,16 @@ page also checks signature age. The five-second UI cache does not authorize
 scans. Stale signatures, a missing agent or an interrupted transfer produce
 no clean verdict. A persistent connection can consume Railway credits.
 
-On the installed PC, use these commands after starting Docker Desktop.
+On the installed PC, start Docker Desktop. Run this from the Shield directory.
+It checks the loaded signature age and streams harmless text from the agent.
+The repair switch starts the existing private containers if stopped. When
+the engine is stale and newer signatures are already on disk, it asks
+ClamD to reload them. It never disables freshness checks. Run without
+the switch for a read-only check. Confirm the cloud link separately on
+the signed-in analysis page.
 
 ```powershell
-docker start detexis-shield-beta-clamav-1 detexis-shield-av-agent
-docker logs --tail 5 detexis-shield-av-agent
+& ./ops/railway/check_clamav.ps1 -Repair
 ```
 
 To suspend file transfers run `docker stop detexis-shield-av-agent`. To revoke

@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "sensor-sdk"))
 from detexis_shield.form_check import FormCheck
 
 
-def observe(raw):
+def observe(raw, *, both=False):
     head, sep, body = raw.partition(b"\r\n\r\n")
     if not sep:
         head, sep, body = raw.partition(b"\n\n")
@@ -29,7 +29,7 @@ def observe(raw):
                              headers.get(b"content-length"), headers.get(b"content-encoding"), streamed=True)
     if check and len(body) <= 8192 and (check.length is None or len(body) == check.length):
         check.observe(body, final=True)
-        return check.flagged
+        return (check.flagged, check.private) if both else check.flagged
     return None
 
 

@@ -13,7 +13,7 @@ def replay(root):
     if not paths:
         raise ValueError("No MicroData files found")
     for file in paths:
-        for label, target, form in load_requests(file):
+        for label, target, form in load_requests(file, both=True):
             if label not in counts:
                 continue
             row = counts[label]
@@ -28,7 +28,11 @@ def replay(root):
             hits = {h.rule_id for h in evaluate(data["path"], data["query_redacted"])}
             execution = bool(hits & {"command_injection", "code_execution_probe"})
             row["execution"] += int(execution)
-            row["execution_or_form"] += int(execution or bool(form))
+            signal, private = form or (False, False)
+            row["eligible_forms"] += int(form is not None)
+            row["execution_or_form"] += int(execution or signal)
+            row["private_url_or_form"] += int("ssrf_params" in hits or private)
+            row["all_with_forms"] += int(bool(hits) or signal or private)
             row["all_rules"] += int(bool(hits))
             row["private_url"] += int("ssrf_params" in hits)
     return dict(release=RULESET_RELEASE, development_only=True, counts=counts)

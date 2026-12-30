@@ -7,12 +7,12 @@ import pyarrow.parquet as pq
 from replay_classifier import LINE
 
 
-def load_requests(file):
+def load_requests(file, *, both=False):
     for batch in pq.ParquetFile(file).iter_batches(2048):
         for row in batch.to_pylist():
             raw = base64.b64decode(row["raw_bytes_b64"])
             match = LINE.fullmatch(raw.partition(b"\n")[0].strip())
-            yield row["family"], match[1].decode(errors="replace") if match else "", observe(raw)
+            yield row["family"], match[1].decode(errors="replace") if match else "", observe(raw, both=both)
 
 
 def prepare_experiment(root):

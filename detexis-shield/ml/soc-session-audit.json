@@ -1,0 +1,17 @@
+{
+  "model": "url-gbt-2",
+  "archive_sha256": "246b74814c3215bf887364e185f4e0bfe3dba1f932ce6ff0331788f9329d39d1",
+  "counts": {
+    "label_rows": 6600,
+    "access_rows": 198122,
+    "scored": 198082,
+    "above_threshold": 2120
+  },
+  "published_normal_time_groups": 58,
+  "labels_have_session_id": false,
+  "labels_have_request_id": false,
+  "alert_eligible": false,
+  "recall": null,
+  "false_positive_rate": null,
+  "reason": "Scenario labels and derived time groups cannot establish reviewed application sessions"
+}

@@ -288,13 +288,16 @@ def test_status_200_authentication_burst_is_separate_from_failed_logins(isolated
         assert db.scalars(select(Alert).where(Alert.site_id == site)).one().incident_id == incident.id
 
 
-def test_form_signal_alert_requires_exact_sensor_flag_and_matching_method(isolated_redis):
+@pytest.mark.parametrize("flag_name,expected", [
+    ("form_execution_syntax", "form_execution_signal"),
+    ("form_private_destination", "form_private_url"),
+])
+def test_form_signal_alert_requires_exact_sensor_flag_and_matching_method(isolated_redis, flag_name, expected):
     site, _ = make_site("form-review.test")
     ids = [seed(site, "/submit", method=method, flags=[flag])
-           for method, flag in [("GET", "form_execution_syntax"), ("POST", "untrusted"),
-                                ("POST", "form_execution_syntax")]]
+           for method, flag in [("GET", flag_name), ("POST", "untrusted"), ("POST", flag_name)]]
     assert process_batch(site, ids, isolated_redis) == 3
     with SessionLocal() as db:
         item = db.scalars(select(Incident).where(Incident.site_id == site)).one()
-        assert item.rules == ["form_execution_signal"] and item.event_count == 1
+        assert item.rules == [expected] and item.event_count == 1
         assert db.scalars(select(Alert).where(Alert.site_id == site)).one().incident_id == item.id

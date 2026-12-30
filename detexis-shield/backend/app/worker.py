@@ -162,6 +162,7 @@ def process_batch(site_id, event_ids, redis=None):
             hits = [f.json() for f in evaluate(event.path, event.query_redacted, event.ua, event.status, notes=notes,
                 analytics_only=settings.get("analytics_only"),
                 form_signal="form_execution_syntax" in (event.flags or []),
+                form_private="form_private_destination" in (event.flags or []),
                 method=event.method, submissions=submissions, honeytokens=site.honeytokens,
                 request_count=count, failed_logins=failed, missing_count=missing_count,
                 login_threshold=max(3, int(settings.get("login_threshold", 10))),
