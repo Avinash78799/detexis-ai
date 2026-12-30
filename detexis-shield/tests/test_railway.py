@@ -1,6 +1,7 @@
 import importlib.util
 from pathlib import Path
 from unittest.mock import Mock
+from threading import Event, get_ident
 
 import pytest
 
@@ -57,3 +58,54 @@ def test_local_redis_stays_up_until_other_processes_exit():
     web.shutdown(children)
     assert stopped[-2:] == ["stop redis", "exit redis"]
     assert len(stopped) == 8
+
+
+def test_shared_process_waits_for_maintenance_and_signals_shutdown():
+    ready = Event()
+    closed = Event()
+    api_thread = get_ident()
+    server = Mock(should_exit=False)
+
+    def maintenance(stop):
+        assert get_ident() != api_thread
+        ready.set()
+        if stop.wait(5):
+            closed.set()
+
+    def serve():
+        assert ready.is_set()
+        assert get_ident() == api_thread
+
+    server.run.side_effect = serve
+    web.run_with_maintenance(server, maintenance, ready.is_set, timeout=2)
+    server.run.assert_called_once()
+    assert closed.is_set()
+
+
+def test_stalled_maintenance_prevents_public_startup():
+    server = Mock(should_exit=False)
+    with pytest.raises(RuntimeError, match="Maintenance startup failed"):
+        web.run_with_maintenance(server, lambda stop: stop.wait(3), lambda: False, timeout=0)
+    server.run.assert_not_called()
+
+
+def test_background_exit_stops_api():
+    running = Event()
+    ready = Event()
+    server = Mock(should_exit=False)
+
+    def maintenance(stop):
+        ready.set()
+        running.wait(5)
+
+    def serve():
+        running.set()
+        for _ in range(200):
+            if server.should_exit:
+                return
+            web.time.sleep(.01)
+        pytest.fail("API did not stop after maintenance exited")
+
+    server.run.side_effect = serve
+    with pytest.raises(RuntimeError, match="Maintenance stopped"):
+        web.run_with_maintenance(server, maintenance, ready.is_set, timeout=2)

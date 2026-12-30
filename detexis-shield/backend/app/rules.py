@@ -4,9 +4,9 @@ import re
 from dataclasses import asdict, dataclass
 from urllib.parse import parse_qsl, unquote, urlsplit
 
-RULESET_VERSION = 9
-RULESET_RELEASE = "2026.12.28.3"
-RULESET_DATE = "2026-12-28"
+RULESET_VERSION = 10
+RULESET_RELEASE = "2026.12.30.1"
+RULESET_DATE = "2026-12-30"
 MAX_PATH = 2048
 MAX_QUERY = 2048
 MAX_FIELDS = 50
@@ -32,7 +32,7 @@ RULES = {
     "xss": ("high", "CWE-79", "A05:2025", "Executable HTML or JavaScript pattern"),
     "path_traversal": ("high", "CWE-22", "A01:2025", "Parent-directory traversal syntax"),
     "command_injection": ("high", "CWE-78", "A05:2025", "Shell separator followed by executable"),
-    "ssrf_params": ("high", "CWE-918", "A01:2025", "URL parameter points at nonpublic destination"),
+    "ssrf_params": ("high", "CWE-918", "A01:2025", "Request references a sensitive local destination. Server-side access is unconfirmed."),
     "scanner_ua": ("low", "CWE-200", "A02:2025", "Known automated scanning client; may be authorized"),
     "sensitive_path": ("medium", "CWE-200", "A02:2025", "Probe for a commonly exposed sensitive file"),
     "auth_post_burst": ("medium", "CWE-307", "A07:2025", "Rapid login or XML-RPC submissions. Verify automation and shared clients. Authentication outcomes are unknown."),
@@ -64,7 +64,9 @@ PATTERNS = {
     "path_traversal": re.compile(r"(?:^|[/\\=:\s])\.\.[\\/]"),
     "command_injection": COMMAND_PATTERN,
 }
-URL_FIELDS = {"url", "uri", "target", "redirect", "callback", "webhook", "dest", "host"}
+URL_FIELDS = {"url", "uri", "target", "redirect", "callback", "webhook", "dest", "host",
+              "imageurl", "image_url", "src", "source_url", "callback_url", "webhook_url",
+              "proxy", "fetch", "endpoint", "remote_url", "destination"}
 LOGIN_PATHS = {"/login", "/signin", "/auth/login", "/api/login", "/wp-login.php",
                "/sign-in", "/account/login", "/account/sign-in", "/api/auth/login"}
 SENSITIVE_PATHS = {"/.env", "/.git/config", "/wp-config.php", "/etc/passwd", "/backup.sql"}
@@ -108,6 +110,52 @@ def private_target(value):
             return False  # No outbound DNS requests are made by detection rules.
     except ValueError:
         return False
+
+
+NESTED_ROUTE = re.compile(r"^/(?:api|proxy|fetch|render|preview|download|image|import)/((?:https?|file)://.+)$", re.I)
+LOCAL_FILE = re.compile(r"^file://(?:localhost)?/(?:etc/(?:passwd|shadow|hosts)|proc/self/environ|windows/win\.ini)$", re.I)
+
+
+def sensitive_reference(value, *, fetch_field=False, decode=True):
+    """Inspect a whole reference locally. Never resolve hosts or retrieve resources."""
+    if decode and "%" in value:
+        value = unquote(value)
+    if "://" not in value or any(c.isspace() for c in value):
+        return False
+    if LOCAL_FILE.fullmatch(value):
+        return True
+    if not private_target(value):
+        return False
+    if fetch_field:
+        return True
+    # Generic search boxes often contain development URLs. Require a second signal.
+    try:
+        dest = urlsplit(value)
+        host = (dest.hostname or "").lower().rstrip(".")
+        path = dest.path.lower().rstrip("/")
+        if host in {"169.254.169.254", "metadata.google.internal", "fd00:ec2::254"}:
+            return path.startswith(("/latest/", "/metadata/", "/computemetadata/", "/hetzner/"))
+        if host in {"localhost", "127.0.0.1", "::1"}:
+            return (path in {"/admin", "/server-status", "/etc/passwd", "/actuator/env"}
+                    or path.startswith(("/latest/meta-data", "/admin/"))
+                    or dest.port in {22, 2375, 3306, 5432, 6379, 9200, 11211})
+    except ValueError:
+        return False
+    return False
+
+
+def embedded_destination(path, pairs):
+    path = unquote(path) if "%" in path else path
+    route = NESTED_ROUTE.fullmatch(path)
+    if route and sensitive_reference(route[1], fetch_field=not path.lower().startswith("/api/"), decode=False):
+        return True
+    for key, value in pairs:
+        field = key.lower()
+        if (field in URL_FIELDS and field != "url") or field in {"q", "query", "search", "input"}:
+            if ((field in URL_FIELDS and private_target(value))
+                    or sensitive_reference(value, fetch_field=field in URL_FIELDS)):
+                return True
+    return False
 
 
 # A second decoding pass is bounded. Keep the original detector input intact.
@@ -177,15 +225,22 @@ SUBSTITUTION = re.compile(
     r"(?:^|[=/\s])\x60\s*uname\s+-[a-zA-Z]{1,12}\s*\x60", re.I)
 RUNTIME_CALL = re.compile(
     r"\bjava\.lang\.Runtime\.getRuntime\(\)\.exec\s*\(|"
-    r"\b(?:os|subprocess)\.(?:popen|system|check_output)\s*\(", re.I)
+    r"\b(?:os|subprocess)\.(?:popen|system|check_output)\s*\(|"
+    r"\b__import__\(['\"]os['\"]\)\.(?:system|popen)\s*\(|"
+    r"\|\s*(?:map|filter|reduce)\s*\(\s*['\"](?:system|exec|shell_exec)['\"]", re.I)
+CLIENT_INVOCATION = re.compile(r"^\s*(?:curl|wget)\s+https?://[^\s=]+=$", re.I)
 
 
 def execution_context(value):
     # Keep the frozen model's syntax features unchanged. Work within one field.
-    if "/**/" in value:
-        value = value.replace("/**/", " ")
+    if "/**/" in value or "\x00" in value:
+        value = value.replace("/**/", " ").replace("\x00", " ")
         if SHELL_CHAIN.search(value) or COMMAND_PATTERN.search(value):
             return True
+    # A bare field name can itself contain a complete client invocation.
+    # Require an explicit URL and an empty value, never join adjacent fields.
+    if value.endswith("=") and CLIENT_INVOCATION.fullmatch(value):
+        return True
     if "\x60" in value and SUBSTITUTION.search(value):
         return True
     return any(mark in value for mark in ("{{", "${", "#{", "%{")) and RUNTIME_CALL.search(value)
@@ -259,7 +314,10 @@ def evaluate(path, query="", ua="", status=200, *, honeytokens=(), failed_logins
     route = submission_route(method, path)
     if route and submissions >= max(30 if route == "login" else 60, login_threshold):
         hits.append("auth_post_burst")
-    if any(k.lower() in URL_FIELDS and private_target(v) for k, v in pairs):
+    if embedded_destination(inputs[0], pairs):
+        hits.append("ssrf_params")
+    elif any(k.lower() == "url" and (private_target(v) or sensitive_reference(v, fetch_field=True))
+             for k, v in pairs):
         if analytics_reference(method, path, pairs, query):
             if notes is not None:
                 notes.append("private_analytics_url")

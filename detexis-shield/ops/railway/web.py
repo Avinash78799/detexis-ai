@@ -50,8 +50,53 @@ def backup_loop(stop, env):
             stop.wait(900)
 
 
+def run_with_maintenance(server, maintain, ready, *, timeout=90):
+    """One API process, one maintenance thread. Never run work on the ASGI loop."""
+    stop = Event()
+    failed = Event()
+
+    def background():
+        try:
+            maintain(stop)
+        finally:
+            if not stop.is_set():
+                failed.set()
+                server.should_exit = True
+
+    thread = Thread(target=background, name="shield-maintenance", daemon=True)
+    thread.start()
+    try:
+        deadline = time.monotonic() + timeout
+        while not ready():
+            if not thread.is_alive() or time.monotonic() >= deadline:
+                raise RuntimeError("Maintenance startup failed")
+            stop.wait(.25)
+        if not thread.is_alive():
+            raise RuntimeError("Maintenance stopped before startup")
+        server.run()
+        if failed.is_set():
+            raise RuntimeError("Maintenance stopped while serving")
+    finally:
+        stop.set()
+        thread.join(timeout=5)
+
+
+def serve():
+    import uvicorn
+    from app import maintenance, maintenance_health
+    from app.redis_store import get_redis
+
+    connection = get_redis()
+    connection.delete(maintenance_health.progress_key())
+    config = uvicorn.Config("app.main:app", host="0.0.0.0", port=int(validate(os.environ)),
+                            access_log=False, limit_concurrency=24, ws_max_size=4112,
+                            ws_per_message_deflate=False)
+    run_with_maintenance(uvicorn.Server(config), maintenance.run_forever,
+                         lambda: maintenance_health.healthy(connection))
+
+
 def main():
-    port = validate(os.environ)
+    validate(os.environ)
     os.environ["SHIELD_HOSTING"] = "railway"
     os.environ["REDIS_URL"] = "redis://127.0.0.1:6379/0"
     backup_env = {k: os.environ.pop(k) for k in list(os.environ) if k.startswith("SHIELD_BACKUP_")}
@@ -83,9 +128,8 @@ def main():
                 pass
         else:
             raise RuntimeError("Private queue did not start")
-        for module in ("app.run_worker", "app.maintenance"):
-            children.append(subprocess.Popen([python, "-m", module]))
-        from app import maintenance_health, worker_health
+        children.append(subprocess.Popen([python, "-m", "app.run_worker"]))
+        from app import worker_health
         for _ in range(90):
             if stop.wait(1):
                 return
@@ -93,13 +137,13 @@ def main():
                 raise RuntimeError("Shield background startup failed")
             try:
                 key = worker_health.REGISTRATION_FILE.read_text().strip()
-                if worker_health.healthy(get_redis(), key) and maintenance_health.healthy(get_redis()):
+                if worker_health.healthy(get_redis(), key):
                     break
             except (FileNotFoundError, RedisError):
                 pass
         else:
             raise RuntimeError("Background processes did not become ready")
-        print("Shield worker and maintenance ready", flush=True)
+        print("Shield worker ready", flush=True)
         # GET on the POST-only verification route exercises private routing
         # without requesting any external site or submitting a proof.
         import httpx
@@ -110,11 +154,7 @@ def main():
         except httpx.HTTPError:
             scanner_ok = False
         print("Private scanner reachable" if scanner_ok else "Private scanner unavailable", flush=True)
-        children.append(subprocess.Popen([
-            python, "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0",
-            "--port", port, "--no-access-log", "--limit-concurrency", "24",
-            "--ws-max-size", "4112", "--ws-per-message-deflate", "false",
-        ]))
+        children.append(subprocess.Popen([python, __file__, "--serve"]))
         if "SHIELD_BACKUP_RECIPIENT" in backup_env:
             Thread(target=backup_loop, args=(stop, backup_env), daemon=True).start()
         while not stop.wait(1):
@@ -126,4 +166,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["--serve"]:
+        serve()
+    else:
+        main()

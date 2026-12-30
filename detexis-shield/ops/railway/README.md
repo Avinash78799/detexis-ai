@@ -86,9 +86,22 @@ Watch volume use, including WAL. The existing Windows task covers only
 the computer stack. The cloud app uses an optional outbound ClamAV connection
 as described below. The web container does not load its own virus databases.
 
+The single Railway API process runs maintenance on a dedicated thread with
+its own database sessions. It waits for a successful pass before opening the
+port. A stopped maintenance thread ends the API so the supervisor can restart
+the service. Keep one API process and one replica. Redis and the queue worker
+remain separate processes. Other deployments retain separate maintenance.
+
 Check [Railway's free plan](https://docs.railway.com/pricing/free-plan) and
 workspace usage. Background polling can consume credits even with no visitors.
-When the trial ends or its grant runs out, select Free and redeploy if required.
+From a linked directory pipe `railway usage --json` to
+`python <path-to-Shield>/ops/railway/free_budget.py`. This read-only estimate
+uses the current workspace spend and elapsed billing time to model 31 days
+against $5. Recheck after a full week of representative usage. Verify the
+actual allowance before relying on it. Short windows include deployment costs.
+Before trial expiry check that the workspace will continue on Free and the
+existing database volume will be retained. Run the restore drill before and
+after any transition. The trial FAQ warns that trial volumes may be deleted.
 Never upgrade or supply billing details to restore this pilot. If the free
 monthly allowance runs out, services can stop until it resets.
 
