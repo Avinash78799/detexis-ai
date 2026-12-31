@@ -1,0 +1,27 @@
+{
+  "eligible": false,
+  "reference_minutes": 43797,
+  "histogram": {
+    "0": 43328,
+    "1": 451,
+    "2": 2,
+    "5": 2,
+    "7": 5,
+    "12": 1,
+    "4": 1,
+    "13": 2,
+    "6": 3,
+    "11": 1,
+    "10": 1
+  },
+  "alpha": 0.0001,
+  "cutoff": 12,
+  "results": {
+    "parsed_0": 1369405,
+    "parsed_1": 1369544,
+    "flagged_0": 0,
+    "flagged_1": 1342680,
+    "flagged_minutes": 90,
+    "normal_sessions_flagged": 0
+  }
+}

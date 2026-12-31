@@ -9,7 +9,13 @@
 <main id="content" class="analysis-shell"><div class="page-title">
   <p class="eyebrow">Threat analysis</p>
   <h1>Inspect a <span>sample</span></h1>
-  <p class="subtitle">Review project reports, inspect a request or check file signatures.</p>
+  <p class="subtitle">Choose where your sample goes before you submit it.</p>
+<nav class="sample-options" aria-label="Choose an analysis tool">
+<a href="#bug-hunter"><span>In your browser</span>Project report</a>
+<a href="#request-form"><span>Shield backend</span>Request inspector</a>
+<a href="#operator-scanner"><span>Operator engine</span>File signatures</a>
+<a href="#cloud-scanner"><span>Third party</span>Cloud scan</a>
+</nav>
 </div>
 <p id="message" role="status" aria-live="polite">Connecting to your session…</p>
 <section id="bug-hunter" class="account-card" aria-labelledby="hunter-title">
@@ -32,18 +38,19 @@ pytest --json-report --json-report-file=tests.json</pre>
   <div id="report-results"></div>
 </section>
 <div class="analysis-grid"><section class="account-card"><p class="eyebrow">01 / REQUEST INSPECTOR</p><h2>Read the request.</h2><p>Runs the same single-request rules used by Shield monitoring. Paste only a sample you are allowed to inspect. Remove secrets and personal data first.</p><form id="request-form"><fieldset disabled><label>Request path<input name="path" value="/search" required maxlength="2048" autocomplete="off" spellcheck="false"></label><label>Query string<textarea name="query" rows="3" maxlength="1024" placeholder="q=example" spellcheck="false"></textarea></label><div class="field-pair"><label>User agent<input name="user_agent" maxlength="512" placeholder="Optional" autocomplete="off"></label><label>Response status<input name="status" type="number" value="200" min="100" max="599" required></label></div><button>Inspect request</button></fieldset></form><p id="request-status" role="status" aria-live="polite" aria-atomic="true"></p><details><summary>What this checks</summary><p>SQL injection, executable HTML patterns, path traversal, shell syntax, nonpublic URL targets, scanner user agents and sensitive-path probes. Traffic-dependent rules and site canaries require a connected sensor. Named secret query fields are redacted before matching, so attacks inside those fields are excluded.</p></details><section id="request-result" class="analysis-result" hidden></section></section>
-<section class="account-card"><p class="eyebrow">02 / FILE SIGNATURE SCANNER</p><h2>Check the file.</h2><p>Uses a separate ClamAV engine on the operator’s computer. Files are sent for scanning, never executed, and not retained by this tool. Do not submit confidential material.</p><form id="file-form"><fieldset disabled><label>Choose one file · maximum 1 MiB<input name="file" type="file" required></label><p id="file-capability" role="status" aria-live="polite">Checking scanner readiness…</p>{% if file_agent %}<label><input type="checkbox" name="operator_scan" value="yes" required> I have permission to send this file through Railway to the operator’s ClamAV scanner.</label>{% endif %}<button>Scan file</button></fieldset></form><p id="file-status" role="status" aria-live="polite" aria-atomic="true"></p><button id="scanner-refresh" type="button" class="secondary" disabled>Check scanner status</button><details><summary>How to read a result</summary><p>A detected signature needs investigation. No signature detected does not prove safety. Scan limits or encryption may require review. Missing, stale or unavailable engines produce no safety verdict. This is not a sandbox or a scan of your whole device.</p></details><section id="file-result" class="analysis-result" hidden></section></section></div>
-<section class="account-card"><p class="eyebrow">03 / OPTIONAL CLOUD SCAN</p>
-<h2>Scan without the operator’s PC.</h2>
+<section id="operator-scanner" class="account-card"><p class="eyebrow">02 / FILE SIGNATURE SCANNER</p><h2>Check the file.</h2><p>Uses a separate ClamAV engine on the operator’s computer. Files are sent for scanning, never executed, and not retained by this tool. Do not submit confidential material.</p><form id="file-form"><fieldset disabled><label>Choose one file · maximum 1 MiB<input name="file" type="file" required></label><p id="file-capability" role="status" aria-live="polite">Checking scanner readiness…</p>{% if file_agent %}<label><input type="checkbox" name="operator_scan" value="yes" required> I have permission to send this file through Railway to the operator’s ClamAV scanner.</label>{% endif %}<button>Scan file</button></fieldset></form><p id="file-status" role="status" aria-live="polite" aria-atomic="true"></p><button id="scanner-refresh" type="button" class="secondary" disabled>Check scanner status</button><details><summary>How to read a result</summary><p>A detected signature needs investigation. No signature detected does not prove safety. Scan limits or encryption may require review. Missing, stale or unavailable engines produce no safety verdict. This is not a sandbox or a scan of your whole device.</p></details><section id="file-result" class="analysis-result" hidden></section></section></div>
+<section class="account-card" id="cloud-scanner"><div class="cloud-copy">
+<p class="eyebrow">03 / OPTIONAL CLOUD SCAN</p>
+<h2>Check a file with Threatless.</h2>
 {% if cloud_scan %}
-<p>Threatless receives the file bytes with a generic filename. It discards file contents after scanning and keeps scan metadata. Shield cannot verify signature freshness. The free quota is shared across the service. Never send sensitive files.</p>
+<p>Threatless receives the file bytes with a generic filename. It discards file contents after scanning and keeps scan metadata. Shield cannot verify signature freshness. The free quota is five scans per hour across the account. Never send sensitive files.</p></div><div>
 <form id="cloud-form"><fieldset disabled><label>Choose one file · maximum 1 MiB<input name="file" type="file" required></label>
 <label><input type="checkbox" name="threatless_scan" value="yes" autocomplete="off" required> I have permission to send this file to Threatless for this scan.</label>
 <button>Send to Threatless</button></fieldset></form>
 <p id="cloud-status" role="status" aria-live="polite"></p><section id="cloud-result" class="analysis-result" hidden></section>
 {% else %}
-<p>Cloud scanning inside Shield is not connected. You can use the separate Threatless dashboard with a free account. Opening the link sends no file. Upload only non-sensitive files you have permission to share.</p>
-<a href="https://trythreatless.com/register" target="_blank" rel="noopener noreferrer">Open Threatless in a new tab</a> ·
+<p>Use a separate Threatless account for up to five free ClamAV scans per hour. Opening the dashboard sends no file. Only upload non-sensitive files you have permission to share.</p></div><div class="cloud-links">
+<a href="https://trythreatless.com/register" target="_blank" rel="noopener noreferrer">Open Threatless in a new tab ↗</a>
 {% endif %}
-<a href="https://trythreatless.com/privacy" target="_blank" rel="noopener noreferrer">Threatless privacy policy</a></section>
+<a href="https://trythreatless.com/privacy" target="_blank" rel="noopener noreferrer">Threatless privacy policy</a></div></section>
 <footer class="analysis-footer"><strong>How Shield handles samples</strong><p>Samples are not saved as incidents or used to train a model. Live monitoring and historical correlation run through your connected sensor. <a href="/app/data">Read data handling →</a></p></footer></main></body></html>

@@ -546,6 +546,7 @@ def account_page(request: Request):
         "invite_only": invite_only, "joining": invite_only and request.query_params.get("join") == "1",
         "invite_hours": INVITE_HOURS, "daily_events": event_budget.DAILY_EVENTS,
         "file_agent": bool(os.getenv("SHIELD_AV_AGENT_SHA256")),
+        "cloud_scan": bool(os.getenv("SHIELD_THREATLESS_KEY", "").strip()),
         "railway_beta": os.getenv("SHIELD_HOSTING") == "railway",
     })
 

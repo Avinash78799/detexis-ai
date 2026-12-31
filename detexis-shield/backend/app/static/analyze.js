@@ -26,6 +26,9 @@ function wire(id, output, statusId, progress, action) {
     }
     catch(error) {
       status.textContent = error.message;
+      if (cloud && error.status === 503) {
+        status.textContent = 'Threatless did not return a usable verdict. No file was sent to the operator scanner.';
+      }
       if (isFile && error.status === 503) {
         status.textContent = 'File scan did not return a verdict. Check scanner status before retrying.';
         await checkScanner();
