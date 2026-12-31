@@ -1,5 +1,8 @@
 # ML evaluation before deployment
 
+See the [v15 offline validation report](QUALITY-V15.md) for new heldout data,
+false positives, limitations and reproducible candidate tests.
+
 ## Evaluate the model installed on Railway
 
 The operator may evaluate the existing URL-GBT-2 weights without installing

@@ -13,7 +13,7 @@ from standalone_v14 import features, project, file_hash
 from rule_quality import wp
 
 
-def run(root, folder):
+def run(root, folder, *, encode_pair=features):
     report = json.loads((folder/"results.json").read_text())
     path = folder/"candidate.json"
     if file_hash(path) != report["model_sha256"]:
@@ -29,7 +29,7 @@ def run(root, folder):
             d = project({"target": target, "ua": ""})
         except ValueError:
             return None
-        vector = features(d["path"], d["query_redacted"])
+        vector = encode_pair(d["path"], d["query_redacted"])
         return bool(model.predict_proba(np.asarray([vector], dtype=np.float32))[0, 1] > threshold)
 
     wordpress = {}
@@ -46,7 +46,7 @@ def run(root, folder):
             data = project({"target": target, "ua": ""})
         except ValueError:
             return None
-        return np.asarray(features(data["path"], data["query_redacted"]), dtype=np.float32).tobytes()
+        return np.asarray(encode_pair(data["path"], data["query_redacted"]), dtype=np.float32).tobytes()
 
     def classify_vectors(keys):
         matrix = np.frombuffer(b"".join(keys), dtype=np.float32).reshape(len(keys), -1)

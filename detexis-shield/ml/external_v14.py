@@ -13,7 +13,7 @@ from compare_standalone import LINE
 from standalone_v14 import features, file_hash, partitions, load_requests, project, metrics
 
 
-def audit(root, folder, source):
+def audit(root, folder, source, *, encode_pair=features):
     if file_hash(source) != "e83fb730223d0a1461887aca86c3ae6c3fc6ee1b5c0c22fd6274f2a9ae169f2a":
         raise ValueError("Unexpected external dataset revision")
     manifest = json.loads((folder/"results.json").read_text())
@@ -63,7 +63,7 @@ def audit(root, folder, source):
                   alert_eligible=False, model_sha256=manifest["model_sha256"])
     for name,scores,t in [
         ("advisory", [advisory.score(baseline,advisory.describe(*p)) for p,_ in unique],baseline["threshold"]),
-        ("candidate",model.predict_proba(np.asarray([features(*p) for p,_ in unique],dtype=np.float32))[:,1],manifest["threshold"])]:
+        ("candidate",model.predict_proba(np.asarray([encode_pair(*p) for p,_ in unique],dtype=np.float32))[:,1],manifest["threshold"])]:
         families = {}
         for (_,(_,family)), score in zip(unique,scores):
             bucket = families.setdefault(family,dict(scored=0,flagged=0))

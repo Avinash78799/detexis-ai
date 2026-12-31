@@ -34,7 +34,7 @@ def features(path, query):
     return base + counts
 
 
-def experiment(root, dest):
+def experiment(root, dest, *, encode_pair=features, calibration_fpr=.0005):
     report, fit, calibration, tests = partitions(root, lambda p, q: (p, q))
     seen = {pair for rows in (fit, calibration, *(r for _, r in tests)) for pair, _ in rows}
     holdout = Counter()
@@ -67,7 +67,7 @@ def experiment(root, dest):
     fit.extend((pair, y) for pair, y in extra.items() if y is not None)
     print("Training",len(fit),flush=True)
     def matrix(rows):
-        return np.asarray([features(*pair) for pair, _ in rows], dtype=np.float32)
+        return np.asarray([encode_pair(*pair) for pair, _ in rows], dtype=np.float32)
     x = matrix(fit)
     # Weight both classes equally within rare syntax groups. Preserve benign counterexamples.
     syntax = [URL.index(k) for k in ("tag_handler", "inline_handler", "server_call", "shell_chain")]
@@ -81,7 +81,7 @@ def experiment(root, dest):
         scores = model.predict_proba(matrix(rows))[:,1]
         labels = [y for _, y in rows]
         if name == "calibration":
-            threshold = choose_threshold(labels, scores, .0005)
+            threshold = choose_threshold(labels, scores, calibration_fpr)
         report["results"][name] = metrics(labels, scores, threshold)
     counts = {}
     pairs = sorted(reserved)
