@@ -18,6 +18,29 @@ flowchart LR
     Verified[Verified domain] --> Scanner[Isolated, pinned-IP scanner]
 ```
 
+## Connect a static website
+
+1. Open the [workspace](https://shield-web-production-5ef01a1c.up.railway.app/app).
+   Add a hostname you control and choose **Domain scans only**. No sensor
+   credentials are issued. Static sites support verified domain checks
+   without continuous request monitoring.
+2. Select **Generate new proof**. Download the ZIP before leaving the page.
+   Extract it into the published site root. For Vite, extract it into
+   `public/` before building. The output must include
+   `dist/.well-known/detexis-shield.txt` alongside your existing site.
+   Alternatively, publish the displayed DNS TXT record.
+3. Publish the complete site to the existing hosting project. Uploading the
+   proof ZIP alone would omit the site. Use **Open the public proof file**
+   to check the exact URL. A homepage indicates an SPA rewrite and a 404
+   indicates a missing file. Keep the file in future deployments.
+4. Select **Confirm published proof**, then **Run security scan**.
+   Reconfirm an expired proof without replacing it. Generating a replacement
+   invalidates the prior value.
+
+The optional Chrome regression test uses a temporary SQLite database, fake
+Redis and simulated DNS. Install Playwright in the development environment
+with Chrome available, then run `python -m pytest tests/test_static_onboarding_browser.py`.
+
 ## Run and test
 
 For the public pilot, use [the invite-only beta guide](BETA-DEPLOYMENT.md).

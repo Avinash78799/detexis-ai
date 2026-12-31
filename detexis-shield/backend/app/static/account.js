@@ -654,7 +654,10 @@ async function refreshSites(verifySiteId) {
       verify.setAttribute('aria-expanded', String(expanded));
       verificationPanel.replaceChildren(status);
       const instructions = document.createElement('p');
-      instructions.textContent = 'Already published a Shield proof? Confirm it here. Generate a new proof only if you need to replace it.';
+      const firstProof = site.proof_revision === 'none';
+      instructions.textContent = firstProof
+        ? 'Generate a proof, publish it on your website, then return here to confirm ownership.'
+        : 'Already published a Shield proof? Confirm it here. Generate a new proof only if you need to replace it.';
       const publishedFile = document.createElement('a');
       publishedFile.textContent = 'Open the public proof file';
       publishedFile.href = `https://${site.domain}/.well-known/detexis-shield.txt`;
@@ -690,12 +693,44 @@ async function refreshSites(verifySiteId) {
       download.textContent = 'Download verification file';
       download.setAttribute('aria-label', download.textContent + ' for ' + site.domain);
       download.download = 'detexis-shield.txt';
+      const archive = document.createElement('a');
+      archive.textContent = 'Download .well-known folder (ZIP)';
+      archive.setAttribute('aria-label', archive.textContent + ' for ' + site.domain);
+      archive.download = 'detexis-proof-' + site.domain + '.zip';
+      const publish = document.createElement('div');
+      publish.className = 'proof-downloads';
+      publish.hidden = true;
+      const note = document.createElement('p');
+      note.textContent = 'Extract the ZIP into your website root or Vite public folder. Rebuild and publish the complete site. Never deploy the ZIP by itself.';
+      publish.append(download, archive, note);
+      const replace = document.createElement('label');
+      replace.className = 'proof-replace';
+      const consent = document.createElement('input');
+      consent.type = 'checkbox';
+      consent.setAttribute('aria-label', 'Allow proof replacement for ' + site.domain);
+      const warning = document.createElement('span');
+      warning.textContent = 'Replace my current proof. The old file and DNS value will stop working.';
+      replace.append(consent, warning);
+      replace.hidden = !site.proof_revision || firstProof;
       download.hidden = true;
       const generate = document.createElement('button'); generate.textContent = 'Generate new proof';
       const confirmOwnership = document.createElement('button'); confirmOwnership.textContent = 'Confirm published proof';
       generate.setAttribute('aria-label', 'Generate new proof for ' + site.domain);
       confirmOwnership.setAttribute('aria-label', 'Confirm published proof for ' + site.domain);
+      function renderProofSteps() {
+        verificationPanel.replaceChildren(status, instructions);
+        if (replace.hidden) verificationPanel.append(generate);
+        verificationPanel.append(proof, publish, publishedFileRow, confirmOwnership, help);
+        if (!replace.hidden) verificationPanel.append(replace, generate);
+      }
+      function updateProofControls() {
+        generate.disabled = !replace.hidden && !consent.checked;
+        confirmOwnership.disabled = site.proof_revision === 'none';
+      }
+      consent.addEventListener('change', updateProofControls);
+      updateProofControls();
       async function verifyAction(action) {
+        consent.disabled = true;
         generate.disabled = true;
         confirmOwnership.disabled = true;
         try {
@@ -705,19 +740,27 @@ async function refreshSites(verifySiteId) {
             ? `Try again in ${Math.ceil(error.retryAfterSeconds)} seconds.`
             : error.message;
         } finally {
-          generate.disabled = false;
-          confirmOwnership.disabled = false;
+          consent.disabled = false;
+          updateProofControls();
         }
       }
       generate.addEventListener('click', () => verifyAction(async () => {
         status.textContent = 'Generating a new ownership proof…';
-        const challenge = await api(path + '/verification', {});
+        const challenge = await api(path + '/verification', {expected_revision: site.proof_revision});
+        site.proof_revision = challenge.proof_revision;
+        consent.checked = false;
+        replace.hidden = false;
+        publish.hidden = false;
+        archive.hidden = note.hidden = !challenge.archive_base64;
+        if (challenge.archive_base64) archive.href = 'data:application/zip;base64,' + challenge.archive_base64;
+        instructions.textContent = 'Publish either the TXT record or the HTTPS file, then confirm below. Download the file before leaving this page if you need it.';
         proof.textContent = 'TXT name: ' + challenge.record + '\nValue: ' + challenge.value + '\nAlternative HTTPS file: ' + challenge.http_url;
         download.href = 'data:text/plain;charset=utf-8,' + encodeURIComponent(challenge.value + '\n');
         proof.hidden = false;
         download.hidden = false;
+        renderProofSteps();
         if (document.activeElement === document.body) download.focus();
-        status.textContent = 'Publish the TXT record in DNS or upload the downloaded file under .well-known at the website root. Then confirm the published proof.';
+        status.textContent = 'Proof generated for ' + site.domain + '.';
       }));
       confirmOwnership.addEventListener('click', () => verifyAction(async () => {
         status.textContent = 'Checking the published proof…';
@@ -732,7 +775,7 @@ async function refreshSites(verifySiteId) {
         verificationPanel.replaceChildren(status);
         verify.focus();
       }));
-      verificationPanel.append(instructions, generate, confirmOwnership, publishedFileRow, proof, download, help);
+      renderProofSteps();
     }
     const verifyNow = site.id === verifySiteId;
     if (!site.verified) showVerification(verifyNow);

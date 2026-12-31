@@ -113,6 +113,7 @@ body:has(.account-shell:not(.signed-in)) .global-nav { display: none }
 .site-state { padding-bottom: 16px; margin-top: 8px; border-bottom: 1px solid var(--line) }
 .site-card button { margin: 12px 8px 8px 0; font-size: 14px }
 .site-card details, .site-card [role=region] { margin-top: 12px }
+.site-card pre[role=region] { white-space:pre-wrap; overflow-wrap:anywhere; color:var(--ink); border:1px solid var(--line) }
 .site-card [role=region] { padding: 16px; border-radius: 12px; background: var(--paper) }
 .site-card [role=region] h3 { margin-top: 0 }
 .site-empty { background: white; border-radius: var(--radius); border: 1px dashed #b4abc9; margin-top: 16px; padding: 24px }
@@ -176,3 +177,11 @@ body:has(.account-shell:not(.signed-in)) .global-nav { display: none }
 .page-install .snippet-status { display:block; min-height:26px; font-size:14px; padding-top:3px; color:#4e3279 }
 .page-install .review-note { margin:20px 0; padding:16px; background:#f5f2ff; border:1px solid #ded5f4; border-radius:14px; overflow-wrap:anywhere }
 .page-install .review-note summary { font-weight:650; cursor:pointer }
+
+.proof-downloads:not([hidden]) { display:flex; flex-wrap:wrap; gap:12px; margin-block:16px; align-items:center }
+.proof-downloads a:not([hidden]) { display:inline-flex; align-items:center; min-height:44px; padding:10px 14px;
+  background:var(--lilac); color:var(--purple); border-radius:10px; font-weight:600; font-size:14px }
+.proof-downloads p { flex-basis:100%; margin:0 }
+.site-card .proof-replace:not([hidden]) { display:flex; gap:10px; align-items:center; margin-block:12px;
+  padding:12px; border-radius:10px; color:#79471a; background:#fff5e8; font-size:14px; cursor:pointer }
+.site-card .proof-replace input { flex:none; width:19px; height:19px; min-height:0; margin:0; accent-color:var(--purple) }

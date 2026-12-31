@@ -550,3 +550,30 @@ test('a delivery issue links to its site report even when there are no heartbeat
   assert.equal(link.textContent, 'Delivery issue on first.example');
   assert.match(app.get('attention-status').textContent, /sensor issues/);
 });
+
+test('first proof enables confirmation and replacement requires fresh consent', async () => {
+  const sites = [{id:'a', domain:'tour.netlify.app', scan_only:true, proof_revision:'none'}];
+  let revision = 'none';
+  const app = await workspace((path, body) => {
+    assert.equal(path, 'sites/a/verification');
+    assert.equal(body.expected_revision, revision);
+    revision = revision === 'none' ? 'a'.repeat(24) : 'b'.repeat(24);
+    return {proof_revision:revision, value:'public-fixture', archive_base64:'QUJD', record:'_detexis.tour.netlify.app'};
+  }, undefined, sites);
+  const get = label => app.named(label+' for tour.netlify.app');
+  const generate = get('Generate new proof'), confirm = get('Confirm published proof');
+  const replace = get('Allow proof replacement'), archive = get('Download .well-known folder (ZIP)');
+  assert.equal(confirm.disabled,true);
+  assert.equal(generate.disabled,false);
+  await generate.handlers.click();
+  assert.equal(confirm.disabled,false);
+  assert.equal(generate.disabled,true);
+  assert.equal(archive.download, 'detexis-proof-tour.netlify.app.zip');
+  assert.equal(archive.href, 'data:application/zip;base64,QUJD');
+  replace.checked = true;
+  replace.handlers.change();
+  assert.equal(generate.disabled,false);
+  await generate.handlers.click();
+  assert.equal(generate.disabled,true);
+  assert.equal(replace.checked,false);
+});

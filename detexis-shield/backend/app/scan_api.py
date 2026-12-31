@@ -66,8 +66,10 @@ def confirm_verification(site=Depends(legacy_site), db=Depends(get_db), redis=De
     if not expected_hash:
         raise HTTPException(409, "request a verification token first")
     try:
-        if not redis.set(f"dxs:verify-cooldown:{site_id}", "1", nx=True, ex=60):
-            raise HTTPException(429, "verification cooldown", headers={"Retry-After": "60"})
+        cooldown = f"dxs:verify-cooldown:{site_id}"
+        if not redis.set(cooldown, "1", nx=True, ex=60):
+            remaining = max(1, min(60, ceil(redis.pttl(cooldown) / 1000)))
+            raise HTTPException(429, "verification cooldown", headers={"Retry-After": str(remaining)})
     except RedisError:
         raise HTTPException(503, "verification temporarily unavailable")
     try:

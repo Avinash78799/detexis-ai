@@ -322,3 +322,46 @@ def test_pinned_transport_does_not_connect_after_deadline(monkeypatch):
     with pytest.raises(TimeoutError):
         pinned_request(urlsplit("https://example.com/"), 443, "8.8.8.8", time.monotonic() - 1)
     connect.assert_not_called()
+
+
+def test_workspace_static_proof_bundle_and_stale_tabs(monkeypatch, isolated_redis):
+    import base64
+    from io import BytesIO
+    from zipfile import ZipFile
+
+    with TestClient(app, base_url="https://testserver") as client:
+        headers = register(client, "static-proof-owner")
+        site = client.post("/app/api/sites", headers=headers,
+                           json={"domain":"static-proof.example", "setup":"scan"}).json()
+        assert "api_key" not in site and "site_salt" not in site
+        path = f"/app/api/sites/{site['id']}"
+        assert client.get("/app/api/sites").json()[0]["proof_revision"] == "none"
+
+        def generate(rev):
+            return client.post(path + "/verification", headers=headers, json={"expected_revision":rev})
+
+        proof = generate("none").json()
+        with ZipFile(BytesIO(base64.b64decode(proof["archive_base64"], validate=True))) as archive:
+            assert archive.namelist() == [".well-known/detexis-shield.txt"]
+            assert archive.read(archive.namelist()[0]) == (proof["value"] + "\n").encode()
+        assert generate("none").status_code == 409
+        listing = client.get("/app/api/sites")
+        assert proof["value"] not in listing.text and "archive_base64" not in listing.text
+        assert listing.json()[0]["proof_revision"] == proof["proof_revision"]
+        replacement = generate(proof["proof_revision"]).json()
+        assert replacement["value"] != proof["value"]
+        assert generate(proof["proof_revision"]).status_code == 409
+        monkeypatch.setattr("app.scan_api.txt", lambda _: [replacement["value"]])
+        cooldown = "dxs:verify-cooldown:" + site["id"]
+        isolated_redis.set(cooldown, "1", ex=13)
+        retry = client.post(path + "/verify", headers=headers)
+        assert retry.status_code == 429 and 1 <= int(retry.headers["Retry-After"]) <= 13
+        isolated_redis.delete(cooldown)
+        assert client.post(path + "/verify", headers=headers).status_code == 200
+        assert generate(replacement["proof_revision"]).status_code == 409
+        assert client.get("/app/api/sites").json()[0]["verified"]
+
+    with TestClient(app, base_url="https://testserver") as other:
+        headers = register(other, "foreign-proof-owner")
+        assert other.post(path + "/verification", headers=headers,
+                          json={"expected_revision":"none"}).status_code == 404

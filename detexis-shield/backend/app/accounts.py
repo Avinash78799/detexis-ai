@@ -1,5 +1,8 @@
 """Owner authentication is independent of sensor API keys."""
+import base64
 import hashlib
+from io import BytesIO
+from zipfile import ZipFile
 import hmac
 import os
 import re
@@ -312,6 +315,7 @@ def sites(user=Depends(owner), db=Depends(get_db)):
         state = verification_status(site, now)
         result.append({"id": site.id, "domain": site.domain, "last_heartbeat": site.last_heartbeat,
                        "verified": state == "verified", "verification_status": state,
+                       "proof_revision": proof_revision(site.verification_hash),
                        "daily_scans": site.settings.get("daily_scans") is True,
                        "scan_only": site.settings.get("scan_only", False),
                        "analytics_only": site.settings.get("analytics_only") is True,
@@ -520,10 +524,34 @@ def set_scan_only(site_id: str, user=Depends(owner), db=Depends(get_db)):
     return {"scan_only": True}
 
 
+def proof_revision(digest):
+    # Detect a stale browser tab without exposing a stored challenge hash or token.
+    if not digest:
+        return "none"
+    return hashlib.sha256(("proof:" + digest).encode()).hexdigest()[:24]
+
+
+class ProofRequest(BaseModel):
+    expected_revision: str | None = Field(default=None, pattern=r"^(none|[a-f0-9]{24})$")
+
+
 @router.post("/sites/{site_id}/verification")
-def verification_challenge(site_id: str, user=Depends(owner), db=Depends(get_db)):
+def verification_challenge(site_id: str, body: ProofRequest | None = None,
+                           user=Depends(owner), db=Depends(get_db)):
     from .scan_api import start_verification
-    return start_verification(site=owned_site(db, user, site_id), db=db)
+    from .scan_jobs import verification_status
+    site = owned_site(db, user, site_id)
+    if body and body.expected_revision is not None and (
+            body.expected_revision != proof_revision(site.verification_hash) or
+            verification_status(site, datetime.now(timezone.utc)) == "verified"):
+        raise HTTPException(409, "Verification changed. Refresh websites before replacing the proof.")
+    challenge = start_verification(site=site, db=db)
+    archive = BytesIO()
+    with ZipFile(archive, "w") as bundle:
+        bundle.writestr(".well-known/detexis-shield.txt", challenge["value"] + "\n")
+    challenge["archive_base64"] = base64.b64encode(archive.getvalue()).decode("ascii")
+    challenge["proof_revision"] = proof_revision(hashlib.sha256(challenge["value"].encode()).hexdigest())
+    return challenge
 
 
 @router.post("/sites/{site_id}/verify")
