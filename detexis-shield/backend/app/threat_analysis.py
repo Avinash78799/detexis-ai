@@ -12,7 +12,7 @@ from detexis_shield.redact import redact_query
 from .accounts import owner, throttle
 from .redis_store import get_redis
 from .rules import evaluate
-from . import malware, advisory
+from . import malware, advisory, cloud_av
 from .rule_manifest import RULESET_VERSION, RULESET_RELEASE, RULES_SHA256
 
 router = APIRouter(prefix="/app/api/analyze")
@@ -61,11 +61,15 @@ class FileSample(BaseModel):
     # One MiB decoded; base64's expansion is bounded before decoding.
     content_base64: str = Field(min_length=4, max_length=4 * ((malware.MAX_FILE_BYTES + 2) // 3))
     operator_scan: bool = Field(default=False, strict=True)
+    threatless_scan: bool = Field(default=False, strict=True)
 
 
 @router.post("/file")
 def analyze_file(body: FileSample, request: Request, user=Depends(owner), redis=Depends(get_redis)):
-    if malware.linked() and not body.operator_scan:
+    if body.threatless_scan:
+        if body.operator_scan or not cloud_av.configured():
+            raise HTTPException(422, "Choose one available scanner and confirm where the file will go.")
+    elif malware.linked() and not body.operator_scan:
         raise HTTPException(422, "Confirm transmission to the operator's scanner before scanning.")
     throttle(request, redis, identity=user.id, limit=5, namespace="file-analysis")
     try:
@@ -77,12 +81,18 @@ def analyze_file(body: FileSample, request: Request, user=Depends(owner), redis=
     if not scan_slot.acquire(blocking=False):
         raise HTTPException(503, "File scanner is busy; try again shortly")
     try:
-        result = malware.scan(content)
-    except malware.ScanUnavailable:
-        malware.invalidate_status()
+        result = cloud_av.scan(content) if body.threatless_scan else malware.scan(content)
+    except malware.ScanUnavailable as error:
+        if error.reason == "quota":
+            raise HTTPException(429, "Cloud scan quota reached. No verdict. Try again next hour.")
+        if not body.threatless_scan:
+            malware.invalidate_status()
         raise HTTPException(503, "File scanning is unavailable or incomplete. No safety verdict was produced.")
     finally:
         scan_slot.release()
+    if body.threatless_scan:
+        return {**result, "sha256": hashlib.sha256(content).hexdigest(), "bytes": len(content),
+                "limitations": "Threatless does not report signature freshness. A negative result cannot establish safety. Scan metadata is retained by Threatless."}
     return {**result, "sha256": hashlib.sha256(content).hexdigest(), "bytes": len(content),
             "limitations": "Signature scanning cannot detect every threat. No signature detected does not mean safe. Samples are not executed or retained by this tool."}
 

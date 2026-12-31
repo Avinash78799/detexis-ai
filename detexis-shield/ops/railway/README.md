@@ -179,3 +179,25 @@ signatures over its own egress network. No production secret goes into a build.
 
 The Compose definition and new agent image were tested locally. External
 hosting and cutover require a separate authorized machine.
+
+## Optional cloud file scans
+
+The free [Threatless plan](https://trythreatless.com/pricing) advertises
+five scans per clock hour across all keys and dashboard use. Keep this on
+the free tier. Check the provider terms, data processing requirements and
+[privacy policy](https://trythreatless.com/privacy) before activation.
+Never send sensitive data. Keep the existing operator scanner separate.
+
+Set SHIELD_THREATLESS_KEY as a secret on shield-web only. Never put the key
+in browser code, Git, a build argument or logs. Redeploy and check the
+signed-in analysis page. With no key, users can open the provider dashboard
+separately. No sample is transferred through that link. To disable, unset the
+variable, redeploy and revoke the key at the provider.
+
+The cloud form requires consent per submission. Test with a harmless text
+file you own. Shield sends a generic filename and no user identifiers in the
+multipart request. Threatless can see the file, service address and key and
+retains scan metadata. It does not return signature freshness. Operator
+outages never trigger a transfer to Threatless. Malformed responses and
+quota exhaustion return no verdict. The API contract is documented at
+https://trythreatless.com/docs/api/scan-file.

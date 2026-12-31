@@ -161,3 +161,18 @@ test('a late file failure keeps the successful request verdict and its status', 
   assert.equal(ui.get('request-status').textContent, '');
   assert.equal(ui.get('request-result').hidden, true);
 });
+
+test('separate cloud transfer requires fresh consent and works when the operator is offline', async () => {
+  const ui = await screen(async () => ({verdict:'needs_review', bytes:1}), () => ({file_scan:'unavailable'}));
+  const form = ui.get('cloud-form');
+  form.elements = {threatless_scan:{checked:true}};
+  const file = {size:1,arrayBuffer:async()=>new Uint8Array([65]).buffer};
+  await ui.submit('cloud-form', {file});
+  assert.equal(ui.calls.length, 0);
+  await ui.submit('cloud-form', {file, threatless_scan:'yes'});
+  assert.equal(ui.calls[0].body.threatless_scan, true);
+  assert.equal(ui.calls[0].body.operator_scan, undefined);
+  assert.equal(form.elements.threatless_scan.checked, false);
+  assert.equal(ui.get('file-form').fieldset.disabled, true);
+  assert.match(content(ui.get('cloud-result')), /Inspection needs review/);
+});

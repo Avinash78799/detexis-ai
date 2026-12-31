@@ -573,7 +573,7 @@ def data_handling_page(request: Request, redis=Depends(get_redis)):
 def analysis_page(request: Request, user=Depends(owner)):
     from .dashboard import templates
     from .malware import linked
-    return templates.TemplateResponse(request=request, name="analyze.html", context={"file_agent": linked()})
+    return templates.TemplateResponse(request=request, name="analyze.html", context={"file_agent": linked(), "cloud_scan": bool(os.getenv("SHIELD_THREATLESS_KEY", "").strip())})
 
 
 @pages.get("/")

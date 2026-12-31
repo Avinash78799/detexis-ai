@@ -11,7 +11,7 @@ function result(id, title, review) {
 }
 function wire(id, output, statusId, progress, action) {
   const form = el(id), verdict = el(output), status = el(statusId);
-  const isFile = id === 'file-form';
+  const isFile = id === 'file-form', cloud = id === 'cloud-form';
   form.addEventListener('submit', async event => {
     event.preventDefault(); const data = new FormData(event.target);
     const attempt = ++submission;
@@ -33,13 +33,17 @@ function wire(id, output, statusId, progress, action) {
     }
     finally {
       if (isFile) fileScanning = false;
+      if (cloud && form.elements?.threatless_scan) form.elements.threatless_scan.checked = false;
       fields.disabled = isFile && !fileReady;
       if (attempt === submission && (document.activeElement === document.body || form.contains(document.activeElement))) {
         (fields.disabled ? el('scanner-refresh') : focus)?.focus();
       }
     }
   });
-  form.addEventListener(isFile ? 'change' : 'input', event => {
+  form.addEventListener((isFile || cloud) ? 'change' : 'input', event => {
+    if (cloud && event.target?.name === 'file' && form.elements?.threatless_scan) {
+      form.elements.threatless_scan.checked = false;
+    }
     if (isFile && event.target?.name === 'file' && form.elements?.operator_scan) {
       form.elements.operator_scan.checked = false;
     }
@@ -68,16 +72,18 @@ wire('request-form', 'request-result', 'request-status', 'Inspecting the request
   box.append(node('p', 'Next step: ' + (value.findings.length ? 'Review application logs and input handling. Confirm context before taking action.' : 'Continue monitoring; this checks a limited set of patterns.')),
     node('p', value.scope), node('p', value.limitations));
 });
-wire('file-form', 'file-result', 'file-status', 'Scanning the file…', async data => {
+async function submitSample(data, cloud) {
+  if (cloud && data.get('threatless_scan') !== 'yes') throw new Error('Confirm the cloud transfer first.');
   const file = data.get('file');
   if (!file || !file.size || file.size > 1048576) throw new Error('Choose a nonempty file no larger than 1 MiB.');
   const bytes = new Uint8Array(await file.arrayBuffer());
   let binary = ''; for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
   const payload = {content_base64:btoa(binary)};
-  if (data.get('operator_scan') === 'yes') payload.operator_scan = true;
+  if (cloud) payload.threatless_scan = true;
+  else if (data.get('operator_scan') === 'yes') payload.operator_scan = true;
   const value = await window.shieldApi('analyze/file', payload, csrf);
   const titles = {signature_detected:'Signature detected', no_signature_detected:'No signature detected', needs_review:'Inspection needs review'};
-  const box = result('file-result', titles[value.verdict] || 'No verdict available', value.verdict !== 'no_signature_detected');
+  const box = result(cloud ? 'cloud-result' : 'file-result', titles[value.verdict] || 'No verdict available', value.verdict !== 'no_signature_detected');
   if (value.verdict === 'needs_review') {
     const explanations = {
       scan_limit:'The engine reported an inspection limit. Some content could not be checked. Ask the deployment operator how to review the file safely.',
@@ -88,7 +94,9 @@ wire('file-form', 'file-result', 'file-status', 'Scanning the file…', async da
   }
   if (value.signature) box.append(node('p', (value.verdict === 'needs_review' ? 'Engine signal: ' : 'Signature: ') + value.signature));
   box.append(node('p', 'Engine: ' + value.engine), node('p', 'Bytes submitted: ' + value.bytes), node('p', 'SHA-256'), node('code', value.sha256), node('p', value.limitations));
-});
+}
+wire('file-form', 'file-result', 'file-status', 'Scanning the file…', data => submitSample(data, false));
+if (el('cloud-form')) wire('cloud-form', 'cloud-result', 'cloud-status', 'Scanning with Threatless…', data => submitSample(data, true));
 async function checkScanner() {
   el('scanner-refresh').disabled = true;
   try {
@@ -113,6 +121,7 @@ async function checkScanner() {
 el('scanner-refresh').addEventListener('click', checkScanner);
 window.shieldApi('session').then(async session => {
   csrf = session.csrf_token; el('request-form').querySelector('fieldset').disabled = false;
+  if (el('cloud-form')) el('cloud-form').querySelector('fieldset').disabled = false;
   el('message').textContent = ''; await checkScanner();
 }).catch(error => el('message').textContent = error.message);
 
