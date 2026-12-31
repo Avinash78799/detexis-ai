@@ -3,6 +3,7 @@ import uuid
 from datetime import datetime, timezone
 
 from .form_check import FLAG, URL_FLAG, FormCheck
+from .forwarded import inspect_forwarded, MAX_FIELDS
 from .client import ShieldClient
 from .features import MAX_PATH_STORED, extract_features
 from .redact import MAX_QUERY_INPUT, hash_ip, redact_query
@@ -89,15 +90,24 @@ class ShieldMiddleware:
 
     def _record(self, scope, code: int, latency_ms: float, check=None, event_id=None, auth=None) -> None:
         user_agent = b""
+        forwarded = []
+        remaining = MAX_FIELDS
         for name, value in scope.get("headers", []):
-            if name.lower() == b"user-agent":
+            name = name.lower()
+            if name == b"user-agent":
                 user_agent = value
+            elif name == b"x-forwarded-for" and remaining:
+                remaining -= 1
+                for flag in inspect_forwarded(value):
+                    if flag not in forwarded:
+                        forwarded.append(flag)
         client = scope.get("client") or ("0.0.0.0", 0)
         path = scope.get("path", "")[:MAX_PATH_STORED]
         query = redact_query(scope.get("query_string", b"")[:MAX_QUERY_INPUT].decode("latin-1"))
         configured = getattr(self.client, "honeytoken_paths", None)
         paths = configured if isinstance(configured, frozenset) else HONEYTOKEN_PATHS
         flags = ["honeytoken_hit"] if path in paths else []
+        flags.extend(forwarded)
         if auth is None:
             auth = scope.get("detexis.auth")
         if isinstance(auth, tuple) and 200 <= code < 400:

@@ -210,7 +210,18 @@ with the 0.1.2 wheel to 2,765 with 0.1.3 across 200 calls after warmup.
 Socket latency is measured separately in `SOCKET-OVERHEAD.md`.
 
 
-## Optional local form checks in SDK 0.1.9
+## Forwarding metadata in SDK 0.1.10
+
+The default sensor checks X-Forwarded-For locally for execution syntax
+or a sensitive URL in place of an address. It checks at most four header
+fields of at most 1,024 bytes each and up to 16 comma-separated items per
+field. It sends only the fixed flags `forwarded_execution_syntax` and
+`forwarded_private_destination`. It never sends that header, resolves a
+name or uses a forwarded value as a client identifier. An ordinary private
+IP address is not a match. A proxy may remove or replace this evidence
+before the app receives it. Keep trusted proxy configuration unchanged.
+
+## Optional local form checks in SDK 0.1.9 and later
 
 Set `inspect_forms=True` on ShieldMiddleware or ShieldWSGIMiddleware to opt in.
 The default is off. This checks at most 8 KiB of uncompressed URL-encoded

@@ -4,6 +4,7 @@ import time
 from .form_check import FormCheck, ObservedInput
 from .middleware import MAX_USER_AGENT, ShieldMiddleware
 from .features import MAX_PATH_STORED
+from .forwarded import MAX_BYTES
 from .redact import MAX_QUERY_INPUT
 
 
@@ -40,7 +41,7 @@ class ShieldWSGIMiddleware(ShieldMiddleware):
     """Wrap app.wsgi_app; share event construction with the ASGI sensor.
 
     Optional form checks observe only reads initiated by the host. Latency includes streaming.
-    Forwarded IP headers are ignored unless the host configures a trusted proxy.
+    Forwarded IP headers are never used to determine the client identity.
     """
 
     def __call__(self, environ, start_response):
@@ -78,6 +79,9 @@ class ShieldWSGIMiddleware(ShieldMiddleware):
                     "query_string": environ.get("QUERY_STRING", "")[:MAX_QUERY_INPUT].encode("latin-1"),
                     "headers": [(b"user-agent", environ.get("HTTP_USER_AGENT", "")[:MAX_USER_AGENT].encode("latin-1"))],
                 }
+                forwarded = environ.get("HTTP_X_FORWARDED_FOR")
+                if isinstance(forwarded, str) and len(forwarded) <= MAX_BYTES:
+                    scope["headers"].append((b"x-forwarded-for", forwarded.encode("latin-1", errors="replace")))
                 self._record(scope, code, (time.perf_counter() - start) * 1000, check, event_id)
             except Exception:
                 pass
