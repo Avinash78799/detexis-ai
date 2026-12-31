@@ -530,15 +530,47 @@ async function refreshSites(verifySiteId) {
         const path = sitePath + '/keys';
         const keys = await api(path); panel.replaceChildren();
         keyStatus.textContent = keys.length + (keys.length === 1 ? ' sensor key' : ' sensor keys') + ' for ' + site.domain;
+        const active = keys.filter(key => !key.revoked);
+        if (active.length) {
+          const hint = document.createElement('p');
+          hint.textContent = 'For a planned rotation, update SHIELD_API_KEY on every server and keep SHIELD_SALT unchanged. Restart, then reopen Manage sensor keys. Look for a recent heartbeat on the new prefix before revoking the old key. Check each server separately. Revoke an exposed key immediately.';
+          panel.append(hint);
+        }
         for (const key of keys) {
-          const row = document.createElement('p'); row.textContent = 'dxs_' + key.prefix + '_… · ' + (key.revoked ? 'Revoked' : 'Active');
+          const row = document.createElement('div');
+          row.className = 'sensor-key-row';
+          const label = document.createElement('strong');
+          label.textContent = 'dxs_' + key.prefix + '_… · ' + (key.revoked ? 'Revoked' : 'Active');
+          const evidence = document.createElement('span');
+          evidence.textContent = key.last_heartbeat
+            ? 'Last heartbeat ' + new Date(key.last_heartbeat).toLocaleString()
+            : 'No heartbeat recorded for this key';
+          if (key.created_at) evidence.textContent += ' · Created ' + new Date(key.created_at).toLocaleString();
+          row.append(label, evidence);
+          if (key.recent_heartbeat && !key.revoked) {
+            const badge = document.createElement('span');
+            badge.className = 'key-recent';
+            badge.textContent = 'Heartbeat within 3 minutes of this check';
+            row.append(badge);
+          }
           if (!key.revoked) {
             const revoke = document.createElement('button'); revoke.className = 'secondary'; revoke.textContent = 'Revoke';
             revoke.setAttribute('aria-label', 'Revoke key dxs_' + key.prefix + '_… for ' + site.domain);
             revoke.addEventListener('click', async () => {
-              if (!confirm('Revoke this sensor key? Update any application using it with a replacement key first.')) return;
-              try {await api(path + '/' + key.id + '/revoke', {}); manage.click();}
-              catch (error) {node('message').textContent = error.message;}
+              const warning = active.length === 1
+                ? 'This is the last active key. Revoking it stops new sensor reports until a replacement is installed.'
+                : !active.some(other => other.id !== key.id && other.recent_heartbeat)
+                  ? 'No other active key showed a recent heartbeat at the last check. Reporting may stop.'
+                  : 'Any server still using this key will stop reporting.';
+              if (!confirm('Revoke dxs_' + key.prefix + '_… for ' + site.domain + '? ' + warning)) return;
+              revoke.disabled = true;
+              try {
+                await api(path + '/' + key.id + '/revoke', {});
+                removeSavedKey(site.id, key.prefix);
+                row.replaceChildren();
+                row.textContent = 'dxs_' + key.prefix + '_… · Revoked';
+                manage.click();
+              } catch (error) {keyStatus.textContent = error.message; revoke.disabled = false;}
             }); row.append(revoke);
           }
           panel.append(row);
@@ -562,7 +594,11 @@ async function refreshSites(verifySiteId) {
             const saved = document.createElement('section');
             saved.setAttribute('data-site-id', site.id);
             const heading = document.createElement('h3'); heading.textContent = site.domain;
-            saved.append(heading, secret); node('issued-keys-list').append(saved);
+            const reminder = document.createElement('p');
+            reminder.textContent = 'Update SHIELD_API_KEY on each server, keep the current site salt and restart. Check this prefix in Manage sensor keys before retiring an older key.';
+            saved.append(heading, secret, reminder);
+            addDismissKey(saved, 'issued-keys', site.id, site.domain, issued.api_key);
+            node('issued-keys-list').append(saved);
             node('issued-keys').hidden = false;
             node('issued-keys-status').textContent = 'Replacement key created for ' + site.domain + '. Save it before leaving this page.';
             node('issued-keys').scrollIntoView({block:'start'});
@@ -790,6 +826,37 @@ async function refreshSites(verifySiteId) {
   }
 }
 
+function removeSavedKey(siteId, prefix) {
+  for (const id of ['installation', 'issued-keys']) {
+    const list = node(id + '-list');
+    for (const section of [...list.children]) {
+      if (section.getAttribute('data-site-id') !== siteId || section.getAttribute('data-prefix') !== prefix) continue;
+      section.replaceChildren();
+      section.remove();
+    }
+    if (!list.children.length) {
+      node(id).hidden = true;
+      if (id === 'issued-keys') node('issued-keys-status').textContent = '';
+    }
+  }
+}
+
+function addDismissKey(section, id, siteId, domain, raw) {
+  const prefix = raw.split('_')[1];
+  section.setAttribute('data-prefix', prefix);
+  const dismiss = document.createElement('button');
+  dismiss.className = 'secondary';
+  dismiss.textContent = 'I saved these credentials · Clear from page';
+  dismiss.setAttribute('aria-label', 'Clear saved credentials for ' + domain + ' dxs_' + prefix + '_… from this page');
+  dismiss.addEventListener('click', () => {
+    removeSavedKey(siteId, prefix);
+    const remaining = node(id + '-list').children[0];
+    const next = remaining?.querySelector('button') || node('refresh-sites');
+    next.focus();
+  });
+  section.append(dismiss);
+}
+
 function showInstallation(domain, siteId, credentials) {
   const section = document.createElement('section');
   section.setAttribute('data-site-id', siteId);
@@ -800,6 +867,7 @@ function showInstallation(domain, siteId, credentials) {
   values.textContent = 'SHIELD_URL=' + location.origin + '\nSHIELD_API_KEY=' + credentials.api_key
     + '\nSHIELD_SALT=' + credentials.site_salt;
   section.append(heading, values);
+  addDismissKey(section, 'installation', siteId, domain, credentials.api_key);
   node('installation-list').append(section);
   node('installation').hidden = false;
   return heading;

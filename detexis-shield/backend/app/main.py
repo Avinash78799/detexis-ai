@@ -1,14 +1,14 @@
 from datetime import datetime, timezone
 from fastapi import Depends, FastAPI, Header, HTTPException
 from sqlalchemy.orm import Session
-from sqlalchemy import select
+from sqlalchemy import select, update
 from .delivery import REPORT_KEY
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.dialects import postgresql, sqlite
 from detexis_shield.redact import redact_query
 from .auth import current_site
 from .db import get_db
-from .models import Event, Site
+from .models import ApiKey, Event, Site
 from .schemas import BatchIn, MAX_INGEST_QUERY_LENGTH
 from .redis_store import get_redis
 from .rate_limit import enforce_limit
@@ -163,7 +163,14 @@ def heartbeat(site: Site = Depends(current_site), db: Session = Depends(get_db),
                      .execution_options(populate_existing=True))
     if site is None:
         raise HTTPException(401, "invalid api key")
-    site.last_heartbeat = datetime.now(timezone.utc)
+    # Recheck revocation after taking the site lock, in the same order as revoke_key.
+    stamp = datetime.now(timezone.utc)
+    authenticated = db.scalar(update(ApiKey).where(
+        ApiKey.id == db.info.get("sensor_key_id"), ApiKey.site_id == site.id, ApiKey.revoked.is_(False)
+    ).values(last_heartbeat=stamp).returning(ApiKey.id))
+    if authenticated is None:
+        raise HTTPException(401, "invalid api key")
+    site.last_heartbeat = stamp
     result = {"ok": True}
     if int(overflow) or int(unconfirmed):
         # Repeated reports can follow a lost HTTP response. Never sum them.

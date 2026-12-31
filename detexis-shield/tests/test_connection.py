@@ -111,3 +111,67 @@ def test_connection_baseline_requires_seven_matching_hours_from_its_own_site():
             db.add(HourBucket(site_id=a, hour=missing, count=200))
             db.commit()
         assert owner.get(path).json()["current_hour_baseline"] == {"observed_days": 7, "ready": True}
+
+
+def test_authenticated_key_heartbeat_rotation_and_isolation():
+    with TestClient(app, base_url="https://testserver") as owner, TestClient(app, base_url="https://testserver") as other:
+        headers = register(owner, "rotation-owner")
+        foreign_headers = register(other, "rotation-other")
+        site = owner.post("/app/api/sites", headers=headers, json={"domain":"rotation.example"}).json()
+        path = f"/app/api/sites/{site['id']}/keys"
+        original = owner.get(path).json()[0]
+        old = {"X-API-Key": site["api_key"]}
+        assert original["last_heartbeat"] is None
+        assert owner.post("/v1/heartbeat", headers=old).status_code == 200
+        replacement = owner.post(path, headers=headers).json()
+        new = {"X-API-Key": replacement["api_key"]}
+        assert owner.get("/v1/config", headers=new).status_code == 200
+        listing = owner.get(path)
+        assert listing.headers["cache-control"] == "no-store"
+        assert site["api_key"] not in listing.text and replacement["api_key"] not in listing.text
+        assert all("key_hash" not in key for key in listing.json())
+        assert other.get(path).status_code == 404
+        assert other.post(f"{path}/{original['id']}/revoke", headers=foreign_headers).status_code == 404
+        current, previous = listing.json()
+        assert current["id"] == replacement["id"] and current["last_heartbeat"] is None
+        assert not current["recent_heartbeat"] and previous["recent_heartbeat"]
+        with SessionLocal() as db:
+            db.get(ApiKey, original["id"]).last_heartbeat = datetime.now(timezone.utc) - timedelta(minutes=4)
+            db.commit()
+        assert owner.post("/v1/heartbeat", headers=new, json={"key_id": original["id"]}).status_code == 200
+        current, previous = owner.get(path).json()
+        assert current["recent_heartbeat"] and not previous["recent_heartbeat"]
+        assert previous["last_heartbeat"] != current["last_heartbeat"]
+        assert owner.post(f"{path}/{original['id']}/revoke", headers=headers).status_code == 204
+        assert owner.post("/v1/heartbeat", headers=old).status_code == 401
+        assert owner.post("/v1/events", headers=old, json={"events":[event()]}).status_code == 401
+        assert owner.post("/v1/events", headers=new, json={"events":[event()]}).status_code == 202
+        current, previous = owner.get(path).json()
+        assert previous["revoked"] and current["recent_heartbeat"]
+
+
+def test_revocation_between_authentication_and_heartbeat_rejects_stale_key():
+    from fastapi import Depends, Header
+    from app.db import get_db
+    from app.auth import current_site
+    from test_smoke import make_site
+    site_id, key = make_site("heartbeat-race.example")
+
+    def revoke_during_request(x_api_key: str = Header(), db=Depends(get_db)):
+        site = current_site(x_api_key, db)
+        with SessionLocal() as concurrent:
+            row = concurrent.scalar(select(ApiKey).where(ApiKey.site_id == site_id))
+            row.revoked = True
+            concurrent.commit()
+        return site
+
+    app.dependency_overrides[current_site] = revoke_during_request
+    try:
+        with TestClient(app, base_url="https://testserver") as client:
+            response = client.post("/v1/heartbeat", headers={"X-API-Key":key})
+            assert response.status_code == 401
+        with SessionLocal() as db:
+            assert db.get(Site, site_id).last_heartbeat is None
+            assert db.scalar(select(ApiKey).where(ApiKey.site_id == site_id)).last_heartbeat is None
+    finally:
+        app.dependency_overrides.pop(current_site, None)

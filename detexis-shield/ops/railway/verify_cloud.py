@@ -25,7 +25,7 @@ def main():
             cipher.seek(0)
             with path.open("xb") as plain:
                 pyrage.decrypt_io(cipher, plain, [identity])
-        result = verify_backup(path, expected_revision="0013")
+        result = verify_backup(path, expected_revision=config.get("expected_revision", "0014"))
         result.pop("sha256")
         print(json.dumps(dict(result, encrypted_bytes=size, created=latest["LastModified"].isoformat())))
 

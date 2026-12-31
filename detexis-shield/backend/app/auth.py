@@ -31,6 +31,8 @@ def current_site(x_api_key: str | None = Header(None), db: Session = Depends(get
     site = db.get(Site, row.site_id)
     if not site:
         raise HTTPException(401, "invalid api key")
+    # The request-scoped session carries only the authenticated row ID.
+    db.info["sensor_key_id"] = row.id
     return site
 
 

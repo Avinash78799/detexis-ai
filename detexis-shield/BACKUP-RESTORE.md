@@ -280,3 +280,17 @@ one transaction with `pg_restore --exit-on-error --single-transaction`. The
 restored database reported Alembic revision `0011` and zero unvalidated
 constraints. The temporary database was removed after verification. This drill
 covered a same-computer backup. Off-device recovery remains open.
+
+## Key heartbeat migration
+
+Migration 0014 adds a nullable last_heartbeat timestamp to api_keys. It does
+not backfill website heartbeats. Older snapshots must be migrated with
+Alembic before running this release against a restored database. The cloud
+restore checker expects 0014 by default. If checking the final pre-upgrade
+snapshot, explicitly supply -ExpectedRevision 0013. Check the actual
+migration reported by the drill. A backup created earlier on the upgrade
+day may predate this change until the next scheduled snapshot.
+
+After restoring, review key prefixes and revoke any credentials retired
+after the snapshot. Confirm a new heartbeat on the intended key and check
+processing on each application instance before relying on monitoring.

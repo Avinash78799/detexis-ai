@@ -24,6 +24,9 @@ ADDED_INDEXES = {
 SCHEMA_CHECK = """
 SELECT json_build_object(
     'revision', (SELECT version_num FROM alembic_version),
+    'key_heartbeat', EXISTS (SELECT 1 FROM information_schema.columns
+        WHERE table_schema='public' AND table_name='api_keys' AND column_name='last_heartbeat'
+        AND data_type='timestamp with time zone' AND is_nullable='YES'),
     'browser_sessions', (SELECT count(*) FROM public.browser_sessions),
     'tables', (SELECT json_agg(tablename ORDER BY tablename) FROM pg_tables WHERE schemaname = 'public'),
     'indexes', (SELECT json_agg(indexname ORDER BY indexname) FROM pg_indexes WHERE schemaname = 'public'),
@@ -65,6 +68,8 @@ def check_schema(schema, expected_revision):
     required_indexes = set().union(*(names for version, names in ADDED_INDEXES.items() if version_number >= version))
     missing_tables = required_tables - set(schema["tables"] or ())
     missing_indexes = required_indexes - set(schema["indexes"] or ())
+    if version_number >= 14 and schema.get("key_heartbeat") is not True:
+        raise RuntimeError("Archive is missing api_keys.last_heartbeat or has an incompatible column")
     if missing_tables or missing_indexes:
         names = ", ".join(sorted(missing_tables | missing_indexes))
         raise RuntimeError(f"Archive migration {revision} is missing required schema objects: {names}")

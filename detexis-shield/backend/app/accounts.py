@@ -479,8 +479,18 @@ def connection_status(site_id: str, user=Depends(owner), db=Depends(get_db)):
 @router.get("/sites/{site_id}/keys")
 def list_keys(site_id: str, user=Depends(owner), db=Depends(get_db)):
     owned_site(db, user, site_id, lock=False)
-    return [{"id": key.id, "prefix": key.prefix, "revoked": key.revoked} for key in
-            db.scalars(select(ApiKey).where(ApiKey.site_id == site_id).order_by(ApiKey.revoked, ApiKey.id.desc()).limit(50))]
+    from .worker import utc
+    now = datetime.now(timezone.utc)
+    keys = db.scalars(select(ApiKey).where(ApiKey.site_id == site_id)
+                      .order_by(ApiKey.revoked, ApiKey.id.desc()).limit(50))
+    result = []
+    for key in keys:
+        last = utc(key.last_heartbeat) if key.last_heartbeat else None
+        recent = last is not None and 0 <= (now - last).total_seconds() <= 180
+        result.append({"id": key.id, "prefix": key.prefix, "revoked": key.revoked,
+                       "created_at": utc(key.created_at), "last_heartbeat": last,
+                       "recent_heartbeat": recent and not key.revoked})
+    return result
 
 
 @router.post("/sites/{site_id}/keys", status_code=201)

@@ -185,3 +185,10 @@ body:has(.account-shell:not(.signed-in)) .global-nav { display: none }
 .site-card .proof-replace:not([hidden]) { display:flex; gap:10px; align-items:center; margin-block:12px;
   padding:12px; border-radius:10px; color:#79471a; background:#fff5e8; font-size:14px; cursor:pointer }
 .site-card .proof-replace input { flex:none; width:19px; height:19px; min-height:0; margin:0; accent-color:var(--purple) }
+
+.sensor-key-row { display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; padding:16px 0;
+  border-top:1px solid var(--line); color:var(--muted); font-size:14px; overflow-wrap:anywhere }
+.sensor-key-row strong { color:var(--ink); font:600 14px/1.5 Consolas, monospace }
+.sensor-key-row .key-recent { padding:5px 9px; border-radius:9px; background:#ddf6ed; color:#135142; font-weight:600 }
+.site-card .sensor-key-row button { margin:0 0 0 auto }
+@media (max-width:600px) { .site-card .sensor-key-row button { margin-left:0 } }

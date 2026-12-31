@@ -81,6 +81,9 @@ def test_schema_requires_objects_from_the_archive_revision():
     schema["tables"].append("redeemed_invites")
     schema["indexes"].append("ix_redeemed_invites_expires_at")
     tool.check_schema(schema, "0013")
+    with pytest.raises(RuntimeError, match="api_keys.last_heartbeat"):
+        tool.check_schema({**schema, "revision": "0014"}, "0014")
+    tool.check_schema({**schema, "revision": "0014", "key_heartbeat": True}, "0014")
     schema["invalid_indexes"] = 1
     with pytest.raises(RuntimeError, match="invalid indexes"):
         tool.check_schema(schema, "0013")

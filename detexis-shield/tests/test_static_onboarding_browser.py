@@ -9,10 +9,11 @@ from app.main import app
 from test_accounts import register
 
 
-def test_mobile_static_onboarding(monkeypatch):
+@pytest.fixture
+def workspace_page(request):
     playwright = pytest.importorskip("playwright.sync_api")
     with TestClient(app, base_url="https://testserver") as client, playwright.sync_playwright() as pw:
-        register(client, "static-browser-owner")
+        register(client, request.node.name)
 
         def handle(route):
             req = route.request
@@ -30,27 +31,63 @@ def test_mobile_static_onboarding(monkeypatch):
         page.route("**/*", handle)
         page.set_default_timeout(8000)
         page.goto("https://testserver/app")
-        page.locator("#site-form input[name=domain]").fill("https://tour.netlify.app/trip?ignored=yes")
-        page.select_option("#site-form select", value="scan")
-        # The first click also blurs the hostname. Feedback must not move the submit button.
-        page.locator("#site-form button").click()
-        generate = page.get_by_role("button", name="Generate new proof for tour.netlify.app")
-        generate.click()
-        link = page.get_by_role("link", name="Download .well-known folder (ZIP) for tour.netlify.app")
-        with page.expect_download() as info:
-            link.click()
-        with ZipFile(info.value.path()) as bundle:
-            assert bundle.namelist() == [".well-known/detexis-shield.txt"]
-            token = bundle.read(bundle.namelist()[0]).decode().strip()
-            assert token.startswith("dxs-verification=")
-        assert page.locator("#installation-list").inner_text() == ""
-        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-        assert page.locator("pre[aria-label^='Ownership proof']").evaluate("e => e.scrollWidth <= e.clientWidth")
-        page.reload()
-        page.get_by_role("button", name="Verify domain & scan for tour.netlify.app").click()
-        assert generate.is_disabled()
-        monkeypatch.setattr("app.scan_api.txt", lambda name: [token] if name == "_detexis.tour.netlify.app" else [])
-        monkeypatch.setattr("app.scan_api.verify_http", lambda *args: pytest.fail("Unexpected HTTPS check"))
-        page.get_by_role("button", name="Confirm published proof for tour.netlify.app").click()
-        page.get_by_role("button", name="Run security scan for tour.netlify.app").wait_for()
-        browser.close()
+        try:
+            yield client, page
+        finally:
+            browser.close()
+
+
+def test_mobile_static_onboarding(monkeypatch, workspace_page):
+    _, page = workspace_page
+    page.locator("#site-form input[name=domain]").fill("https://tour.netlify.app/trip?ignored=yes")
+    page.select_option("#site-form select", value="scan")
+    # The first click also blurs the hostname. Feedback must not move the submit button.
+    page.locator("#site-form button").click()
+    generate = page.get_by_role("button", name="Generate new proof for tour.netlify.app")
+    generate.click()
+    link = page.get_by_role("link", name="Download .well-known folder (ZIP) for tour.netlify.app")
+    with page.expect_download() as info:
+        link.click()
+    with ZipFile(info.value.path()) as bundle:
+        assert bundle.namelist() == [".well-known/detexis-shield.txt"]
+        token = bundle.read(bundle.namelist()[0]).decode().strip()
+        assert token.startswith("dxs-verification=")
+    assert page.locator("#installation-list").inner_text() == ""
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert page.locator("pre[aria-label^='Ownership proof']").evaluate("e => e.scrollWidth <= e.clientWidth")
+    page.reload()
+    page.get_by_role("button", name="Verify domain & scan for tour.netlify.app").click()
+    assert generate.is_disabled()
+    monkeypatch.setattr("app.scan_api.txt", lambda name: [token] if name == "_detexis.tour.netlify.app" else [])
+    monkeypatch.setattr("app.scan_api.verify_http", lambda *args: pytest.fail("Unexpected HTTPS check"))
+    page.get_by_role("button", name="Confirm published proof for tour.netlify.app").click()
+    page.get_by_role("button", name="Run security scan for tour.netlify.app").wait_for()
+
+
+def test_mobile_sensor_rotation(workspace_page):
+    client, page = workspace_page
+    page.locator("#site-form input[name=domain]").fill("sensor.example")
+    page.select_option("#site-form select", value="sensor")
+    page.locator("#site-form button").click()
+    initial = page.locator("#installation-list pre").inner_text().splitlines()
+    key = initial[1].split("=", 1)[1]
+    assert client.post("/v1/heartbeat", headers={"X-API-Key": key}).status_code == 200
+    manage = page.get_by_role("button", name="Manage sensor keys for sensor.example")
+    manage.click()
+    page.locator(".key-recent").wait_for()
+    page.get_by_role("button", name="Create replacement key for sensor.example").click()
+    new_key = page.locator("#issued-keys-list pre").inner_text().splitlines()[-1]
+    assert key != new_key
+    manage.click()
+    page.get_by_text("No heartbeat recorded", exact=False).wait_for()
+    assert client.post("/v1/heartbeat", headers={"X-API-Key": new_key}).status_code == 200
+    manage.click()
+    page.locator(".key-recent").nth(1).wait_for()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.once("dialog", lambda dialog: dialog.accept())
+    page.locator(".sensor-key-row").filter(has_text=key.split("_")[1]).get_by_role("button").click()
+    page.locator("#installation-list pre").wait_for(state="detached")
+    assert client.post("/v1/heartbeat", headers={"X-API-Key": key}).status_code == 401
+    page.locator("#issued-keys-list button").click()
+    assert not page.locator("#issued-keys-list pre").count()
+    assert client.post("/v1/heartbeat", headers={"X-API-Key": new_key}).status_code == 200

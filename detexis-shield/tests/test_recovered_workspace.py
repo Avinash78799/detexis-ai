@@ -86,13 +86,13 @@ def test_scheduled_backup_after_real_upgrade(tmp_path, monkeypatch):
     image = os.environ.get("SHIELD_RECOVERY_POSTGRES", "postgres:16-alpine")
     with database(image, monkeypatch) as (container, url):
         monkeypatch.setattr(beta_ops, "compose", fixture_commands(container))
-        for revision in ("0012", "0013"):
+        for revision in ("0012", "0013", "0014"):
             subprocess.run([sys.executable, "-m", "alembic", "-c", "backend/alembic.ini", "upgrade", revision],
                            env={**os.environ, "DATABASE_URL": url}, check=True, capture_output=True, timeout=60)
             result = beta_ops.scheduled_backup(tmp_path)
             assert result["created"] and result["restored"] and result["expired"] == 0
         receipts = [json.loads(p.read_text()) for p in tmp_path.glob("*.verified.json")]
-        assert sorted(r["migration"] for r in receipts) == ["0012", "0013"]
+        assert sorted(r["migration"] for r in receipts) == ["0012", "0013", "0014"]
         assert all((tmp_path / r["scheduled_archive"]).is_file() for r in receipts)
         assert not beta_ops.scheduled_backup(tmp_path)["created"]
 
@@ -117,11 +117,14 @@ def enroll(client, name, secret):
     settings = {"daily_scans": name == "first", "dkim_selectors": [name]}
     assert client.post(path + "/scan-settings", headers=headers, json=settings).status_code == 200
     active = {"X-API-Key": site.json()["api_key"]}
+    assert client.post("/v1/heartbeat", headers=active).status_code == 200
+    stamp = client.get(path + "/keys").json()[0]["last_heartbeat"]
+    assert stamp is not None
     event = {"event_id": str(uuid4()), "ts": datetime.now(timezone.utc).isoformat(),
              "ip_hash": "a" * 64, "method": "GET", "path": "/hello", "status": 200, "latency_ms": 1}
     assert client.post("/v1/events", headers=active, json={"events": [event]}).json()["accepted"] == 1
     return dict(credentials=credentials, invitation=invitation, recovery=registration.json()["recovery_code"],
-                cookie=client.cookies[COOKIE], site=site_id, active=active, event=event,
+                cookie=client.cookies[COOKIE], site=site_id, active=active, event=event, stamp=stamp,
                 revoked={"X-API-Key": key["api_key"]}, settings=settings)
 
 
@@ -137,6 +140,8 @@ def check_restored_owner(client, owner, other):
     assert all(site[k] == v for k, v in owner["settings"].items())
     assert client.get(f"/app/api/sites/{other['site']}/keys").status_code == 404
     assert client.get(f"/app/sites/{other['site']}").status_code == 404
+    keys = client.get(f"/app/api/sites/{owner['site']}/keys").json()
+    assert keys[0]["last_heartbeat"] == owner["stamp"] and keys[1]["last_heartbeat"] is None
     assert client.get("/v1/config", headers=owner["revoked"]).status_code == 401
     assert client.get("/v1/config", headers=owner["active"]).json()["site_id"] == owner["site"]
     retry = client.post("/v1/events", headers=owner["active"], json={"events": [owner["event"]]})
