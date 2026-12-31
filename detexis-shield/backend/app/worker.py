@@ -24,14 +24,15 @@ redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', ARGV[1] - 60)
 redis.call('EXPIRE', KEYS[1], 120)
 return redis.call('ZCOUNT', KEYS[1], ARGV[1] - 60, ARGV[1])
 """
-# A bounded set per fixed UTC minute makes retries idempotent across worker batches.
+# Keep the first observation of each of the earliest distinct routes. A delayed
+# event may complete a burst, but cannot move its evidence ahead of route 40.
 MISSING_WINDOW = """
-local count = redis.call('SCARD', KEYS[1])
-if count < tonumber(ARGV[2]) then
-    count = count + redis.call('SADD', KEYS[1], ARGV[1])
-    redis.call('EXPIRE', KEYS[1], 120)
-end
-return count
+local limit = tonumber(ARGV[2])
+redis.call('ZADD', KEYS[1], 'LT', ARGV[3], ARGV[1])
+redis.call('ZREMRANGEBYRANK', KEYS[1], limit, -1)
+redis.call('EXPIRE', KEYS[1], 120)
+local last = redis.call('ZRANGE', KEYS[1], limit - 1, limit - 1, 'WITHSCORES')
+return {redis.call('ZCARD', KEYS[1]), last[2] or '0'}
 """
 SEVERITY = {"low": 0, "medium": 1, "high": 2, "critical": 3}
 RECON_RULES = {"path_enumeration", "sensitive_path", "scanner_ua", "honeytoken"}
@@ -137,7 +138,8 @@ def process_batch(site_id, event_ids, redis=None):
             if route is not None:
                 minute = int(stamp.timestamp()) // 60
                 digest = blake2b(route.encode(), digest_size=16).hexdigest()
-                pipeline.eval(MISSING_WINDOW, 1, f"{key}:missing:{minute}", digest, MISSING_PATH_LIMIT)
+                pipeline.eval(MISSING_WINDOW, 1, f"{key}:missing-v2:{minute}", digest,
+                              MISSING_PATH_LIMIT, stamp.timestamp())
             if login:
                 pipeline.eval(WINDOW, 1, key + ":login", stamp.timestamp(), event.event_id)
         counts = iter(pipeline.execute())
@@ -157,7 +159,7 @@ def process_batch(site_id, event_ids, redis=None):
             stamp = utc(event.received_at)
             count = next(counts)
             submissions = next(counts) if submission else 0
-            missing_count = next(counts) if missing else 0
+            missing_count, burst_time = next(counts) if missing else (0, 0)
             failed = next(counts) if login else 0
             settings = site.settings or {}
             notes = []
@@ -226,8 +228,16 @@ def process_batch(site_id, event_ids, redis=None):
                 # Earliest recon and latest exploit are enough to prove that
                 # some recon strictly preceded an exploit within this group.
                 first_recon, last_exploit = incident.first_recon_at, incident.last_exploit_at
-                if current & RECON_RULES and (first_recon is None or stamp < utc(first_recon)):
-                    first_recon = incident.first_recon_at = stamp
+                evidence_end = stamp
+                recon = current & RECON_RULES
+                if recon:
+                    evidence_at = stamp
+                    if "path_enumeration" in recon:
+                        burst_at = datetime.fromtimestamp(float(burst_time), timezone.utc)
+                        evidence_end = max(stamp, burst_at)
+                        evidence_at = burst_at if len(recon) == 1 else min(stamp, burst_at)
+                    if first_recon is None or evidence_at < utc(first_recon):
+                        incident.first_recon_at = first_recon = evidence_at
                 if current & EXPLOIT_RULES and (last_exploit is None or stamp > utc(last_exploit)):
                     last_exploit = incident.last_exploit_at = stamp
                 if first_recon is not None and last_exploit is not None and utc(first_recon) < utc(last_exploit):
@@ -239,7 +249,7 @@ def process_batch(site_id, event_ids, redis=None):
                 incident.rules = sorted(existing | current)
                 incident.correlations = sorted(correlations)
                 incident.first_seen = min(utc(incident.first_seen), stamp)
-                incident.last_seen = max(utc(incident.last_seen), stamp)
+                incident.last_seen = max(utc(incident.last_seen), evidence_end)
                 incident.event_count += 1
                 # Validated model alerts and enumeration bursts also notify at medium severity.
                 notify = SEVERITY[incident.severity] >= 2 or bool({"auth_post_burst", "path_enumeration", "ml_request"} & current)
