@@ -1,0 +1,56 @@
+{
+  "alert_eligible": false,
+  "exploratory": true,
+  "shop_unreviewed": 159085,
+  "threshold": 0.7000268697738647,
+  "counts": {
+    "fit": 946319,
+    "calibration": 638437,
+    "later": 1154193,
+    "external": 9282184
+  },
+  "later": {
+    "requests": {
+      "normal": {
+        "requests": 479349,
+        "hits": 2,
+        "minutes": 54625,
+        "minutes_hit": 1
+      },
+      "attack": {
+        "requests": 674844,
+        "hits": 674629,
+        "minutes": 54,
+        "minutes_hit": 50
+      }
+    },
+    "recall": 0.999681407851296,
+    "fpr": 4.1723253829673165e-06,
+    "fpr_upper_95": 1.521422488577175e-05,
+    "normal_sessions": 6270,
+    "flagged_sessions": 1,
+    "session_upper_95": 0.000902927284720825
+  },
+  "external": {
+    "requests": {
+      "normal": {
+        "requests": 9279228,
+        "hits": 39837,
+        "minutes": 690221,
+        "minutes_hit": 2033
+      },
+      "attack": {
+        "requests": 2956,
+        "hits": 298,
+        "minutes": 1488,
+        "minutes_hit": 12
+      }
+    },
+    "recall": 0.10081190798376184,
+    "fpr": 0.004293137317026805,
+    "fpr_upper_95": 0.004335410388703061,
+    "normal_sessions": null,
+    "flagged_sessions": null,
+    "session_upper_95": null
+  }
+}

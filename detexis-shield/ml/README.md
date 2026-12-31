@@ -1,5 +1,6 @@
 # ML evaluation before deployment
 
+The [sequence experiment](QUALITY-V16.md) tests recent activity on two logs.
 See the [v15 offline validation report](QUALITY-V15.md) for new heldout data,
 false positives, limitations and reproducible candidate tests.
 
