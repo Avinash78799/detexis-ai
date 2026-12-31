@@ -4,9 +4,9 @@ import re
 from dataclasses import asdict, dataclass
 from urllib.parse import parse_qsl, unquote, urlsplit
 
-RULESET_VERSION = 11
-RULESET_RELEASE = "2026.12.30.2"
-RULESET_DATE = "2026-12-30"
+RULESET_VERSION = 12
+RULESET_RELEASE = "2026.12.31.1"
+RULESET_DATE = "2026-12-31"
 MAX_PATH = 2048
 MAX_QUERY = 2048
 MAX_FIELDS = 50
@@ -38,6 +38,8 @@ RULES = {
     "auth_post_burst": ("medium", "CWE-307", "A07:2025", "Rapid login or XML-RPC submissions. Verify automation and shared clients. Authentication outcomes are unknown."),
     "form_execution_signal": ("high", "CWE-78", "A05:2025", "Sensor reported execution syntax in a form. Verify locally before taking action."),
     "form_private_url": ("high", "CWE-918", "A01:2025", "Sensor reported a sensitive local destination in a form. Check whether the handler fetches it."),
+    "forwarded_execution": ("high", "CWE-78", "A05:2025", "The sensor saw execution syntax in X-Forwarded-For. Check proxy handling and server logs. Execution is unconfirmed."),
+    "forwarded_private_url": ("high", "CWE-918", "A01:2025", "The sensor saw a sensitive URL where a forwarded address was expected. Verify whether your application fetches it."),
     "code_execution_probe": ("high", "CWE-94", "A05:2025", "Server-side execution syntax in request. Execution is unconfirmed."),
     "login_brute_force": ("high", "CWE-307", "A07:2025", "Repeated failed logins from the same daily IP hash"),
     "honeytoken": ("high", "CWE-200", "A02:2025", "Configured canary path accessed; verify scanner context"),
@@ -293,7 +295,7 @@ def analytics_reference(method, path, pairs, query):
 
 
 def evaluate(path, query="", ua="", status=200, *, honeytokens=(), failed_logins=0, notes=None,
-             analytics_only=None, form_private=False,
+             analytics_only=None, form_private=False, forwarded_flags=(),
              method="GET", form_signal=False, submissions=0, missing_count=0, request_count=0, login_threshold=10, flood_threshold=300):
     path = path[:MAX_PATH]
     pairs = parse_qsl("&".join(query[:MAX_QUERY].split("&", MAX_FIELDS)[:MAX_FIELDS]), keep_blank_values=True)
@@ -314,6 +316,10 @@ def evaluate(path, query="", ua="", status=200, *, honeytokens=(), failed_logins
         hits.append("form_execution_signal")
     if form_private is True and method in {"POST", "PUT", "PATCH"}:
         hits.append("form_private_url")
+    if "forwarded_execution_syntax" in forwarded_flags:
+        hits.append("forwarded_execution")
+    if "forwarded_private_destination" in forwarded_flags:
+        hits.append("forwarded_private_url")
     route = submission_route(method, path)
     if route and submissions >= max(30 if route == "login" else 60, login_threshold):
         hits.append("auth_post_burst")

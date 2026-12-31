@@ -35,7 +35,9 @@ return count
 """
 SEVERITY = {"low": 0, "medium": 1, "high": 2, "critical": 3}
 RECON_RULES = {"path_enumeration", "sensitive_path", "scanner_ua", "honeytoken"}
-EXPLOIT_RULES = {"form_execution_signal", "code_execution_probe", "sqli_boolean", "sqli_union", "sqli_time", "xss", "command_injection"}
+EXPLOIT_RULES = {"form_execution_signal", "code_execution_probe", "sqli_boolean", "sqli_union", "sqli_time",
+                 "xss", "command_injection", "forwarded_execution", "forwarded_private_url",
+                 "ssrf_params", "form_private_url"}
 EVENT_QUEUE_HIGH_WATER = 256
 EVENT_JOB = "app.worker.process_batch"
 
@@ -163,6 +165,7 @@ def process_batch(site_id, event_ids, redis=None):
                 analytics_only=settings.get("analytics_only"),
                 form_signal="form_execution_syntax" in (event.flags or []),
                 form_private="form_private_destination" in (event.flags or []),
+                forwarded_flags=event.flags or (),
                 method=event.method, submissions=submissions, honeytokens=site.honeytokens,
                 request_count=count, failed_logins=failed, missing_count=missing_count,
                 login_threshold=max(3, int(settings.get("login_threshold", 10))),

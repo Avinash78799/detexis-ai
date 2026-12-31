@@ -7,12 +7,21 @@ import pyarrow.parquet as pq
 from replay_classifier import LINE
 
 
-def load_requests(file, *, both=False):
+def load_requests(file, *, both=False, with_forwarded=False):
     for batch in pq.ParquetFile(file).iter_batches(2048):
         for row in batch.to_pylist():
             raw = base64.b64decode(row["raw_bytes_b64"])
             match = LINE.fullmatch(raw.partition(b"\n")[0].strip())
-            yield row["family"], match[1].decode(errors="replace") if match else "", observe(raw, both=both)
+            row_data = (row["family"], match[1].decode(errors="replace") if match else "", observe(raw, both=both))
+            if with_forwarded:
+                from detexis_shield.forwarded import MAX_FIELDS, inspect_forwarded
+                headers = raw.replace(b"\r\n", b"\n").partition(b"\n\n")[0].splitlines()[1:]
+                values = [line.partition(b":")[2].strip() for line in headers
+                          if line.partition(b":")[0].lower() == b"x-forwarded-for"]
+                flags = {flag for value in values[:MAX_FIELDS] for flag in inspect_forwarded(value)}
+                yield (*row_data, flags)
+            else:
+                yield row_data
 
 
 def prepare_experiment(root):

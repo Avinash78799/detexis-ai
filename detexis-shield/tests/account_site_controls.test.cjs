@@ -26,8 +26,13 @@ async function workspace(handler, attention = () => ({incidents:[], gaps:[]}),
     document:{getElementById:get, querySelector:get, createElement:()=>{
       const item = element(); created.push(item); return item;
     }},
-    location:{protocol:'https:', search:'', hash, origin:'https://localhost:8443'}, URLSearchParams,
-    FormData:class { *[Symbol.iterator]() {} },
+    location:{protocol:'https:', search:'', hash, origin:'https://localhost:8443'}, URLSearchParams, URL,
+    FormData:class {
+      constructor(form) { this.form = form; }
+      *[Symbol.iterator]() {
+        if (this.form === get('site-form')) yield ['domain', 'https://first.example/path?key=private'];
+      }
+    },
     window:{addEventListener(){}, setInterval(fn, ms) { assert.equal(ms, 60000); tick = fn; }, shieldApi:async (path,body) => {
       calls.push({path,body});
       if (path === 'session') return {csrf_token:'fixture', email:'fixture@example.test'};
@@ -358,6 +363,7 @@ test('adding a second site preserves labeled initial credentials through refresh
   const app = await workspace(() => ({domain:sites[created], api_key:'dxs_fixture_' + created++, site_salt:'fixture-salt'}));
   const form = app.get('site-form');
   await form.handlers.submit({preventDefault(){},target:form});
+  assert.equal(app.calls.find(call => call.path === 'sites' && call.body).body.domain, 'first.example');
   await form.handlers.submit({preventDefault(){},target:form});
   await app.get('refresh-sites').handlers.click();
   const rows = app.get('installation-list').children;

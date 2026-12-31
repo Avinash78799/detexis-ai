@@ -1,0 +1,15 @@
+{
+  "release_id": "2026.12.31.1",
+  "rules_version": 12,
+  "released_on": "2026-12-31",
+  "rules_source_sha256": "45d2b2c15da5166f1aebfdfdf97ae71c553cab617dcfe5778b12e76ac197e3da",
+  "changes": [
+    "Recognize local sensor flags for execution syntax and sensitive URL references in forwarded address fields.",
+    "Correlate reconnaissance followed by execution or sensitive destination indicators."
+  ],
+  "references": [
+    "tests/test_release12.py",
+    "ml/microdata-quality-v12.json",
+    "https://cwe.mitre.org/data/definitions/918.html"
+  ]
+}

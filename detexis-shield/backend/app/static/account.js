@@ -775,6 +775,35 @@ node('refresh-sites').addEventListener('click', async () => {
   try {await refreshSites();}
   finally {node('refresh-sites').disabled = false;}
 });
+function siteHostname(value) {
+  const raw = value.trim();
+  const invalid = new Error('Enter a hostname or an HTTP or HTTPS address without credentials or a custom port.');
+  if (!raw || /[\s\\\x00-\x1f]/.test(raw)) throw invalid;
+  const address = /^https?:\/\//i.test(raw) ? raw : 'https://' + raw;
+  const authority = address.slice(address.indexOf('://') + 3).split(/[/?#]/)[0];
+  if (!authority || /[@%]|:$/.test(authority)) throw invalid;
+  let url;
+  try { url = new URL(address); } catch { throw invalid; }
+  const host = url.hostname.replace(/\.$/, '');
+  if (url.username || url.password || url.port || host.length > 253 || !host.includes('.') ||
+      /^[\d.]+$/.test(host) || !host.split('.').every(label =>
+        /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))) throw invalid;
+  return host;
+}
+
+node('site-form').addEventListener('change', event => {
+  const field = event.target;
+  if (field.name !== 'domain') return;
+  try {
+    const host = siteHostname(field.value);
+    field.value = host;
+    node('site-feedback').textContent = 'Website selected · ' + host;
+  } catch (error) {
+    node('site-feedback').textContent = error.message;
+  }
+});
+node('site-form').addEventListener('reset', () => { node('site-feedback').textContent = ''; });
+
 for (const id of ['auth-form','site-form','recover-form','recovery-form','password-form']) node(id).addEventListener('submit', async event => {
   event.preventDefault(); node('message').textContent = '';
   node('auth-feedback').textContent = '';
@@ -805,6 +834,7 @@ for (const id of ['auth-form','site-form','recover-form','recovery-form','passwo
       node('message').textContent = 'Recovery code replaced. Save the new code; the previous code has expired.';
     } else {
       const creationCsrf = csrf;
+      body.domain = siteHostname(body.domain);
       const data = await api('sites', body);
       if (csrf !== creationCsrf || removedSites.has(data.id)) return;
       event.target.reset();

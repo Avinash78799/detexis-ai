@@ -78,8 +78,9 @@
 <div class="workspace-grid"><div class="workspace-main">
 <section class="account-card connect-card" id="connect"><h2>Connect a website</h2>
   <form method="post" id="site-form">
-    <label>Website hostname<input name="domain" placeholder="example.com" required maxlength="253" autocomplete="off" aria-describedby="site-domain-help"></label>
-    <p id="site-domain-help" class="subtitle">Add a site you own or have permission to monitor. Scanning requires ownership verification.</p>
+    <label>Website hostname<input name="domain" placeholder="example.com" required maxlength="2048" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="site-domain-help site-feedback"></label>
+    <p id="site-domain-help" class="subtitle">Paste a website address or enter a hostname. Only the hostname is sent. Add a site you own or have permission to monitor. Scanning requires ownership verification.</p>
+    <p id="site-feedback" role="status"></p>
     <label>Setup
       <select name="setup" aria-describedby="setup-help" required>
         {% if invite_only %}<option value="" selected disabled>Choose how to connect</option>{% endif %}

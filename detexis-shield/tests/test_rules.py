@@ -17,6 +17,10 @@ CASES = {
     "path_enumeration": ([40, 41, 90], [0, 1, 39]),
     "form_execution_signal": (["POST", "PUT", "PATCH"], ["GET", "HEAD", "OPTIONS"]),
     "form_private_url": (["POST", "PUT", "PATCH"], ["GET", "HEAD", "OPTIONS"]),
+    "forwarded_execution": ([["forwarded_execution_syntax"], ["forwarded_execution_syntax", "other"],
+                             ["other", "forwarded_execution_syntax"]], [[], ["forwarded_execution"], ["other"]]),
+    "forwarded_private_url": ([["forwarded_private_destination"], ["forwarded_private_destination", "other"],
+                               ["other", "forwarded_private_destination"]], [[], ["forwarded_private_url"], ["other"]]),
     "auth_post_burst": ([30, 31, 80], [0, 1, 29]),
     "code_execution_probe": (["phpinfo()", "<?php system(", "<?php shell_exec("],
                              ["system settings", "exec() tutorial", "PHP manual"]),
@@ -45,6 +49,8 @@ def test_each_rule_has_three_positive_and_negative_cases(rule_id, positive, inde
         kwargs.update(method=value, form_signal=True)
     elif rule_id == "form_private_url":
         kwargs.update(method=value, form_private=True)
+    elif rule_id.startswith("forwarded_"):
+        kwargs.update(forwarded_flags=value)
     elif rule_id == "auth_post_burst":
         kwargs.update(path="/wp-login.php", method="POST", submissions=value)
     elif rule_id == "request_flood":

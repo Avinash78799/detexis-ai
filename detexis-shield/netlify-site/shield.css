@@ -122,6 +122,8 @@ em{font-style:normal;background:linear-gradient(104deg,#e3d3ff,#b287ff 31%,#f0c6
 .join{padding:105px 22px 118px}
 .join .curtain{top:22%;opacity:.75;mask-image:linear-gradient(90deg,#000,transparent 38% 62%,#000)}
 .join p{margin-top:18px;max-width:47ch}
+.join .invite-address{font-size:15px;overflow-wrap:anywhere}
+.join .invite-address strong{white-space:normal;user-select:all}
 .code{margin:18px auto 0;display:block;width:fit-content;color:#e5dbff;font-size:15px}
 .foot{padding:65px 0 80px;align-items:flex-start;justify-content:space-between;gap:24px;font-size:14px;color:#c0bed0}
 .foot>div{display:grid;gap:12px}

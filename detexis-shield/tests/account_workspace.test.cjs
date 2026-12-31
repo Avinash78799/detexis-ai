@@ -20,7 +20,7 @@ function workspace({signedIn = true, sitesHandler, sessionHandler, passwordHandl
   };
   runInNewContext(readFileSync(join(__dirname, '../backend/app/static/account.js'), 'utf8'), {
     document:{getElementById:get, querySelector:get, createElement:()=>({append(){}})},
-    location:{protocol:'https:', search:'', origin:'https://localhost:8443'}, URLSearchParams,
+    location:{protocol:'https:', search:'', origin:'https://localhost:8443'}, URLSearchParams, URL,
     FormData:class { *[Symbol.iterator](){yield ['password', 'synthetic-password'];} },
     window:{addEventListener(name, fn){windowEvents[name] = fn;}, shieldApi:async (path, body, csrf) => {
       calls.push(path);
@@ -40,6 +40,22 @@ function workspace({signedIn = true, sitesHandler, sessionHandler, passwordHandl
 
 // Let the session -> workspace -> sites -> catch promise chain settle.
 const settled = () => new Promise(resolve => setImmediate(resolve));
+
+test('website setup strips private URL components locally and rejects ambiguous hosts', async () => {
+  const {get} = workspace();
+  await settled();
+  const change = get('site-form').handlers.change;
+  for (const value of ['https://EXAMPLE.com/path?key=private#here', 'example.com/test', 'example.com.']) {
+    const target = {name:'domain', value};
+    change({target});
+    assert.equal(target.value, 'example.com');
+    assert.equal(get('site-feedback').textContent, 'Website selected · example.com');
+  }
+  for (const value of ['https://a:b@example.com', 'https://example.com:3000', '127.1', 'file:///etc', 'https:///example.com', 'example.com://other', 'https://a\\b.example.com']) {
+    change({target:{name:'domain', value}});
+    assert.match(get('site-feedback').textContent, /^Enter a hostname/);
+  }
+});
 const deferred = () => {
   let resolve, reject;
   const promise = new Promise((yes, no) => {resolve = yes; reject = no;});

@@ -198,7 +198,7 @@ Use a dedicated, permissioned pilot. The ordinary dashboard installation
 does not expose event IDs. Install this version on the pilot server.
 
 ```sh
-python -m pip install "detexis-shield @ git+https://github.com/Avinash78799/detexis-ai.git@514ed02e8a61b4e1c30ed7889f65d9158bf69570#subdirectory=detexis-shield/sensor-sdk"
+python -m pip install "detexis-shield @ git+https://github.com/Avinash78799/detexis-ai.git@47248f309660d9d3128e102421a7423893ea01ae#subdirectory=detexis-shield/sensor-sdk"
 ```
 
 Add `expose_event_id=True` to the existing Shield middleware constructor.
