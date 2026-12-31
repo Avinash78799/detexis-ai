@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 
 from .form_check import FLAG, URL_FLAG, FormCheck
 from .forwarded import inspect_forwarded, MAX_FIELDS
+from .cookie_check import inspect_cookie
 from .client import ShieldClient
 from .features import MAX_PATH_STORED, extract_features
 from .redact import MAX_QUERY_INPUT, hash_ip, redact_query
@@ -35,9 +36,10 @@ class ShieldMiddleware:
     """Pure ASGI middleware for FastAPI/Starlette."""
 
     def __init__(self, app, api_url: str, api_key: str, site_salt: str, *, inspect_forms=False,
-                 expose_event_id=False, **client_kwargs):
+                 inspect_cookies=False, expose_event_id=False, **client_kwargs):
         self.app = app
         self.expose_event_id = expose_event_id is True
+        self.inspect_cookies = inspect_cookies is True
         self.inspect_forms = inspect_forms is True
         self.site_salt = site_salt
         self.client = ShieldClient(api_url, api_key, **client_kwargs)
@@ -92,10 +94,16 @@ class ShieldMiddleware:
         user_agent = b""
         forwarded = []
         remaining = MAX_FIELDS
+        cookies = 2 if self.inspect_cookies else 0
         for name, value in scope.get("headers", []):
             name = name.lower()
             if name == b"user-agent":
                 user_agent = value
+            elif name == b"cookie" and cookies:
+                cookies -= 1
+                for flag in inspect_cookie(value):
+                    if flag not in forwarded:
+                        forwarded.append(flag)
             elif name == b"x-forwarded-for" and remaining:
                 remaining -= 1
                 for flag in inspect_forwarded(value):

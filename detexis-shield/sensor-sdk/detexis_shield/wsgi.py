@@ -4,6 +4,7 @@ import time
 from .form_check import FormCheck, ObservedInput
 from .middleware import MAX_USER_AGENT, ShieldMiddleware
 from .features import MAX_PATH_STORED
+from .cookie_check import LIMIT as COOKIE_LIMIT
 from .forwarded import MAX_BYTES
 from .redact import MAX_QUERY_INPUT
 
@@ -79,6 +80,10 @@ class ShieldWSGIMiddleware(ShieldMiddleware):
                     "query_string": environ.get("QUERY_STRING", "")[:MAX_QUERY_INPUT].encode("latin-1"),
                     "headers": [(b"user-agent", environ.get("HTTP_USER_AGENT", "")[:MAX_USER_AGENT].encode("latin-1"))],
                 }
+                if self.inspect_cookies:
+                    cookie = environ.get("HTTP_COOKIE")
+                    if isinstance(cookie, str) and len(cookie) <= COOKIE_LIMIT:
+                        scope["headers"].append((b"cookie", cookie.encode("latin-1", errors="replace")))
                 forwarded = environ.get("HTTP_X_FORWARDED_FOR")
                 if isinstance(forwarded, str) and len(forwarded) <= MAX_BYTES:
                     scope["headers"].append((b"x-forwarded-for", forwarded.encode("latin-1", errors="replace")))
