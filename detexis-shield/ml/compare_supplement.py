@@ -7,7 +7,7 @@ import pyarrow.parquet as pq
 from replay_classifier import LINE
 
 
-def load_requests(file, *, both=False, with_forwarded=False):
+def load_requests(file, *, both=False, with_forwarded=False, with_cookies=False):
     for batch in pq.ParquetFile(file).iter_batches(2048):
         for row in batch.to_pylist():
             raw = base64.b64decode(row["raw_bytes_b64"])
@@ -19,6 +19,11 @@ def load_requests(file, *, both=False, with_forwarded=False):
                 values = [line.partition(b":")[2].strip() for line in headers
                           if line.partition(b":")[0].lower() == b"x-forwarded-for"]
                 flags = {flag for value in values[:MAX_FIELDS] for flag in inspect_forwarded(value)}
+                if with_cookies:
+                    from detexis_shield.cookie_check import inspect_cookie
+                    cookies = [line.partition(b":")[2].strip() for line in headers
+                               if line.partition(b":")[0].lower() == b"cookie"]
+                    flags.update(flag for value in cookies[:2] for flag in inspect_cookie(value))
                 yield (*row_data, flags)
             else:
                 yield row_data

@@ -1,0 +1,15 @@
+{
+  "release_id": "2026.12.31.2",
+  "rules_version": 13,
+  "released_on": "2026-12-31",
+  "rules_source_sha256": "87c01e1130f6a88dbd05256e31c93a02bd8112b2336568d2862efae0315f5a39",
+  "changes": [
+    "Recognize additional local URL forms and runtime calls in explicit execution fields.",
+    "Accept optional fixed local cookie signals without collecting cookie values."
+  ],
+  "references": [
+    "tests/test_release13.py",
+    "ml/microdata-quality-v13.json",
+    "https://cwe.mitre.org/data/definitions/918.html"
+  ]
+}

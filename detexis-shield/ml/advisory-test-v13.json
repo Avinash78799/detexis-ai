@@ -1,0 +1,85 @@
+{
+  "alert_eligible": false,
+  "counts": {
+    "benign": {
+      "advisory": 0,
+      "advisory_only": 0,
+      "any_url_rule": 7,
+      "scored": 72127,
+      "total": 72131
+    },
+    "ldap": {
+      "advisory": 212,
+      "advisory_only": 212,
+      "any_url_rule": 0,
+      "scored": 2475,
+      "total": 2539
+    },
+    "path_traversal": {
+      "advisory": 310,
+      "advisory_only": 186,
+      "any_url_rule": 735,
+      "scored": 2540,
+      "total": 2598
+    },
+    "polymorphic_hybrid": {
+      "advisory": 2914,
+      "advisory_only": 128,
+      "any_url_rule": 3746,
+      "scored": 17254,
+      "total": 21431
+    },
+    "rce": {
+      "advisory": 20,
+      "advisory_only": 7,
+      "any_url_rule": 484,
+      "scored": 2395,
+      "total": 3132
+    },
+    "sqli": {
+      "advisory": 110,
+      "advisory_only": 63,
+      "any_url_rule": 331,
+      "scored": 2476,
+      "total": 3428
+    },
+    "ssrf": {
+      "advisory": 6,
+      "advisory_only": 6,
+      "any_url_rule": 768,
+      "scored": 2890,
+      "total": 3126
+    },
+    "ssti": {
+      "advisory": 344,
+      "advisory_only": 318,
+      "any_url_rule": 55,
+      "scored": 2854,
+      "total": 3180
+    },
+    "upload_injection": {
+      "advisory": 3,
+      "advisory_only": 2,
+      "any_url_rule": 1,
+      "scored": 2503,
+      "total": 2567
+    },
+    "xss": {
+      "advisory": 165,
+      "advisory_only": 0,
+      "any_url_rule": 744,
+      "scored": 2752,
+      "total": 3314
+    },
+    "xxe": {
+      "advisory": 51,
+      "advisory_only": 51,
+      "any_url_rule": 0,
+      "scored": 1791,
+      "total": 2554
+    }
+  },
+  "model": "url-gbt-2",
+  "reason": "No independently reviewed application sessions",
+  "rules": "2026.12.31.2"
+}

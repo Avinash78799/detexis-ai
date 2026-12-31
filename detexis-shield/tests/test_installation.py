@@ -36,7 +36,7 @@ def test_published_installation_examples_run_and_emit_redacted_events(monkeypatc
     assert "optional connection checker" in page.text
     assert '<a href="/app/data">data handling and current retention</a>' in page.text
     assert "Default event retention is 30 days" not in page.text
-    assert "@47248f309660d9d3128e102421a7423893ea01ae#subdirectory=" in page.text
+    assert "@35115c9d1832c99fc4298377d5434e651e3ecdc3#subdirectory=" in page.text
 
     examples = Examples()
     examples.feed(page.text)
@@ -129,7 +129,7 @@ def test_download_matches_install_command_and_reviewed_sensor_sources():
     from zipfile import ZipFile
 
     page = TestClient(app).get("/app/install")
-    wheel = Path("netlify-site/downloads/detexis_shield-0.1.10-py3-none-any.whl")
+    wheel = Path("netlify-site/downloads/detexis_shield-0.1.11-py3-none-any.whl")
     sha = hashlib.sha256(wheel.read_bytes()).hexdigest()
     expected = f'https://detexis-shield.netlify.app/downloads/{wheel.name}#sha256={sha}'
     assert f'python -m pip install --upgrade "{expected}"' in page.text
@@ -149,7 +149,7 @@ def test_download_matches_install_command_and_reviewed_sensor_sources():
     assert all("expose_event_id" not in code for code in examples.snippets.values())
     with ZipFile(wheel) as archive:
         sources = {p.as_posix().split("/", 1)[1]: p for p in Path("sensor-sdk/detexis_shield").glob("*.py")}
-        info = "detexis_shield-0.1.10.dist-info/"
+        info = "detexis_shield-0.1.11.dist-info/"
         assert set(archive.namelist()) == set(sources) | {
             info + name for name in ("METADATA", "RECORD", "WHEEL", "top_level.txt")}
         assert len(archive.namelist()) == len(set(archive.namelist()))

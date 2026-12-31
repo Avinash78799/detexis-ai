@@ -1,0 +1,7 @@
+**
+!backend/
+!backend/app/
+!backend/app/malware.py
+!ops/
+!ops/railway/
+!ops/railway/file_agent.py

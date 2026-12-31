@@ -235,3 +235,15 @@ in 0.1.9 and indicates a sensitive URL in a supported field. The SDK never
 fetches submitted URLs. No form keys or values are sent. Review your
 privacy requirements before opting in. This does not inspect JSON, multipart
 uploads or unread data. A signal warrants review and cannot prove execution.
+
+## Optional cookie signals in SDK 0.1.11
+
+Set `inspect_cookies=True` on the ASGI or WSGI middleware only after
+reviewing the site's privacy policy. This is independent of `inspect_forms`.
+The sensor checks up to two Cookie headers locally, each up to 4096 bytes,
+with at most 32 pairs per header and 1024 bytes per value. It splits before
+decoding, never reconstructs sessions and sends only fixed signals
+`cookie_execution_syntax` or `cookie_private_destination`. Internal URL
+preferences and command examples may be legitimate. Inspect the handler
+before deciding whether a finding merits action. Disable by removing the
+option and restarting the app.

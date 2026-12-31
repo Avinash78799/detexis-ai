@@ -30,7 +30,7 @@ def manifest():
             "rules":[{"id":name,"severity":values[0],"cwe":values[1],"owasp":values[2],
                       "reason":values[3],"scope":("traffic_history" if name in {"auth_post_burst","login_brute_force","request_flood","path_enumeration"}
                           else "sensor_signal" if name in {"form_execution_signal", "form_private_url",
-                                                          "forwarded_execution", "forwarded_private_url"}
+                                                          "forwarded_execution", "forwarded_private_url", "cookie_execution", "cookie_private_url"}
                           else "site_configuration" if name == "honeytoken" else "single_request")}
                      for name,values in RULES.items()],
             "limitations":["Findings are review signals, not proof of exploitation.",

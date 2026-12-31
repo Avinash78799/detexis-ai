@@ -13,7 +13,7 @@ def replay(root):
     if not paths:
         raise ValueError("No MicroData files found")
     for file in paths:
-        for label, target, form, flags in load_requests(file, both=True, with_forwarded=True):
+        for label, target, form, flags in load_requests(file, both=True, with_forwarded=True, with_cookies=True):
             if label not in counts:
                 continue
             row = counts[label]
@@ -26,12 +26,20 @@ def replay(root):
                 continue
             row["scored"] += 1
             hits = {h.rule_id for h in evaluate(data["path"], data["query_redacted"], forwarded_flags=flags)}
+            cookie_exec = "cookie_execution" in hits
+            cookie_url = "cookie_private_url" in hits
+            hits -= {"cookie_execution", "cookie_private_url"}
             execution = bool(hits & {"command_injection", "code_execution_probe", "forwarded_execution"})
             destination = bool(hits & {"ssrf_params", "forwarded_private_url"})
             row["forwarded_execution"] += int("forwarded_execution" in hits)
             row["forwarded_private_url"] += int("forwarded_private_url" in hits)
             row["execution"] += int(execution)
             signal, private = form or (False, False)
+            row["execution_with_cookies"] += int(execution or cookie_exec)
+            row["private_with_cookies"] += int(destination or cookie_url)
+            row["execution_all"] += int(execution or cookie_exec or signal)
+            row["private_all"] += int(destination or cookie_url or private)
+            row["all_with_both"] += int(bool(hits) or cookie_exec or cookie_url or signal or private)
             row["eligible_forms"] += int(form is not None)
             row["execution_or_form"] += int(execution or signal)
             row["private_url_or_form"] += int(destination or private)

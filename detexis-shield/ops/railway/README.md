@@ -149,3 +149,33 @@ by UID 10001. Set SHIELD_CLOUD_HOST to the Railway web hostname without
 scheme or path. Set only the SHA-256 hex digest of the ASCII token without
 a trailing newline on Railway as SHIELD_AV_AGENT_SHA256. Leave CLAMAV_HOST
 unset on the agent and on Railway. Use a single Railway web replica.
+
+## Moving the scanner off the operator PC
+
+Use an already funded or donated, trusted Linux Docker host with at least
+4 GiB available for this stack, Docker Compose v2 and internet access.
+Confirm authorization to process user uploads on that machine first.
+This configuration creates no hosting account and opens no inbound port.
+The agent uses the existing Railway endpoint and the engine updates
+signatures over its own egress network. No production secret goes into a build.
+
+1. Copy the repository checkout to that host. Transfer the current agent
+   secret through a private channel into a file outside the checkout readable
+   by container UID 10001 only (mode 0400 on a standard rootful Linux daemon).
+   Never paste it in commands or source control. For a replacement token,
+   update the matching Railway digest during cutover.
+2. In the detexis-shield directory set
+   `export SHIELD_AGENT_FILE=/absolute/private/path/agent`. Run
+   `docker compose -f compose.remote-av.yml config -q` and
+   `docker compose -f compose.remote-av.yml up -d --build clamav`.
+   Wait for healthy status and fresh definitions. Check agent access with
+   `docker compose -f compose.remote-av.yml run --rm --no-deps --build agent test -r /run/secrets/agent`.
+3. Stop the old agent. Run `docker compose -f compose.remote-av.yml up -d agent`.
+   Check the Railway harmless-file log and scan a harmless text file through
+   the signed-in UI before switching off the PC. Only one agent should run.
+4. To roll back, stop the new agent and start the previous agent with the
+   matching token. Delete the unused host's secret and rotate the shared token
+   after migration. Rebuild regularly for security updates.
+
+The Compose definition and new agent image were tested locally. External
+hosting and cutover require a separate authorized machine.

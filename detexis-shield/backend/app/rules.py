@@ -4,8 +4,8 @@ import re
 from dataclasses import asdict, dataclass
 from urllib.parse import parse_qsl, unquote, urlsplit
 
-RULESET_VERSION = 12
-RULESET_RELEASE = "2026.12.31.1"
+RULESET_VERSION = 13
+RULESET_RELEASE = "2026.12.31.2"
 RULESET_DATE = "2026-12-31"
 MAX_PATH = 2048
 MAX_QUERY = 2048
@@ -38,6 +38,8 @@ RULES = {
     "auth_post_burst": ("medium", "CWE-307", "A07:2025", "Rapid login or XML-RPC submissions. Verify automation and shared clients. Authentication outcomes are unknown."),
     "form_execution_signal": ("high", "CWE-78", "A05:2025", "Sensor reported execution syntax in a form. Verify locally before taking action."),
     "form_private_url": ("high", "CWE-918", "A01:2025", "Sensor reported a sensitive local destination in a form. Check whether the handler fetches it."),
+    "cookie_execution": ("high", "CWE-78", "A05:2025", "Sensor reported command syntax in a cookie. Check server logs for execution evidence."),
+    "cookie_private_url": ("high", "CWE-918", "A01:2025", "Sensor reported a sensitive URL in a cookie. Check whether the application fetches it."),
     "forwarded_execution": ("high", "CWE-78", "A05:2025", "The sensor saw execution syntax in X-Forwarded-For. Check proxy handling and server logs. Execution is unconfirmed."),
     "forwarded_private_url": ("high", "CWE-918", "A01:2025", "The sensor saw a sensitive URL where a forwarded address was expected. Verify whether your application fetches it."),
     "code_execution_probe": ("high", "CWE-94", "A05:2025", "Server-side execution syntax in request. Execution is unconfirmed."),
@@ -101,13 +103,16 @@ def sql_view(value):
 
 def private_target(value):
     try:
-        parsed = urlsplit(value)
+        parsed = urlsplit("http:" + value if value.startswith("//") else value)
         if parsed.scheme.lower() not in {"http", "https"}:
             return False
         host = (parsed.hostname or "").lower().rstrip(".")
         if host == "localhost" or host.endswith((".localhost", ".internal", ".local")) or host == "metadata.google.internal":
             return True
         try:
+            # Some HTTP clients interpret a single unsigned integer as IPv4.
+            if re.fullmatch(r"(?:[1-9][0-9]{0,9}|0x[0-9a-f]{1,8})", host):
+                return not ipaddress.IPv4Address(int(host, 0)).is_global
             return not ipaddress.ip_address(host).is_global
         except ValueError:
             return False  # No outbound DNS requests are made by detection rules.
@@ -123,7 +128,7 @@ def sensitive_reference(value, *, fetch_field=False, decode=True):
     """Inspect a whole reference locally. Never resolve hosts or retrieve resources."""
     if decode and "%" in value:
         value = unquote(value)
-    if "://" not in value or any(c.isspace() for c in value):
+    if ("://" not in value and not (fetch_field and value.startswith("//"))) or any(c.isspace() for c in value):
         return False
     if LOCAL_FILE.fullmatch(value):
         return True
@@ -240,6 +245,9 @@ def execution_context(value):
         value = value.replace("/**/", " ").replace("\x00", " ")
         if SHELL_CHAIN.search(value) or COMMAND_PATTERN.search(value):
             return True
+    if value.partition("=")[0].lower() in {"cmd", "command", "exec", "shell", "payload", "code"}:
+        if RUNTIME_CALL.search(value.partition("=")[2]):
+            return True
     # A bare field name can itself contain a complete client invocation.
     # Require an explicit URL and an empty value, never join adjacent fields.
     if value.endswith("=") and CLIENT_INVOCATION.fullmatch(value):
@@ -316,6 +324,10 @@ def evaluate(path, query="", ua="", status=200, *, honeytokens=(), failed_logins
         hits.append("form_execution_signal")
     if form_private is True and method in {"POST", "PUT", "PATCH"}:
         hits.append("form_private_url")
+    if "cookie_execution_syntax" in forwarded_flags:
+        hits.append("cookie_execution")
+    if "cookie_private_destination" in forwarded_flags:
+        hits.append("cookie_private_url")
     if "forwarded_execution_syntax" in forwarded_flags:
         hits.append("forwarded_execution")
     if "forwarded_private_destination" in forwarded_flags:

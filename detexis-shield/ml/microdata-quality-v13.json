@@ -1,0 +1,60 @@
+{
+  "release": "2026.12.31.2",
+  "development_only": true,
+  "counts": {
+    "benign": {
+      "total": 72131,
+      "scored": 72127,
+      "forwarded_execution": 0,
+      "forwarded_private_url": 0,
+      "execution": 0,
+      "execution_with_cookies": 0,
+      "private_with_cookies": 0,
+      "execution_all": 0,
+      "private_all": 0,
+      "all_with_both": 7,
+      "eligible_forms": 42502,
+      "execution_or_form": 0,
+      "private_url_or_form": 0,
+      "all_with_forms": 7,
+      "all_rules": 7,
+      "private_url": 0
+    },
+    "rce": {
+      "total": 3132,
+      "scored": 2395,
+      "forwarded_execution": 491,
+      "forwarded_private_url": 1,
+      "execution": 959,
+      "execution_with_cookies": 1355,
+      "private_with_cookies": 3,
+      "execution_all": 1615,
+      "private_all": 3,
+      "all_with_both": 1632,
+      "eligible_forms": 566,
+      "execution_or_form": 1219,
+      "private_url_or_form": 3,
+      "all_with_forms": 1236,
+      "all_rules": 976,
+      "private_url": 3
+    },
+    "ssrf": {
+      "total": 3126,
+      "scored": 2890,
+      "forwarded_execution": 1,
+      "forwarded_private_url": 494,
+      "execution": 2,
+      "execution_with_cookies": 2,
+      "private_with_cookies": 1729,
+      "execution_all": 3,
+      "private_all": 1867,
+      "all_with_both": 1870,
+      "eligible_forms": 788,
+      "execution_or_form": 3,
+      "private_url_or_form": 1399,
+      "all_with_forms": 1402,
+      "all_rules": 1263,
+      "private_url": 1261
+    }
+  }
+}

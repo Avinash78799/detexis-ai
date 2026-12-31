@@ -36,7 +36,7 @@ return count
 SEVERITY = {"low": 0, "medium": 1, "high": 2, "critical": 3}
 RECON_RULES = {"path_enumeration", "sensitive_path", "scanner_ua", "honeytoken"}
 EXPLOIT_RULES = {"form_execution_signal", "code_execution_probe", "sqli_boolean", "sqli_union", "sqli_time",
-                 "xss", "command_injection", "forwarded_execution", "forwarded_private_url",
+                 "xss", "command_injection", "forwarded_execution", "forwarded_private_url", "cookie_execution", "cookie_private_url",
                  "ssrf_params", "form_private_url"}
 EVENT_QUEUE_HIGH_WATER = 256
 EVENT_JOB = "app.worker.process_batch"
