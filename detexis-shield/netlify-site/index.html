@@ -23,6 +23,7 @@
     <nav id="navigation" aria-label="Main">
       <details><summary>Platform</summary><div class="drop">
         <a href="#monitor">Request monitoring<small>Explore an example incident</small></a>
+        <a href="/file-check">File hash check<small>Check locally without an upload</small></a>
         <a href="#numbers">Performance<small>See the SDK measurements</small></a>
         <a href="#faq">Privacy and limits<small>Understand beta coverage</small></a>
       </div></details>
@@ -226,8 +227,9 @@ app.wsgi_app = ShieldWSGIMiddleware(
 </main>
 <footer><div class="frame foot">
   <div><a class="brand" href="#top" aria-label="Detexis Shield home"><img src="mark.svg" alt="" width="29" height="32">detexis<span>shield</span></a><p>Free beta · Monitor only</p></div>
-  <div><strong>Platform</strong><a href="#monitor">Incident examples</a><a href="#connect">Integrations</a><a href="#numbers">Performance</a></div>
-  <div><strong>Resources</strong><a href="https://shield-web-production-5ef01a1c.up.railway.app/app/install">SDK guide</a><a href="https://shield-web-production-5ef01a1c.up.railway.app/app/data">Data and retention</a><a href="#faq">FAQ</a></div>
+  <div><strong>Platform</strong><a href="#monitor">Incident examples</a><a href="#connect">Integrations</a><a href="/file-check">File hash check<small>Check locally without an upload</small></a>
+        <a href="#numbers">Performance</a></div>
+  <div><strong>Resources</strong><a href="/file-check">File hash check</a><a href="https://shield-web-production-5ef01a1c.up.railway.app/app/install">SDK guide</a><a href="https://shield-web-production-5ef01a1c.up.railway.app/app/data">Data and retention</a><a href="#faq">FAQ</a></div>
   <div><strong>Support</strong><a href="mailto:shield.org787@gmail.com">shield.org787@gmail.com</a><a href="https://shield-web-production-5ef01a1c.up.railway.app/app#auth">Sign in</a><a href="#top">Back to top ↑</a></div>
 </div></footer>
 <dialog id="workspace-check" aria-labelledby="check-title" aria-describedby="check-detail">

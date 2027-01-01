@@ -1,0 +1,30 @@
+* { box-sizing:border-box }
+body { background:radial-gradient(ellipse at 90% 0,#e2dbff,transparent 47%),#f6f6fb; margin:0; color:#181934; font:16px/1.55 system-ui,sans-serif }
+main,header,footer { width:min(1100px,91%); margin:auto }
+header { display:flex; align-items:center; justify-content:space-between; padding:24px 0; border-bottom:1px solid #d8d6e7; gap:12px; flex-wrap:wrap }
+header strong { font-size:21px; letter-spacing:-1px } header span,.eyebrow { color:#5838c1 }
+header small { font-weight:650; background:white; color:#14654e; padding:7px 14px; border-radius:24px }
+main { margin:clamp(30px,9vh,100px) auto; display:grid; grid-template-columns:.94fr 1.06fr; gap:6%; align-items:start }
+section { display:contents }
+section > div { min-width:0; overflow-wrap:anywhere }
+section > div:last-child { border:1px solid #e1dfee; border-radius:24px; padding:clamp(18px,4vw,38px); background:#fff; box-shadow:0 18px 50px #3028580e }
+h1 { font-size:clamp(38px,5vw,68px); letter-spacing:-.055em; line-height:1.03; margin:18px 0 26px }
+.eyebrow { font-weight:750; font-size:13px; letter-spacing:.12em; margin:0 }
+p:not(.eyebrow),footer { color:#535572 }
+label { display:grid; gap:10px; font-weight:650; margin:0 0 20px }
+input { padding:14px; border-radius:12px; border:1px solid #c4c4dc; width:100%; font:inherit; font-weight:400; min-width:0 }
+input[type=file] { background:#f7f6ff; border:1px dashed #9987d9; padding:20px 12px; font-size:14px }
+button,input::file-selector-button { border:0; border-radius:10px; padding:12px 16px; font:inherit; font-weight:650; cursor:pointer; background:#5939c9; color:white; min-height:46px }
+input::file-selector-button,button.secondary { background:#efecff; color:#43259b }
+button:disabled { opacity:.55; cursor:default }
+:is(button,input,a,summary):focus-visible { outline:3px solid #875fd8; outline-offset:3px }
+.local-actions { display:flex; gap:10px; flex-wrap:wrap }
+#local-check { flex:auto }
+#local-result { padding:18px; border-left:4px solid #5737ca; background:#f4f2ff; border-radius:12px }
+#local-result[data-alert=yes] { background:#fff0f0; border-color:#a22546; color:#8a1834 }
+code { user-select:all; overflow-wrap:anywhere }
+details { margin:20px 0 } summary,a { color:#4d31a8; cursor:pointer; font-weight:600 }
+footer { font-size:14px; padding:0 0 30px }
+pre { white-space:pre-wrap; overflow-wrap:anywhere; font-size:13px }
+@media(max-width:780px) { main { grid-template-columns:minmax(0,1fr); gap:12px; margin-block:30px } }
+@media(prefers-reduced-motion:no-preference) { button { transition:transform .15s } button:hover:enabled { transform:translateY(-2px) } }

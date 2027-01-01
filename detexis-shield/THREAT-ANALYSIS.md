@@ -133,3 +133,15 @@ does not prove inspection completeness for every archive or file format.
 
 Authenticated request/file flows and responsive layouts passed focused real-browser
 acceptance. See `ANALYSIS-UI-REVIEW.md` for exact scope and remaining checks.
+
+## Standalone browser distribution
+
+The public Netlify site serves the same checker at /file-check. Rebuild it
+after changes to the catalog, local-file.js, file-check.css or the analysis
+template. Run `python tools/build_local_check.py --offline PATH_TO_NEW_HTML`
+from detexis-shield. Commit the generated Netlify HTML and JavaScript together.
+Use the single-file copy locally in a browser with Web Crypto available.
+The catalog is bundled in both editions. File selection requires no server
+connection. The ESET source link opens an external page only if selected.
+Use `python -m pytest tests/test_standalone_check.py` with Chrome and
+Playwright installed for offline acceptance and catalog consistency checks.
