@@ -350,3 +350,34 @@ def test_owner_site_sensor_key_can_report_but_cannot_manage_the_site(monkeypatch
         assert owner.post(path + "/verify", headers=owner_headers).status_code == 200
         assert owner.post(path + "/scans", headers=owner_headers).status_code == 202
         assert owner.get(f"/app/sites/{site['id']}").status_code == 200
+
+
+def test_public_registration_ignores_legacy_secret_and_limits_creation(monkeypatch):
+    monkeypatch.setenv("SHIELD_HOSTING", "railway")
+    monkeypatch.setenv("SHIELD_REGISTRATION", "public")
+    monkeypatch.setenv("SHIELD_BETA_INVITE_SECRET", "previous-secret"*4)
+    with TestClient(app, base_url="https://testserver") as client:
+        join = client.get("/app?join=1").text
+        assert 'name="invite_code"' not in join and 'value="register"' in join
+        assert "invitation" not in join.lower() and "free beta" not in join.lower()
+        assert 'value="login"' not in join and 'autocomplete="new-password"' in join
+        assert 'value="login"' in client.get("/app").text
+        assert "invitation-only" not in client.get("/app/data").text.lower()
+        body = dict(email="public-new@example.test", password="test-only-long-password")
+        assert client.post("/app/api/register", json=body).status_code == 403
+        created = client.post("/app/api/register", json=body, headers=ORIGIN)
+        assert created.status_code == 201 and created.json()["recovery_code"]
+        for _ in range(4):
+            assert client.post("/app/api/register", json=body, headers=ORIGIN).status_code == 409
+        assert client.post("/app/api/register", json=body, headers=ORIGIN).status_code == 429
+        assert client.post("/app/api/login", json=body, headers=ORIGIN).status_code == 200
+
+
+def test_public_signup_capacity_does_not_disable_login(monkeypatch):
+    monkeypatch.setenv("SHIELD_REGISTRATION", "public")
+    with TestClient(app, base_url="https://testserver") as client:
+        register(client, "existing-public")
+        monkeypatch.setattr("app.event_budget._storage_paused", lambda db: True)
+        payload = dict(email="existing-public@example.test",password="long-enough-test-passphrase")
+        assert client.post("/app/api/register", json=payload, headers=ORIGIN).status_code == 503
+        assert client.post("/app/api/login", json=payload, headers=ORIGIN).status_code == 200

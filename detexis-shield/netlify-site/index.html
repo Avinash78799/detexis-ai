@@ -7,7 +7,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; script-src 'self'; connect-src https://shield-web-production-5ef01a1c.up.railway.app/ready; base-uri 'none'; form-action 'none'">
   <meta name="theme-color" content="#0a0920">
   <title>Detexis Shield | Website security monitoring</title>
-  <meta name="description" content="See suspicious requests, review incidents and check website settings. Free, invite-only monitoring for Python applications and verified static websites.">
+  <meta name="description" content="See suspicious requests, review incidents and check website settings. Free monitoring for Python applications and verified static websites.">
   <link rel="icon" href="mark.svg" type="image/svg+xml">
   <link rel="preload" href="dm-sans.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="shield.css">
@@ -16,7 +16,7 @@
 <body id="top">
 <a class="skip" href="#main">Skip to content</a>
 <header>
-  <div class="notice"><span>Detexis Shield is in free beta</span><a href="#join">Request access</a></div>
+  <div class="notice"><span>Free website monitoring</span><a href="https://shield-web-production-5ef01a1c.up.railway.app/app?join=1#auth">Create account</a></div>
   <div class="nav frame">
     <a class="brand" href="#top" aria-label="Detexis Shield home"><img src="mark.svg" alt="" width="29" height="32">detexis<span>shield</span></a>
     <button id="toggle" type="button" aria-controls="navigation" aria-expanded="false">Menu</button>
@@ -25,7 +25,7 @@
         <a href="#monitor">Request monitoring<small>Explore an example incident</small></a>
         <a href="/file-check">File hash check<small>Check locally without an upload</small></a>
         <a href="#numbers">Performance<small>See the SDK measurements</small></a>
-        <a href="#faq">Privacy and limits<small>Understand beta coverage</small></a>
+        <a href="#faq">Privacy and limits<small>See what Shield covers</small></a>
       </div></details>
       <details><summary>Integrations</summary><div class="drop">
         <a href="#asgi">FastAPI &amp; Starlette<small>Add ASGI middleware</small></a>
@@ -51,7 +51,7 @@
       <p class="lead">Detexis Shield turns suspicious requests into incidents you can investigate. Check your site’s security settings and get alerts without blocking visitors.</p>
       <div class="hero-actions">
         <button class="button" id="try-demo" aria-haspopup="dialog" type="button" hidden><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M4 3q0-2 2-1l12 7q2 1 0 2L6 18q-2 1-2-1Z"/></svg>Try the demo</button>
-        <a class="button" href="#monitor">Explore Shield <span aria-hidden="true">→</span></a>
+        <a class="button" href="https://shield-web-production-5ef01a1c.up.railway.app/app?join=1#auth">Create free account <span aria-hidden="true">→</span></a>
       </div>
     </div>
   </section>
@@ -211,22 +211,20 @@ app.wsgi_app = ShieldWSGIMiddleware(
     <div>
       <details><summary>Does Shield block attacks?</summary><p>No. Shield monitors and alerts. You review the evidence and decide what to change. False alarms and missed activity are possible.</p></details>
       <details><summary>Which websites can I connect?</summary><p>Use only sites you own or have permission to monitor. Continuous request monitoring needs a persistent Python 3.10+ application with outbound HTTPS. A static site can use ownership-verified configuration checks.</p></details>
-      <details><summary>What happens if Shield goes offline?</summary><p>The cloud beta can pause if it reaches its hosting limits. The sensor lets your site keep serving requests. It retries briefly and can drop events if its buffer fills. Check sensor health when the workspace returns.</p></details>
-      <details><summary>How much does the beta cost?</summary><p>It’s free by invitation. Each workspace can record up to 5,000 sensor events per UTC day. Scans have a separate limit. Check your workspace for alerts.</p></details>
-      <details><summary>What happens to my data?</summary><p>The SDK hashes IP addresses and redacts named sensitive query values before sending events. Request metadata may still contain personal information. The beta uses a seven-day telemetry window. While Shield is online, encrypted database backups run daily. The next verified backup removes copies older than seven days. <a href="https://shield-web-production-5ef01a1c.up.railway.app/app/data">Read the data notice</a> before connecting.</p></details>
+      <details><summary>What happens if Shield goes offline?</summary><p>Monitoring can pause if it reaches its hosting limits. The sensor lets your site keep serving requests. It retries briefly and can drop events if its buffer fills. Check sensor health when the workspace returns.</p></details>
+      <details><summary>How much does Shield cost?</summary><p>You can create a free account. Each workspace can record up to 5,000 sensor events per UTC day. Scans have a separate limit. Check your workspace for alerts.</p></details>
+      <details><summary>What happens to my data?</summary><p>The SDK hashes IP addresses and redacts named sensitive query values before sending events. Request metadata may still contain personal information. Shield uses a seven-day telemetry window. While Shield is online, encrypted database backups run daily. The next verified backup removes copies older than seven days. <a href="https://shield-web-production-5ef01a1c.up.railway.app/app/data">Read the data notice</a> before connecting.</p></details>
     </div>
   </section>
   <section id="join" class="join" aria-labelledby="join-title">
     <div class="curtain" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-    <h2 id="join-title">Try Shield on your website</h2>
-    <p>Request a free invitation from the email address you’ll use to sign in. Tell us whether you run a Python app or a static site. Leave out passwords, keys and visitor data.</p>
-    <a class="button" href="mailto:shield.org787@gmail.com?subject=Detexis%20Shield%20beta%20invitation">Request an invitation <span aria-hidden="true">→</span></a>
-    <p class="invite-address">No email app? Write to <strong>shield.org787@gmail.com</strong>. We review requests manually.</p>
-    <a class="code" href="https://shield-web-production-5ef01a1c.up.railway.app/app?join=1#auth">I have an invitation code</a>
+    <h2 id="join-title">Connect your website</h2>
+    <p>Create your account and save your recovery code. Add your website, then verify a static site or install the sensor on your Python server.</p>
+    <a class="button" id="create-workspace" href="https://shield-web-production-5ef01a1c.up.railway.app/app?join=1#auth">Create free account <span aria-hidden="true">→</span></a>
   </section>
 </main>
 <footer><div class="frame foot">
-  <div><a class="brand" href="#top" aria-label="Detexis Shield home"><img src="mark.svg" alt="" width="29" height="32">detexis<span>shield</span></a><p>Free beta · Monitor only</p></div>
+  <div><a class="brand" href="#top" aria-label="Detexis Shield home"><img src="mark.svg" alt="" width="29" height="32">detexis<span>shield</span></a><p>Free monitoring · Detection only</p></div>
   <div><strong>Platform</strong><a href="#monitor">Incident examples</a><a href="#connect">Integrations</a><a href="#numbers">Performance</a></div>
   <div><strong>Resources</strong><a href="/file-check">File hash check</a><a href="https://shield-web-production-5ef01a1c.up.railway.app/app/install">SDK guide</a><a href="https://shield-web-production-5ef01a1c.up.railway.app/app/data">Data and retention</a><a href="#faq">FAQ</a></div>
   <div><strong>Support</strong><a href="mailto:shield.org787@gmail.com">shield.org787@gmail.com</a><a href="https://shield-web-production-5ef01a1c.up.railway.app/app#auth">Sign in</a><a href="#top">Back to top ↑</a></div>

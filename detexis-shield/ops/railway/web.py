@@ -13,7 +13,10 @@ def validate(env):
     if (db.scheme != "postgresql+psycopg2" or db.hostname != "shield-db.railway.internal"
             or not db.password or db.path != "/detexis"):
         raise RuntimeError("Missing private Railway database")
-    if len(env.get("SHIELD_BETA_INVITE_SECRET", "")) < 32:
+    mode = env.get("SHIELD_REGISTRATION", "invite")
+    if mode not in {"public", "invite"}:
+        raise RuntimeError("Unknown registration mode")
+    if mode == "invite" and len(env.get("SHIELD_BETA_INVITE_SECRET", "")) < 32:
         raise RuntimeError("Invitation-only registration requires a secret")
     if env.get("SCANNER_SERVICE_URL") != "http://shield-scanner.railway.internal:8001":
         raise RuntimeError("Missing private scanner")
@@ -98,6 +101,8 @@ def serve():
 def main():
     validate(os.environ)
     os.environ["SHIELD_HOSTING"] = "railway"
+    if os.environ.get("SHIELD_REGISTRATION") == "public":
+        os.environ.pop("SHIELD_BETA_INVITE_SECRET", None)
     os.environ["REDIS_URL"] = "redis://127.0.0.1:6379/0"
     backup_env = {k: os.environ.pop(k) for k in list(os.environ) if k.startswith("SHIELD_BACKUP_")}
     backup_env.update(PATH=os.environ["PATH"], DATABASE_URL=os.environ["DATABASE_URL"])

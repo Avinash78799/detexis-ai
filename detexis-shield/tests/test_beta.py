@@ -16,7 +16,7 @@ def test_cloud_notice_is_distinct_from_computer_hosting(monkeypatch):
     monkeypatch.setenv("SHIELD_HOSTING", "railway")
     with TestClient(app) as client:
         page = client.get("/app").text
-        assert "Railway beta" in page and "operator’s computer" not in page
+        assert "Monitoring can pause" in page and "operator’s computer" not in page
         assert "no scheduled backup of this cloud database" in client.get("/app/data").text
         monkeypatch.delenv("SHIELD_HOSTING")
         assert "operator’s computer" in client.get("/app").text

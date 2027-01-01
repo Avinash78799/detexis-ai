@@ -39,7 +39,7 @@ def utc_stamp(value: datetime):
 
 templates.env.filters["utc_stamp"] = utc_stamp
 templates.env.globals["support_contact"] = support_contact
-templates.env.globals["public_beta"] = lambda: bool(os.getenv("SHIELD_BETA_INVITE_SECRET"))
+templates.env.globals["public_beta"] = lambda: os.getenv("SHIELD_HOSTING") == "railway" or bool(os.getenv("SHIELD_BETA_INVITE_SECRET"))
 templates.env.globals["scan_actions"] = {
     "exposed_files": "Remove the listed files from public hosting. If a file contained credentials, rotate them and review access logs.",
     "tls": "Check that your host serves a trusted certificate for this hostname and renew or replace it if needed.",

@@ -923,7 +923,7 @@ for (const id of ['auth-form','site-form','recover-form','recovery-form','passwo
   try {
     const body = Object.fromEntries(new FormData(event.target));
     if (id === 'auth-form') {
-      const action = event.submitter?.value || (body.invite_code ? 'register' : 'login');
+      const action = event.submitter?.value || event.target.dataset?.action || (body.invite_code ? 'register' : 'login');
       if (action !== 'register') delete body.invite_code;
       const session = await api(action, body);
       event.target.reset();

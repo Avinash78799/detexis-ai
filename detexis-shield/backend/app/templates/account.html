@@ -3,14 +3,14 @@
 <link rel="preload" href="/static/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
 <script src="/static/navigation.js?v={{ asset_versions['navigation.js'] }}" defer></script>
 </head>
-<body{% if invite_only %} class="beta"{% endif %}>
+<body{% if invite_only or public_signup %} class="beta"{% endif %}>
 {% set page = 'account' %}
 {% include '_navigation.html' %}
 <main id="content" class="account-shell">
   {% set contact = support_contact() %}
-  {% if invite_only %}
-  {% if contact %}<a class="invite-shortcut" href="#invitation">Request an invitation</a>{% endif %}
-  <p class="eyebrow">Free beta · Monitor only</p>
+  {% if invite_only or public_signup %}
+  {% if invite_only and contact %}<a class="invite-shortcut" href="#invitation">Request an invitation</a>{% endif %}
+  <p class="eyebrow">Free website monitoring</p>
   <h1 tabindex="-1">See what reaches<br><span>your website.</span></h1>
   <p class="subtitle">Review suspicious requests and security settings in one workspace. Shield alerts you without blocking visitors.</p>
   <div class="beta-paths">
@@ -23,7 +23,7 @@
       <p><strong>FastAPI, Starlette and Flask</strong>Install the sensor on your server to group suspicious requests into incidents and get in-app alerts.</p>
     </div>
     {% if daily_events %}<p class="beta-limit">Each workspace can record up to {{ "{:,}".format(daily_events) }} sensor events per UTC day. Domain scans use a separate limit.</p>{% endif %}
-    <p class="beta-limit">Connect only sites you own or have permission to monitor. {% if railway_beta %}This Railway beta can pause when hosting credits run out. {% if cloud_scan %}An optional cloud file scan sends your file to Threatless only with your consent. Its free quota is shared.{% elif file_agent %}File scanning depends on the operator’s computer being online.{% else %}File scanning is unavailable here.{% endif %}{% else %}This pilot runs on the operator’s computer and can go offline.{% endif %}</p>
+    <p class="beta-limit">Connect only sites you own or have permission to monitor. {% if railway_beta %}Monitoring can pause when hosting credits run out. {% if cloud_scan %}An optional cloud file scan sends your file to Threatless only with your consent. Its free quota is shared.{% elif file_agent %}File scanning depends on the operator’s computer being online.{% else %}File scanning is unavailable here.{% endif %}{% else %}This pilot runs on the operator’s computer and can go offline.{% endif %}</p>
   </div>
   {% else %}
   <p class="eyebrow">WEBSITE SECURITY</p>
@@ -33,24 +33,25 @@
   <p class="account-links"><a href="/app/install">Install a sensor</a> · <a href="/app/data">Data handling and retention</a>{% if contact %} · <a href="mailto:{{ contact }}">Contact support</a>{% endif %}</p><p id="message" role="status" aria-live="polite" aria-atomic="true"></p>
 
   <section id="auth" class="account-card" aria-labelledby="auth-title">
-    {% if invite_only %}
+    {% if invite_only or public_signup %}
     <nav class="auth-modes" aria-label="Account access">
       <a href="/app#auth" {% if not joining %}aria-current="page"{% endif %}>Sign in</a>
-      <a href="/app?join=1#auth" {% if joining %}aria-current="page"{% endif %}>Use invitation</a>
+      <a href="/app?join=1#auth" {% if joining %}aria-current="page"{% endif %}>{{ 'Use invitation' if invite_only else 'Create account' }}</a>
     </nav>
-    <h2 id="auth-title">{{ 'Join the beta' if joining else 'Welcome back' }}</h2>
-    {% if joining %}<p>Enter the address that received your invitation and choose a new password.</p>{% endif %}
+    <h2 id="auth-title">{{ 'Create your free account' if joining else 'Welcome back' }}</h2>
+    {% if joining and public_signup %}<p>Use an email you control and choose a password. Save your recovery code after signup. Email resets are unavailable.</p>
+    {% elif joining %}<p>Enter the address that received your invitation and choose a new password.</p>{% endif %}
     {% else %}<h2 id="auth-title">Get started</h2>{% endif %}
     <noscript>Enable JavaScript to access your account securely.</noscript>
     <fieldset id="auth-controls" disabled>
-    <form method="post" id="auth-form"><label>Email<input name="email" type="email" autocomplete="email" required maxlength="254"></label><label>Password<input name="password" type="password" autocomplete="{{ 'new-password' if joining else 'current-password' }}" minlength="12" maxlength="128" required aria-describedby="auth-password-help"></label><p id="auth-password-help" class="subtitle">Use at least 12 characters.</p>
+    <form method="post" id="auth-form" data-action="{{ 'register' if joining else 'login' }}"><label>Email<input name="email" type="email" autocomplete="email" required maxlength="254"></label><label>Password<input name="password" type="password" autocomplete="{{ 'new-password' if joining else 'current-password' }}" minlength="12" maxlength="128" required aria-describedby="auth-password-help"></label><p id="auth-password-help" class="subtitle">Use at least 12 characters.</p>
 
-      {% if joining %}
+      {% if joining and invite_only %}
       <label>Invitation code for new accounts<input name="invite_code" type="password" autocomplete="off" spellcheck="false" minlength="64" maxlength="64" required aria-describedby="invite-help"></label>
       <p id="invite-help" class="subtitle">Use your code once within {{ invite_hours }} hours. Already used it? Sign in or recover your account.</p>
       {% endif %}
       {% if not joining %}<button type="submit" name="action" value="login">Sign in</button>{% endif %}
-      {% if joining or not invite_only %}<button type="submit" name="action" value="register"{% if not joining %} class="secondary"{% endif %}>Create account</button>{% endif %}
+      {% if joining or (not invite_only and not public_signup) %}<button type="submit" name="action" value="register"{% if not joining %} class="secondary"{% endif %}>Create account</button>{% endif %}
     </form>
     <p id="auth-feedback" role="alert"></p>
     <details><summary>Recover your account</summary><p id="account-recovery-help">Use the offline recovery code you saved. Email delivery is not configured.</p><form method="post" id="recover-form"><label>Account email<input name="email" type="email" required autocomplete="email" maxlength="254"></label><label>Saved recovery code<input name="recovery_code" type="password" spellcheck="false" required minlength="20" maxlength="128" autocomplete="off" aria-describedby="account-recovery-help"></label><label>New password<input name="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required></label><button>Recover account</button></form></details>
@@ -82,7 +83,7 @@
     <p id="site-domain-help" class="subtitle">Paste a website address or enter a hostname. Only the hostname is sent. Add a site you own or have permission to monitor. Scanning requires ownership verification.</p>
     <label>Setup
       <select name="setup" aria-describedby="setup-help" required>
-        {% if invite_only %}<option value="" selected disabled>Choose how to connect</option>{% endif %}
+        {% if invite_only or public_signup %}<option value="" selected disabled>Choose how to connect</option>{% endif %}
         <option value="sensor">Request monitoring and domain scans</option>
         <option value="scan">Domain scans only</option>
       </select>

@@ -10,7 +10,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 
 
-def stage(dest, reviewed=None):
+def stage(dest, reviewed=None, *, public=False):
     dest = dest.resolve()
     if dest.is_relative_to(ROOT.parent) or dest.exists():
         raise ValueError("Choose a new staging directory outside the repository")
@@ -49,7 +49,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends redis-server li
 COPY --from=pgtools /usr/lib/postgresql/16/bin/pg_dump /usr/local/bin/pg_dump
 RUN pg_dump --version && pip install --only-binary=:all: --no-cache-dir boto3==1.45.8 pyrage==1.4.0
 COPY web.py backup.py /srv/
-""" + promotion + """USER 10001
+""" + ("ENV SHIELD_REGISTRATION=public\n" if public else "") + promotion + """USER 10001
 CMD ["python", "-u", "web.py"]
 """, encoding="utf-8")
     for name in ("web.py", "backup.py", "railway.json"):
@@ -62,5 +62,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("destination", type=Path)
     parser.add_argument("--reviewed", type=Path)
+    parser.add_argument("--public", action="store_true", help="Enable self-service account creation")
     args = parser.parse_args()
-    stage(args.destination, args.reviewed)
+    stage(args.destination, args.reviewed, public=args.public)

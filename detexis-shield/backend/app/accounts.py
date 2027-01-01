@@ -89,6 +89,10 @@ def same_origin(request):
         raise HTTPException(403, "Use this website over HTTPS to submit changes")
 
 
+def public_signup():
+    return os.getenv("SHIELD_REGISTRATION") == "public"
+
+
 def throttle(request, redis, *, identity=None, limit=10, namespace="account"):
     ip = identity or (request.client.host if request.client else "unknown")
     try:
@@ -142,8 +146,16 @@ def owner(request: Request, db=Depends(get_db)):
 @router.post("/register", status_code=201)
 def register(body: Registration, request: Request, response: Response, db=Depends(get_db), redis=Depends(get_redis)):
     same_origin(request)
-    throttle(request, redis)
-    secret = os.getenv("SHIELD_BETA_INVITE_SECRET", "")
+    if public_signup():
+        # Keep bursts of new registrations out of the existing sign-in budget.
+        throttle(request, redis, namespace="signup", limit=5)
+        throttle(request, redis, namespace="signup-total", identity="all", limit=20)
+        if event_budget._storage_paused(db):
+            raise HTTPException(503, "Registration temporarily paused for storage capacity. Try again later.")
+        secret = ""
+    else:
+        throttle(request, redis)
+        secret = os.getenv("SHIELD_BETA_INVITE_SECRET", "")
     if secret:
         code = body.invite_code.strip().lower()
         if not valid_invite(body.email, secret, code):
@@ -579,9 +591,10 @@ def scan_domain(site_id: str, user=Depends(owner), db=Depends(get_db), redis=Dep
 @pages.get("/app")
 def account_page(request: Request):
     from .dashboard import templates
-    invite_only = bool(os.getenv("SHIELD_BETA_INVITE_SECRET"))
+    invite_only = not public_signup() and bool(os.getenv("SHIELD_BETA_INVITE_SECRET"))
     return templates.TemplateResponse(request=request, name="account.html", context={
-        "invite_only": invite_only, "joining": invite_only and request.query_params.get("join") == "1",
+        "invite_only": invite_only, "public_signup": public_signup(),
+        "joining": (invite_only or public_signup()) and request.query_params.get("join") == "1",
         "invite_hours": INVITE_HOURS, "daily_events": event_budget.DAILY_EVENTS,
         "file_agent": bool(os.getenv("SHIELD_AV_AGENT_SHA256")),
         "cloud_scan": bool(os.getenv("SHIELD_THREATLESS_KEY", "").strip()),
@@ -602,7 +615,8 @@ def data_handling_page(request: Request, redis=Depends(get_redis)):
     from .maintenance_health import reported_retention_days
     from .malware import configured
     return templates.TemplateResponse(request=request, name="data.html",
-                                        context={"retention_days": reported_retention_days(redis),
+                                        context={"invite_only": not public_signup() and bool(os.getenv("SHIELD_BETA_INVITE_SECRET")),
+                                                 "retention_days": reported_retention_days(redis),
                                                  "cloud_backups": os.getenv("SHIELD_CLOUD_BACKUPS") == "1",
                                                  "railway_beta": os.getenv("SHIELD_HOSTING") == "railway",
                                                "file_scanning": configured()})

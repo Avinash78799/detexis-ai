@@ -115,7 +115,9 @@ def run(browser, width, screenshots=None):
             page.screenshot(path=str(screenshots / f"setup-{width}.png"))
         section.locator("summary").click()
     assert len(checks) == 2
-    page.locator(".code").click()
+    expect(page.locator('a[href="' + SERVICE + '/app?join=1#auth"]')).to_have_count(3)
+    assert "invitation" not in page.locator("body").inner_text().lower()
+    page.locator("#create-workspace").click()
     expect(page.locator("#retry")).to_be_visible()
     expect(page.locator("#direct")).to_have_attribute("href", SERVICE + "/app?join=1#auth")
     healthy = True

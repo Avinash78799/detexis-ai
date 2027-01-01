@@ -109,3 +109,14 @@ def test_background_exit_stops_api():
     server.run.side_effect = serve
     with pytest.raises(RuntimeError, match="Maintenance stopped"):
         web.run_with_maintenance(server, maintenance, ready.is_set, timeout=2)
+
+
+def test_explicit_public_railway_build(env, tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend("ops/railway")
+    from stage import stage
+    env.pop("SHIELD_BETA_INVITE_SECRET")
+    assert web.validate(dict(env, SHIELD_REGISTRATION="public")) == "8080"
+    with pytest.raises(RuntimeError):
+        web.validate(dict(env, SHIELD_REGISTRATION="typo"))
+    stage(tmp_path/"public", public=True)
+    assert "ENV SHIELD_REGISTRATION=public" in (tmp_path/"public"/"Dockerfile").read_text()

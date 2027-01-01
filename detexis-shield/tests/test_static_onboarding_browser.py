@@ -21,7 +21,7 @@ def workspace_page(request):
             if url.hostname != "testserver":
                 return route.abort()
             headers = {k: v for k, v in req.headers.items() if k in ("origin", "x-csrf-token", "content-type")}
-            response = client.request(req.method, url.path, headers=headers, content=req.post_data_buffer)
+            response = client.request(req.method, req.url, headers=headers, content=req.post_data_buffer)
             forwarded = {k: v for k, v in response.headers.items() if k in (
                 "content-type", "content-security-policy", "x-content-type-options")}
             route.fulfill(status=response.status_code, headers=forwarded, body=response.content)
@@ -136,3 +136,24 @@ def test_local_fingerprint_is_private_and_separate_from_upload(workspace_page):
     page.locator("#local-result").wait_for()
     assert "Catalog unavailable" in page.inner_text("#local-verdict")
     assert page.inner_text("#local-hash") == digest
+
+
+def test_public_create_account_from_mobile(monkeypatch, workspace_page):
+    client, page = workspace_page
+    client.cookies.clear()
+    monkeypatch.setenv("SHIELD_REGISTRATION", "public")
+    monkeypatch.setenv("SHIELD_HOSTING", "railway")
+    monkeypatch.setenv("SHIELD_BETA_INVITE_SECRET", "old"*16)
+    page.goto("https://testserver/app?join=1#auth")
+    page.locator("#auth-form input[name=email]").fill("mobile-self-service@example.test")
+    assert not page.locator("input[name=invite_code]").count()
+    page.locator("#auth-form input[name=password]").fill("test-only-public-phrase")
+    page.locator("#auth-form input[name=password]").press("Enter")
+    page.locator("#recovery-secret").wait_for()
+    assert page.inner_text("#recovery-value")
+    page.click("#dismiss-recovery-code")
+    page.fill("#site-form input[name=domain]", "personal-site.example.test")
+    page.select_option("#site-form select", "scan")
+    page.click("#site-form button")
+    page.get_by_role("button", name="Generate new proof for personal-site.example.test").wait_for()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")

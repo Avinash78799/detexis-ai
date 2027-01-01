@@ -84,13 +84,15 @@ def main():
     name = "smoke-" + uuid.uuid4().hex
     email = name + "@example.test"
     password = secrets.token_urlsafe(32)
-    code = beta_invite(email, sys.stdin.readline().strip())
+    fields = dict(email=email, password=password)
+    if "--public" not in sys.argv:
+        fields["invite_code"] = beta_invite(email, sys.stdin.readline().strip())
     with httpx.Client(base_url=URL, timeout=20, trust_env=False, headers={"Origin": URL}) as owner, \
             httpx.Client(base_url=URL, timeout=20, trust_env=False) as sensor:
         request(owner, "GET", "/ready")
         request(owner, "GET", "/app/api/sites", 401)
         response = request(owner, "POST", "/app/api/register", 201,
-                           json=dict(email=email, password=password, invite_code=code))
+                           json=fields)
         owner.headers["X-CSRF-Token"] = response.json()["csrf_token"]
         try:
             result = exercise(owner, sensor, name + ".example.test")
