@@ -91,3 +91,48 @@ def test_mobile_sensor_rotation(workspace_page):
     page.locator("#issued-keys-list button").click()
     assert not page.locator("#issued-keys-list pre").count()
     assert client.post("/v1/heartbeat", headers={"X-API-Key": new_key}).status_code == 200
+
+
+def test_local_fingerprint_is_private_and_separate_from_upload(workspace_page):
+    from hashlib import sha256
+
+    _, page = workspace_page
+    page.set_default_timeout(30000)
+    page.goto("https://testserver/app/analyze#local-file", wait_until="networkidle")
+    requests = []
+    page.on("request", lambda req: requests.append((req.method, req.url)))
+    content = b"Harmless local fixture for Shield"
+    digest = sha256(content).hexdigest()
+    sample = {"name": "private-fixture.txt", "mimeType": "text/plain", "buffer": content}
+    page.set_input_files("#local-sample", sample)
+    page.fill("#expected-hash", "invalid")
+    assert page.is_disabled("#local-check")
+    page.fill("#expected-hash", digest.upper())
+    page.click("#local-check")
+    page.locator("#local-result").wait_for()
+    assert page.inner_text("#local-hash") == digest
+    assert "No exact match" in page.inner_text("#local-verdict")
+    assert "Matches the supplied" in page.inner_text("#comparison")
+    assert "6,162" in page.inner_text("#local-status")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert not page.locator("#file-form input[type=file]").input_value()
+    page.fill("#expected-hash", "0"*64)
+    assert page.is_hidden("#local-result")
+    page.click("#local-check")
+    page.locator("#local-result").wait_for()
+    assert "differs" in page.inner_text("#comparison")
+    page.click("#local-clear")
+    assert page.is_hidden("#local-result") and page.inner_text("#local-hash") == ""
+    assert page.is_disabled("#local-check")
+    assert len(requests) == 1
+    method, url = requests[0]
+    assert method == "GET" and url.startswith("https://testserver/static/file-indicators.json?v=")
+    assert len(url.split("=")[1]) == 12
+    # A mismatched cached catalog must never produce a no-match result.
+    page.route("**/file-indicators.json*", lambda route: route.fulfill(status=200, body="{}"))
+    page.reload(wait_until="networkidle")
+    page.set_input_files("#local-sample", sample)
+    page.click("#local-check")
+    page.locator("#local-result").wait_for()
+    assert "Catalog unavailable" in page.inner_text("#local-verdict")
+    assert page.inner_text("#local-hash") == digest

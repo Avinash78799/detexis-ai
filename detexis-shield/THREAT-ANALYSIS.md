@@ -4,6 +4,33 @@ Open `/app/analyze` from the signed-in workspace. This replaces the purpose of t
 old prediction form with tools whose inputs and evidence match their claims.
 No live malware is needed to validate either tool.
 
+## Browser file check
+
+In Threat analysis, choose File hash check. The browser computes SHA-256 for
+one nonempty file up to 16 MiB using Web Crypto. Paste a publisher checksum
+from a trusted source if available. The local file picker is separate from
+the upload forms. Neither the file, its name, the computed fingerprint nor
+the comparison value is sent to the catalog server.
+
+The browser downloads the same static catalog for every input. It checks the
+asset version before comparing. A missing or mismatched catalog leaves only
+a fingerprint and optional publisher comparison. Clearing or replacing the
+file invalidates pending results.
+
+The catalog contains 6,162 distinct exact hashes from 154 published
+[ESET sample lists](https://github.com/eset/malware-ioc/tree/b32ec0c4fba9c45421d72749fe09ae8b703d318f)
+under the [included license](backend/app/static/eset-license.txt).
+This fixed snapshot cannot identify modified files, unpack archives or
+establish that a file is safe. A publisher match confirms equality to
+the value supplied, which may itself come from an untrusted source.
+
+To reproduce, run `python tools/build_file_indicators.py CACHE_DIRECTORY`
+with a new private cache outside the checkout. The builder only selects
+hash lists and their license. Review source changes, license and normalized
+output before updating the revision, checksums, source link and expected
+count together. Run the local file JavaScript tests and the browser privacy
+test before publishing.
+
 ## Request inspection
 
 `POST /app/api/analyze/request` accepts a path (2048 characters), query (1024),
