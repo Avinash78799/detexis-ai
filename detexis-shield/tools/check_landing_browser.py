@@ -14,7 +14,7 @@ def check_motion(page, width):
     page.emulate_media(reduced_motion="no-preference")
     page.evaluate("document.fonts.ready")
     page.evaluate("Promise.all(document.getAnimations().map(a => a.finished)).then(() => true)")
-    button = page.locator(".hero .button")
+    button = page.locator("#try-demo")
     before = button.bounding_box()
     idle = "() => [...document.querySelectorAll('.hero i')].every(b => !b.style.getPropertyValue('--wave'))"
     page.mouse.move(width * .155, 180)
@@ -74,6 +74,11 @@ def run(browser, width, screenshots=None):
                                "secure": True, "sameSite": "None"}])
     page.goto(LANDING)
     check_motion(page, width)
+    page.locator("#try-demo").click()
+    expect(page.locator("#demo")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(page.locator("#demo")).not_to_be_visible()
+    expect(page.locator('footer a[href="/file-check"]')).to_be_visible()
     assert not checks
     page.locator(".signin").click()
     expect(page.locator("#retry")).to_be_focused()

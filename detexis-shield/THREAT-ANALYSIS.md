@@ -145,3 +145,13 @@ The catalog is bundled in both editions. File selection requires no server
 connection. The ESET source link opens an external page only if selected.
 Use `python -m pytest tests/test_standalone_check.py` with Chrome and
 Playwright installed for offline acceptance and catalog consistency checks.
+
+## Publishing the public site
+
+Run `python tools/release_public_site.py` to stage and verify the committed
+Netlify site from HEAD. Uncommitted edits are excluded. This command checks
+the file list, contents, required entry points and wheel checksums. It does
+not upload anything by default. After the browser checks pass, add
+`--publish` to deploy to the verified free Detexis Shield site. Supply
+`--cli PATH` for a local Netlify CLI installation. A production deploy uses
+plan credits. Verify the live homepage, file check and linked SDK afterwards.

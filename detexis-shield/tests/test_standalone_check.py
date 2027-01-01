@@ -39,3 +39,24 @@ def test_single_file_offline_no_http(tmp_path, monkeypatch):
             assert not errors and not requests
         finally:
             browser.close()
+
+def test_release_refuses_incomplete_or_modified_bundles(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend("tools")
+    from release_public_site import committed_files, stage, verify
+
+    folder = tmp_path/"release"
+    files = committed_files()
+    stage(folder)
+    verify(folder, files)
+    with pytest.raises(ValueError):
+        verify(folder, {})
+    with pytest.raises(ValueError):
+        verify(tmp_path/"empty", files)
+    index = folder/"index.html"
+    index.write_bytes(b"")
+    with pytest.raises(ValueError):
+        verify(folder, files)
+    index.write_bytes(files["index.html"])
+    (folder/"extra.txt").write_text("untracked")
+    with pytest.raises(ValueError):
+        verify(folder, files)
