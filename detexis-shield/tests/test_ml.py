@@ -304,7 +304,9 @@ def test_nonfinite_model_probability_falls_back_to_rules(monkeypatch):
 
 @pytest.mark.parametrize('defect', ['file_changed', 'missing_hash', 'recall_below_minimum',
                                   'weak_target', 'weak_recall', 'few_sessions', 'missing_counts',
-                                  'inconsistent_sessions', 'stale_recall', 'stale_bound', 'old_logistic'])
+                                  'inconsistent_sessions', 'stale_recall', 'stale_bound', 'old_logistic',
+                                  'missing_session_recall', 'impossible_hits', 'impossible_misses',
+                                  'stale_session_recall', 'weak_session_recall', 'boolean_count'])
 def test_evaluation_must_match_model_before_deserialization(tmp_path, monkeypatch, defect):
     from unittest.mock import Mock
     import joblib
@@ -318,6 +320,7 @@ def test_evaluation_must_match_model_before_deserialization(tmp_path, monkeypatc
         'metrics': {split: {'fpr_upper_95': training.upper_fpr(0, 1000),
                             'session_fpr_upper_95': training.upper_fpr(0, 500), 'recall': .4,
                             'tp': 4, 'fn': 6, 'fp': 0, 'tn': 1000,
+                            'attack_sessions': 5, 'detected_attack_sessions': 2, 'attack_session_recall': .4,
                             'benign_sessions': 500, 'false_positive_sessions': 0}
                     for split in ('calibration', 'temporal_test', 'cross_dataset')},
         'model_sha256': hashlib.sha256(original).hexdigest(),
@@ -327,6 +330,18 @@ def test_evaluation_must_match_model_before_deserialization(tmp_path, monkeypatc
     if defect == 'recall_below_minimum':
         metadata['metrics']['cross_dataset']['recall'] = .05
     cross = metadata['metrics']['cross_dataset']
+    if defect == 'missing_session_recall':
+        del cross['attack_session_recall']
+    if defect == 'impossible_hits':
+        cross.update(detected_attack_sessions=5, attack_session_recall=1.)
+    if defect == 'impossible_misses':
+        cross.update(attack_sessions=9, attack_session_recall=2/9)
+    if defect == 'stale_session_recall':
+        cross['attack_session_recall'] = .9
+    if defect == 'weak_session_recall':
+        cross.update(tp=40, fn=60, attack_sessions=20, detected_attack_sessions=1, attack_session_recall=.05)
+    if defect == 'boolean_count':
+        cross.update(detected_attack_sessions=True, attack_session_recall=.2)
     if defect == 'old_logistic':
         del metadata['evaluation_mode']
     if defect == 'weak_target':
@@ -461,3 +476,36 @@ def test_paired_report_preserves_waf_detections_and_excludes_release():
     assert waf["lost_on_pair"] == 0
     assert waf["fp"] <= old["existing"]["waf"]["fp"]
     assert report["calibration"]["fpr_upper_95"] <= .0005
+
+
+def test_one_loud_session_cannot_qualify_a_model(monkeypatch):
+    monkeypatch.syspath_prepend("ml")
+    from app import advisory
+    from validate_frozen import evaluate
+    monkeypatch.setattr(advisory, "describe", lambda path, query: path)
+    monkeypatch.setattr(advisory, "score", lambda model, path: float(path == "/known"))
+    rows = []
+    for source, count in (("primary", 4000), ("other", 800)):
+        for i, r in enumerate(records(count)):
+            burst = source == "other" and i < 600 and r["label"]
+            detected = r["label"] and (source == "primary" or burst)
+            key = source + str(i)
+            rows.append(shield_row(dict(r, dataset=source, path="/known" if detected else "/"),
+                                   source, key, "burst" if burst else key))
+    report = evaluate(rows, "other")
+    held = report["metrics"]["cross_dataset"]
+    assert held["recall"] == .75 and held["attack_session_recall"] == 1/101
+    assert held["session_fpr_upper_95"] < .01
+    assert report["failed_checks"] == {"cross_dataset": ["attack_session_recall"]}
+    assert report["evaluation_status"] == "rejected"
+
+
+@pytest.mark.parametrize("split", ["calibration", "temporal_test", "cross_dataset"])
+def test_session_recall_floor_applies_to_each_split(split):
+    metrics = {name: dict(fpr_upper_95=.01, session_fpr_upper_95=.01,
+                          recall=.1, attack_session_recall=.1)
+               for name in ("calibration", "temporal_test", "cross_dataset")}
+    assert training.release_failures(metrics) == {}
+    for value in (.099, None, True, float("nan")):
+        metrics[split]["attack_session_recall"] = value
+        assert training.release_failures(metrics) == {split: ["attack_session_recall"]}

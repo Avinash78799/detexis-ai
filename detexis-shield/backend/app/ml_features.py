@@ -41,3 +41,23 @@ def upper_fpr(fp, negatives):
     z = 1.959963984540054
     p = fp / negatives
     return (p + z*z/(2*negatives) + z*math.sqrt(p*(1-p)/negatives + z*z/(4*negatives*negatives))) / (1 + z*z/negatives)
+
+
+def release_failures(metrics, target=.01, minimum=.10):
+    """Identify failed metrics without retaining requests or session identifiers."""
+    if not 0 < target <= .01 or not .10 <= minimum <= 1:
+        raise ValueError("Model release criteria cannot be relaxed")
+    failures = {}
+    for split in ("calibration", "temporal_test", "cross_dataset"):
+        result = metrics[split]
+        failed = []
+        for key, low, high in (
+            ("fpr_upper_95", 0, target), ("session_fpr_upper_95", 0, target),
+            ("recall", minimum, 1), ("attack_session_recall", minimum, 1),
+        ):
+            value = result.get(key)
+            if value is None or isinstance(value, bool) or not low <= value <= high:
+                failed.append(key)
+        if failed:
+            failures[split] = failed
+    return failures

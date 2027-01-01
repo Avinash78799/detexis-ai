@@ -11,7 +11,7 @@ from pathlib import Path
 from detexis_shield.features import FEATURE_SCHEMA_VERSION
 
 from . import advisory
-from .ml_features import BASE as FEATURE_NAMES, URL, URL_V1, upper_fpr, vector
+from .ml_features import BASE as FEATURE_NAMES, URL, URL_V1, release_failures, upper_fpr, vector
 
 log = logging.getLogger(__name__)
 
@@ -34,27 +34,23 @@ def load_model(path):
     target = metadata["target_fpr"]
     splits = ("calibration", "temporal_test", "cross_dataset")
     bounds = ("fpr_upper_95", "session_fpr_upper_95")
-    if not 0 < target < 1 or any(not 0 <= metadata["metrics"][split][bound] <= target
-                                 for split in splits for bound in bounds):
-        raise ValueError("model lacks validated request and session false-positive bounds")
     min_recall = metadata["min_recall"]
-    if not 0 <= min_recall <= 1 or any(not min_recall <= metadata["metrics"][split]["recall"] <= 1
-                                        for split in splits):
-        raise ValueError("model lacks validated recall")
-    if target > .01 or min_recall < .10:
-        raise ValueError("Model release criteria cannot be relaxed")
+    if release_failures(metadata["metrics"], target, min_recall):
+        raise ValueError("Model lacks validated request and session metrics")
     for split in splits:
         result = metadata["metrics"][split]
         tp, fn, fp, tn, bad, total = (result[k] for k in (
             "tp", "fn", "fp", "tn", "false_positive_sessions", "benign_sessions"))
-        if (any(type(x) is not int or x < 0 for x in (tp, fn, fp, tn, bad, total))
+        detected, attacks = result["detected_attack_sessions"], result["attack_sessions"]
+        if (any(type(x) is not int or x < 0 for x in (tp, fn, fp, tn, bad, total, detected, attacks))
+                or not 0 < detected <= attacks <= tp + fn or detected > tp or attacks - detected > fn
                 or not bad <= total <= fp + tn or bad > fp or tp + fn == 0
                 or (bad == 0) != (fp == 0) or total - bad > tn):
             raise ValueError("Inconsistent request and session counts")
-        observed = (upper_fpr(fp, fp + tn), upper_fpr(bad, total), tp / (tp + fn))
-        if (max(observed[:2]) > target or observed[2] < min_recall or
+        observed = (upper_fpr(fp, fp + tn), upper_fpr(bad, total), tp / (tp + fn), detected / attacks)
+        if (max(observed[:2]) > target or min(observed[2:]) < min_recall or
                 any(not math.isclose(result[key], value)
-                    for key, value in zip((*bounds, "recall"), observed))):
+                    for key, value in zip((*bounds, "recall", "attack_session_recall"), observed))):
             raise ValueError("Evaluation counts fail release criteria")
     expected_digest = metadata["model_sha256"]
     if metadata["model_kind"] == "frozen_url":

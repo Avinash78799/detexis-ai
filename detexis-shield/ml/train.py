@@ -14,7 +14,7 @@ from pathlib import Path
 from detexis_shield.features import FEATURE_SCHEMA_VERSION, extract_features
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
-from app.ml_features import BASE as NAMES, URL, upper_fpr, vector
+from app.ml_features import BASE as NAMES, URL, release_failures, upper_fpr, vector
 
 
 def timestamp(value):
@@ -309,14 +309,14 @@ def train(rows, output, cross_dataset, target_fpr=.01, model_kind="logistic", mi
             **session_metrics(benign_session_scores(partition, probabilities), threshold),
             **attack_session_metrics(partition, probabilities, threshold),
         }
-    validated = all(m["fpr_upper_95"] <= target_fpr and m["session_fpr_upper_95"] <= target_fpr
-                    and m["recall"] is not None and m["recall"] >= min_recall for m in evaluations.values())
+    failures = release_failures(evaluations, target_fpr, min_recall)
+    validated = not failures
     metadata = {"schema_version": FEATURE_SCHEMA_VERSION, "feature_names": names,
                 "evaluation_mode": "single_request" if model_kind == "logistic" else "tree_batch",
                 "threshold": threshold, "target_fpr": target_fpr, "min_recall": min_recall,
                 "model_version": str(uuid.uuid4()), "model_kind": model_kind,
                 "evaluation_status": "validated" if validated else "rejected",
-                "metrics": evaluations, "audit": audit,
+                "metrics": evaluations, "audit": audit, "failed_checks": failures,
                 "fpr_bound_method": "Wilson 95%; assumes independent trials within each reported unit",
                 "session_fpr_definition": "At least one benign request flagged in a session containing benign traffic",
                 "training_records": len(fit), "cross_dataset_name": cross_dataset,

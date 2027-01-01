@@ -25,7 +25,7 @@ is reserved, with both classes required. Session overlap across temporal
 splits is purged. The fixed model and threshold are checked separately on
 calibration, later primary traffic and a different site. Every split needs
 both request and session Wilson upper bounds at most 1% and at least 10%
-attack request recall. A failed run cannot publish a model. A rejected
+recall on both attack requests and distinct attack sessions. A failed run cannot publish a model. A rejected
 evaluation writes only rejected.json. Missing or malformed inputs can fail
 before writing any report.
 
@@ -51,7 +51,7 @@ Automatic ML alerts default to off. Controlled fixtures test pipeline mechanics 
 accuracy claims.
 
 All alert models, including the four-feature baseline, require a false-positive
-upper bound of at most 1% and recall of at least 10% on each evaluation split.
+upper bound of at most 1% and at least 10% recall on attack requests and attack sessions in each split.
 The worker checks these limits against counts before loading the artifact.
 Re-train older logistic artifacts before deployment. Calibration and evaluation
 now use the same single-request calculation as the worker because batch
@@ -69,8 +69,11 @@ independence, representativeness or model quality. The training gates still appl
 Preflight reports distinct attack sessions alongside request counts. The training
 report counts a session as detected only when a labeled attack request exceeds
 the threshold. A benign alert in that same session still counts toward session
-false positives. Attack session recall is diagnostic and is undefined when there
-are no attacks. It supplements the existing request recall requirement.
+false positives. Each split must meet the recall floor independently for requests
+and attack sessions. Missing attack labels fail evaluation. The failed_checks
+field lists failed metrics by split. The worker recomputes both recalls from
+counts and rejects older reports without attack-session evidence. Reevaluate
+those models with the original reviewed records before deployment.
 
 Keep one dataset name per site across exports. Session exports include stable
 hashes of the Shield site and site-scoped event IDs. Preflight and training
@@ -230,9 +233,27 @@ deployment. Replace the example identifiers, dates and private paths.
 
 ```powershell
 python tools/computer_review.py --beta sample SITE_ID 2026-12-21T00:00:00Z 2026-12-21T01:00:00Z C:\PRIVATE\hour.json --size 1000 --seed 17
-# Review every request and fill the integer label field before export.
-python tools/computer_review.py --beta export SITE_ID C:\PRIVATE\hour.json pilot-a C:\PRIVATE\hour.jsonl --session-log C:\PRIVATE\pairs.jsonl
+# Open the local review page and choose hour.json. Save the completed
+# download in the private folder as hour-reviewed.json.
+Start-Process .\tools\review.html
+python tools/computer_review.py --beta export SITE_ID C:\PRIVATE\hour-reviewed.json pilot-a C:\PRIVATE\hour.jsonl --session-log C:\PRIVATE\pairs.jsonl
 ```
+
+### Review without editing JSON
+
+Open [the local review page](../tools/review.html) from your checkout
+in a trusted browser. Only open samples from your own Shield instance.
+Check the site ID and closed window against your records. Compare requests
+with independent application evidence. Choose Benign or Attack only when
+you can justify the label. Next undecided skips a request for later.
+Save draft downloads a local JSON copy you can reopen. The page keeps no
+browser storage. Downloads can contain private request evidence. Confirm
+the file is saved privately before closing the tab.
+
+Download reviewed JSON becomes available once all rows have a decision.
+A subsample is suitable only for diagnostics. Use a full closed window
+and the separate private session log for the export above. An unresolved
+request requires more evidence. Do not force labels to complete a file.
 
 For a session export from a sample, the exporter re-reads the closed time
 window and checks all reviewed rows against the original request evidence.

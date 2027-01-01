@@ -7,7 +7,7 @@ import numpy as np
 from xgboost import XGBClassifier
 
 from standalone_v14 import features, file_hash
-from train import (prepare, metrics, session_metrics, attack_session_metrics,
+from train import (release_failures, prepare, metrics, session_metrics, attack_session_metrics,
                    benign_session_scores)
 
 
@@ -33,9 +33,9 @@ def evaluate(rows, independent, predict, threshold, *, encode_pair=features):
             **session_metrics(benign_session_scores(part, scores), threshold),
             **attack_session_metrics(part, scores, threshold),
         }
-    passed = all(m["fpr_upper_95"] <= .01 and m["session_fpr_upper_95"] <= .01
-                 and m["recall"] >= .10 for m in results.values())
-    return dict(quality_passed=passed, audit=audit, metrics=results, threshold=threshold)
+    failures = release_failures(results)
+    return dict(quality_passed=not failures, failed_checks=failures, audit=audit,
+                metrics=results, threshold=threshold)
 
 
 def main(version="v14", encode_pair=features):
