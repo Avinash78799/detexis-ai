@@ -1,0 +1,104 @@
+{
+  "split": {
+    "train": 2919,
+    "calibration": 770,
+    "normal_calibration": 738,
+    "conflicts": 4
+  },
+  "cutoff": 1.7538120372148984,
+  "strict_cutoff": 3.7538120372148986,
+  "baseline": "url-gbt-2",
+  "automatic_alerts": false,
+  "validation": {
+    "rce": {
+      "total": 3225,
+      "seen": 2358,
+      "invalid": 791,
+      "evaluated": 76,
+      "distinct": 76,
+      "baseline": 12,
+      "specialist": 61,
+      "strict": 47,
+      "union": 62
+    },
+    "ssrf": {
+      "total": 3279,
+      "seen": 2882,
+      "invalid": 270,
+      "evaluated": 127,
+      "distinct": 125,
+      "baseline": 6,
+      "specialist": 104,
+      "strict": 92,
+      "union": 105
+    },
+    "benign": {
+      "total": 71953,
+      "seen": 70563,
+      "evaluated": 1390,
+      "distinct": 1134,
+      "baseline": 0,
+      "specialist": 16,
+      "strict": 4,
+      "union": 16
+    }
+  },
+  "test": {
+    "ssrf": {
+      "total": 3126,
+      "seen": 2777,
+      "invalid": 236,
+      "evaluated": 113,
+      "distinct": 112,
+      "baseline": 5,
+      "specialist": 88,
+      "strict": 77,
+      "union": 88
+    },
+    "benign": {
+      "total": 72131,
+      "seen": 70730,
+      "invalid": 4,
+      "evaluated": 1397,
+      "distinct": 1129,
+      "baseline": 0,
+      "specialist": 15,
+      "strict": 3,
+      "union": 15
+    },
+    "rce": {
+      "total": 3132,
+      "invalid": 737,
+      "seen": 2281,
+      "evaluated": 114,
+      "distinct": 109,
+      "baseline": 20,
+      "specialist": 97,
+      "strict": 71,
+      "union": 97
+    }
+  },
+  "waf": {
+    "attack": {
+      "total": 73924,
+      "seen": 36962,
+      "evaluated": 36962,
+      "distinct": 34912,
+      "baseline": 10202,
+      "specialist": 6562,
+      "strict": 2687,
+      "union": 15614
+    },
+    "benign": {
+      "total": 73264,
+      "seen": 860,
+      "invalid": 19,
+      "evaluated": 72385,
+      "distinct": 52660,
+      "baseline": 1479,
+      "specialist": 434,
+      "strict": 85,
+      "union": 1913
+    }
+  }
+}
