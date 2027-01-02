@@ -15,12 +15,19 @@ Railway billing tier was not verifiable during this review. Email verification
 and email password reset are unavailable. Owners must keep the one-time
 recovery code privately.
 
-Rule and correlation alerts are active. ML scores are advisory because current
-independent validation has not established sufficient session recall. Automatic
-ML-only alerts are disabled. Hosted malware scanning requires a configured
-scanning provider or operator service. A browser hash match does not prove a
-file safe. The release acceptance used a synthetic workspace and does not claim
-real customer usage.
+Rule and correlation alerts are active. ML scores are advisory because the
+independent checks fail the session and attack-coverage release criteria.
+The v15 LogAtlas replay flagged 40 of 1,369,544 individually labeled attacks
+(0.0029%) and 144 of 17,737 normal sessions. Those attack rows have no verified
+application-session grouping. On the independent ModSec-WP transactions, the
+v15 URL model flagged 647 of 1,257 RCE requests and zero of 1,892 brute-force
+requests. These are request counts, not session recall. See
+[standalone results](ml/STANDALONE.md) and
+[held-out ML analysis](ml/QUALITY-V15.md). No ML-only alert is enabled.
+
+Hosted malware scanning requires a configured scanning provider or operator
+service. A browser hash match does not prove a file safe. The release
+acceptance used a synthetic workspace and does not claim real customer usage.
 
 ## Implementation history
 
