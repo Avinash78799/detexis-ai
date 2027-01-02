@@ -39,8 +39,10 @@ needs a configured scanning provider or operator scanner. The standalone browser
 hash checker compares exact known hashes and cannot establish that a file is safe.
 
 Shield is hosted on Railway. Public signup does not promise permanent always-on
-hosting. The deployment can sleep or wait in the build queue. Check the
-workspace's Railway billing page before treating hosting as $0, then read the
+hosting. Free hosting can sleep while idle or wait in the deployment queue. Check the
+workspace's Railway billing page before treating hosting as $0. On Railway's
+documented Free plan, the monthly allowance is $5 of resource usage, across
+up to three services and one 0.5 GB volume. Read the
 [deployment limits](ops/railway/README.md).
 
 ## Connect a static website

@@ -61,9 +61,10 @@ expires in 72 hours.
 
 ## Free service limits
 
-Railway's current Free plan includes a monthly resource allowance, lets
-services sleep while idle and can queue deployments during busy periods. This
-plan has usage limits and does not provide an uptime guarantee. See the
+Railway's Free plan includes $5 per workspace in resource usage each month,
+up to three services, and one 0.5 GB volume. Services can sleep while idle and
+deployments can queue during busy periods. It does not provide an uptime
+guarantee. See the
 [Railway Free plan](https://docs.railway.com/pricing/free-plan) and
 [deployment pause behavior](https://docs.railway.com/deployments/reference#deployments-paused---limited-access).
 Keep services on Free to avoid a paid subscription. Check the Railway workspace
