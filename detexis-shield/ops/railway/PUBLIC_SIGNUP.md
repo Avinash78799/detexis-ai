@@ -1,0 +1,7 @@
+## Public registration
+
+Stage the web service with `python ops/railway/stage.py <new-directory> --public` from the Shield directory. The resulting image explicitly sets `SHIELD_REGISTRATION=public`. Check that service variables do not override it. Without this option the Railway launcher expects private registration and a signing secret. Keep the old secret private for rollback. No invite secret is needed by public registration.
+
+Use the existing production project, deploy only `shield-web` and wait for a successful deployment. Confirm that `/ready` returns 200 and `/app?join=1` offers Create account without an invitation input. Run `python ops/railway/acceptance.py --public` only against the configured Shield production service. This creates a synthetic workspace, exercises ingestion and processing, then deletes the workspace and checks that the session and key are invalid. Publish the committed Netlify site with `python tools/release_public_site.py --publish` only after these checks pass. Verify all three account links and the existing sign-in link.
+
+Account emails are unverified login identifiers. Save the recovery code at signup. Do not grant domain ownership based on email. Monitor registration failures, storage, queue health and shared hosting limits. Signup is throttled separately from login. If registration needs to close, restore the previous private image with its private secret and the matching previous Netlify deploy. Preserve the database and existing accounts.

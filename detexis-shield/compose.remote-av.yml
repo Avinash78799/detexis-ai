@@ -1,0 +1,56 @@
+name: detexis-private-av
+services:
+  agent:
+    build:
+      context: .
+      dockerfile: ops/railway/agent.Dockerfile
+    environment:
+      SHIELD_CLOUD_HOST: shield-web-production-5ef01a1c.up.railway.app
+    secrets: [agent]
+    networks: [av_link, agent_egress]
+    depends_on:
+      clamav:
+        condition: service_healthy
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 24
+    mem_limit: 128m
+  clamav:
+    build:
+      context: ./ops/alpine-patch
+      args:
+        BASE_IMAGE: clamav/clamav@sha256:918b668d446b43590ab99ed418b987b38dd8785a938a8d6e15f6836961458a83
+    restart: unless-stopped
+    environment:
+      TZ: UTC
+    entrypoint: [/init-unprivileged]
+    user: clamav
+    networks: [av_link, av_egress]
+    volumes:
+      - ./ops/clamd.conf:/etc/clamav/clamd.conf:ro
+      - clamav_signatures:/var/lib/clamav
+    tmpfs: ["/tmp:size=128m", "/run/clamav:uid=100,gid=101,mode=770"]
+    mem_limit: 3584m
+    cpus: 1.0
+    pids_limit: 64
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: [CMD-SHELL, "printf 'zPING\\0' | nc -w 2 127.0.0.1 3310 | tr -d '\\000' | grep -qx PONG"]
+      interval: 20s
+      timeout: 5s
+      retries: 9
+      start_period: 120s
+networks:
+  av_link:
+    internal: true
+  av_egress: {}
+  agent_egress: {}
+volumes:
+  clamav_signatures: {}
+
+secrets:
+  agent:
+    file: ${SHIELD_AGENT_FILE:?Set the absolute path to the private agent token}

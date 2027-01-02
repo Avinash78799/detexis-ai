@@ -1,0 +1,176 @@
+{
+  "source_sha256": "e83fb730223d0a1461887aca86c3ae6c3fc6ee1b5c0c22fd6274f2a9ae169f2a",
+  "exclusions": {
+    "rows": 5000,
+    "unusable": 427,
+    "overlap": 342,
+    "conflicting_targets": 3
+  },
+  "unique": 677,
+  "alert_eligible": false,
+  "model_sha256": "eee958dbea2e8973729fe465360cc13dcf5105888b45279228f0cbc8a4b09bc4",
+  "advisory": {
+    "metrics": {
+      "tp": 176,
+      "fp": 0,
+      "tn": 236,
+      "fn": 265,
+      "fpr": 0.0,
+      "fpr_upper_95": 0.01601665883614395,
+      "recall": 0.39909297052154197,
+      "alerts_per_1000_requests": 259.9704579025111
+    },
+    "families": {
+      "normal": {
+        "scored": 236,
+        "flagged": 0
+      },
+      "CRLF_Injection": {
+        "scored": 25,
+        "flagged": 14
+      },
+      "Server-Side_Request_Forgery": {
+        "scored": 77,
+        "flagged": 11
+      },
+      "Cross-Site_Scripting": {
+        "scored": 40,
+        "flagged": 4
+      },
+      "Command_Injection": {
+        "scored": 12,
+        "flagged": 0
+      },
+      "Server-Side_Template_Injection": {
+        "scored": 8,
+        "flagged": 2
+      },
+      "Directory_Traversal": {
+        "scored": 186,
+        "flagged": 130
+      },
+      "HTML_Injection": {
+        "scored": 8,
+        "flagged": 0
+      },
+      "Open_Redirect": {
+        "scored": 11,
+        "flagged": 4
+      },
+      "NoSQL_Injection": {
+        "scored": 14,
+        "flagged": 0
+      },
+      "LDAP_Injection": {
+        "scored": 25,
+        "flagged": 4
+      },
+      "Local_File_Inclusion": {
+        "scored": 12,
+        "flagged": 5
+      },
+      "Remote_Code_Execution": {
+        "scored": 8,
+        "flagged": 2
+      },
+      "Web_Cache_Deception": {
+        "scored": 8,
+        "flagged": 0
+      },
+      "SQLMap Brute Force": {
+        "scored": 1,
+        "flagged": 0
+      },
+      "SQL_Injection": {
+        "scored": 5,
+        "flagged": 0
+      },
+      "Server_Side_Include_Injection": {
+        "scored": 1,
+        "flagged": 0
+      }
+    }
+  },
+  "candidate": {
+    "metrics": {
+      "tp": 298,
+      "fp": 0,
+      "tn": 236,
+      "fn": 143,
+      "fpr": 0.0,
+      "fpr_upper_95": 0.01601665883614395,
+      "recall": 0.6757369614512472,
+      "alerts_per_1000_requests": 440.1772525849335
+    },
+    "families": {
+      "normal": {
+        "scored": 236,
+        "flagged": 0
+      },
+      "CRLF_Injection": {
+        "scored": 25,
+        "flagged": 20
+      },
+      "Server-Side_Request_Forgery": {
+        "scored": 77,
+        "flagged": 63
+      },
+      "Cross-Site_Scripting": {
+        "scored": 40,
+        "flagged": 17
+      },
+      "Command_Injection": {
+        "scored": 12,
+        "flagged": 3
+      },
+      "Server-Side_Template_Injection": {
+        "scored": 8,
+        "flagged": 7
+      },
+      "Directory_Traversal": {
+        "scored": 186,
+        "flagged": 146
+      },
+      "HTML_Injection": {
+        "scored": 8,
+        "flagged": 0
+      },
+      "Open_Redirect": {
+        "scored": 11,
+        "flagged": 5
+      },
+      "NoSQL_Injection": {
+        "scored": 14,
+        "flagged": 12
+      },
+      "LDAP_Injection": {
+        "scored": 25,
+        "flagged": 11
+      },
+      "Local_File_Inclusion": {
+        "scored": 12,
+        "flagged": 6
+      },
+      "Remote_Code_Execution": {
+        "scored": 8,
+        "flagged": 7
+      },
+      "Web_Cache_Deception": {
+        "scored": 8,
+        "flagged": 0
+      },
+      "SQLMap Brute Force": {
+        "scored": 1,
+        "flagged": 0
+      },
+      "SQL_Injection": {
+        "scored": 5,
+        "flagged": 0
+      },
+      "Server_Side_Include_Injection": {
+        "scored": 1,
+        "flagged": 1
+      }
+    }
+  }
+}

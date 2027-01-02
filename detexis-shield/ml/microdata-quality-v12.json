@@ -1,0 +1,45 @@
+{
+  "release": "2026.12.31.1",
+  "development_only": true,
+  "counts": {
+    "benign": {
+      "total": 72131,
+      "scored": 72127,
+      "forwarded_execution": 0,
+      "forwarded_private_url": 0,
+      "execution": 0,
+      "eligible_forms": 42502,
+      "execution_or_form": 0,
+      "private_url_or_form": 0,
+      "all_with_forms": 7,
+      "all_rules": 7,
+      "private_url": 0
+    },
+    "rce": {
+      "total": 3132,
+      "scored": 2395,
+      "forwarded_execution": 491,
+      "forwarded_private_url": 1,
+      "execution": 959,
+      "eligible_forms": 566,
+      "execution_or_form": 1219,
+      "private_url_or_form": 3,
+      "all_with_forms": 1236,
+      "all_rules": 976,
+      "private_url": 3
+    },
+    "ssrf": {
+      "total": 3126,
+      "scored": 2890,
+      "forwarded_execution": 1,
+      "forwarded_private_url": 494,
+      "execution": 2,
+      "eligible_forms": 788,
+      "execution_or_form": 3,
+      "private_url_or_form": 1399,
+      "all_with_forms": 1402,
+      "all_rules": 1263,
+      "private_url": 1261
+    }
+  }
+}

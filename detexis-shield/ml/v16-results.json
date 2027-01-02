@@ -1,0 +1,54 @@
+{
+  "alert_eligible": false,
+  "threshold": 0.8932841420173645,
+  "counts": {
+    "fit": 946319,
+    "calibration": 638437,
+    "later": 1154193,
+    "external": 9282184
+  },
+  "later": {
+    "requests": {
+      "normal": {
+        "requests": 479349,
+        "hits": 8,
+        "minutes": 54625,
+        "minutes_hit": 1
+      },
+      "attack": {
+        "requests": 674844,
+        "hits": 674755,
+        "minutes": 54,
+        "minutes_hit": 51
+      }
+    },
+    "recall": 0.999868117668676,
+    "fpr": 1.6689301531869266e-05,
+    "fpr_upper_95": 3.293527170419539e-05,
+    "normal_sessions": 6270,
+    "flagged_sessions": 1,
+    "session_upper_95": 0.000902927284720825
+  },
+  "external": {
+    "requests": {
+      "normal": {
+        "requests": 9279228,
+        "hits": 140182,
+        "minutes": 690221,
+        "minutes_hit": 12626
+      },
+      "attack": {
+        "requests": 2956,
+        "hits": 352,
+        "minutes": 1488,
+        "minutes_hit": 18
+      }
+    },
+    "recall": 0.11907983761840325,
+    "fpr": 0.01510707571793688,
+    "fpr_upper_95": 0.015185759928669527,
+    "normal_sessions": null,
+    "flagged_sessions": null,
+    "session_upper_95": null
+  }
+}

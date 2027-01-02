@@ -1,0 +1,15 @@
+{
+  "release_id": "2026.12.28.2",
+  "rules_version": 8,
+  "released_on": "2026-12-28",
+  "rules_source_sha256": "17126030b4535f05ad0b03ed3720cd14ef70194e90bd0cd48a4a65e2374cce21",
+  "changes": [
+    "Recognize bounded template execution directives and explicit shell programs in execution fields.",
+    "Keep private tracking URL alerts on unless an owner chooses review notes for the supported analytics handler."
+  ],
+  "references": [
+    "tests/test_release8.py",
+    "ml/rule-quality-v8.json",
+    "https://cwe.mitre.org/data/definitions/94.html"
+  ]
+}

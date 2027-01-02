@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer"><title>Local file check · Detexis Shield</title>
+<link rel="stylesheet" href="/file-check.css?v=bd1c0897f5ab"><script src="/file-check.js?v=039f03495ddc" defer></script></head>
+<body><header><strong>detexis<span>shield</span></strong><small>● Browser only</small></header>
+<main><section id="local-file" class="account-card" aria-labelledby="local-title">
+  <div>
+    <p class="eyebrow">LOCAL CHECK · NO UPLOAD</p>
+    <h1 id="local-title">Check a file fingerprint</h1>
+    <p>Your browser compares the file’s SHA-256 fingerprint with a snapshot of ESET’s published sample hashes. The 6,162 hashes are included in this page. The file, its name and fingerprint stay in this tab.</p>
+    <p>Modified or unlisted files can go undetected. This check cannot confirm safety or replace antivirus scanning.</p>
+    <details><summary>Catalog source and limits</summary>
+      <p>This fixed snapshot covers selected investigations, not every known threat. It cannot inspect files inside archives. For a publisher check, use a SHA-256 value from a trusted independent source.</p>
+      <a href="https://github.com/eset/malware-ioc/tree/b32ec0c4fba9c45421d72749fe09ae8b703d318f" target="_blank" rel="noopener noreferrer">ESET research snapshot</a> · <a href="#license">License</a>
+    </details>
+  </div>
+  <div>
+    <label>Local file · up to 16 MiB<input id="local-sample" type="file" autocomplete="off"></label>
+    <label>Publisher SHA-256 (optional)<input id="expected-hash" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="64 hexadecimal characters"></label>
+    <div class="local-actions"><button type="button" id="local-check" disabled>Check locally</button><button type="button" id="local-clear" class="secondary">Clear</button></div>
+    <p id="local-status" role="status" aria-atomic="true"></p>
+    <div id="local-result" aria-live="polite" aria-atomic="true" hidden><strong id="local-verdict"></strong><p id="comparison"></p><code id="local-hash"></code></div>
+  </div>
+</section></main>
+<footer><a href="/">Back to Shield</a><details id="license"><summary>ESET data license</summary><pre>Copyright (c) 2014-2018 ESET spol. s r.o.
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+this list of conditions and the following disclaimer in the documentation
+and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS &quot;AS IS&quot;
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+</pre></details></footer>
+</body></html>

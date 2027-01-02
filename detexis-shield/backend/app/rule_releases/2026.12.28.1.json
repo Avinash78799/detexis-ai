@@ -1,0 +1,16 @@
+{
+  "release_id": "2026.12.28.1",
+  "rules_version": 7,
+  "released_on": "2026-12-28",
+  "rules_source_sha256": "d8f95b14e0a6bb043cfafee44e161095de68b763005349dd9863545ae8ec5c72",
+  "changes": [
+    "Separate request fields for execution and markup checks. Preserve the frozen ML feature representation.",
+    "Improve traversal and SQL syntax coverage with bounded per-field decoding. Reduce matches on documentation and filenames.",
+    "Align failed-login and submission routes. Normalize long hexadecimal path tokens before counting missing routes."
+  ],
+  "references": [
+    "tests/test_detection_quality.py",
+    "ml/DETECTOR-REPLAY.md",
+    "https://cwe.mitre.org/data/definitions/89.html"
+  ]
+}

@@ -1,0 +1,87 @@
+{
+  "deployable": false,
+  "labels": "CSIC normal vs anomalous, CIC flow association only",
+  "sha256": {
+    "normalTrafficTraining.txt": "d51de812d9201ef2b173b6ae3e3e740c309047ac85545c06c51d6fb1ddbc1e63",
+    "normalTrafficTest.txt": "f05dfc312d5d14fd1ed8371de27a9e4deab3dc09265f5d7f9df2643df8385089",
+    "anomalousTrafficTest.txt": "12fa4f0d496ceb859bb2652abf7f0f0ed8c59e1d9ce501b8a9a0ef38a625c046"
+  },
+  "cic_observations_sha256": "c640fa5cef21a9b311eaccd1eea144ffb9e8beb8615cb1f8a9e726b289d4d4b1",
+  "target": 0.01,
+  "features": [
+    "payload_len",
+    "special_char_ratio",
+    "num_params",
+    "path_depth"
+  ],
+  "splits": {
+    "fit": {
+      "rows": 46705,
+      "distinct_inputs": 2495
+    },
+    "test": {
+      "rows": 31479,
+      "distinct_inputs": 847
+    },
+    "calibration": {
+      "rows": 18881,
+      "distinct_inputs": 810
+    }
+  },
+  "models": {
+    "logistic": {
+      "threshold": 0.7556646283031054,
+      "csic": {
+        "tp": 743,
+        "fp": 171,
+        "tn": 24711,
+        "fn": 5854,
+        "fpr": 0.006872437906920666,
+        "fpr_upper_95": 0.007977808606347649,
+        "recall": 0.11262695164468697,
+        "alerts_per_1000_requests": 29.035229835763523
+      },
+      "cic": {
+        "BENIGN": {
+          "rows": 204,
+          "flagged": 69
+        },
+        "Brute Force": {
+          "rows": 20,
+          "flagged": 0
+        },
+        "XSS": {
+          "rows": 46,
+          "flagged": 23
+        }
+      }
+    },
+    "xgboost": {
+      "threshold": 0.9384231567382812,
+      "csic": {
+        "tp": 1223,
+        "fp": 0,
+        "tn": 24882,
+        "fn": 5374,
+        "fpr": 0.0,
+        "fpr_upper_95": 0.00015436322806486956,
+        "recall": 0.18538729725632863,
+        "alerts_per_1000_requests": 38.85129769052384
+      },
+      "cic": {
+        "BENIGN": {
+          "rows": 204,
+          "flagged": 127
+        },
+        "Brute Force": {
+          "rows": 20,
+          "flagged": 20
+        },
+        "XSS": {
+          "rows": 46,
+          "flagged": 46
+        }
+      }
+    }
+  }
+}

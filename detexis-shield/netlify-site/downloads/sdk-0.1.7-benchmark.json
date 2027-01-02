@@ -1,0 +1,378 @@
+{
+  "measurement_version": 2,
+  "expose_event_id": false,
+  "request_preparation": "GET URLs/headers built once per client/path before timing; send through complete body read is timed",
+  "checked_at": "2026-12-25T14:29:36.612159+00:00",
+  "python": "3.12.9",
+  "sdk": {
+    "version": "0.1.7",
+    "loaded_source_sha256": {
+      "client.py": "cca4c0823bebfbf55b9342fae7f270518c7efe0710cf6c9ef623de1cce075fe7",
+      "features.py": "e5a17ac183308339b9c0561a94f3bdfe502b1080f34cb4e7dbf8545b98ecf782",
+      "form_check.py": "535ae95ba7d9f2443cd659be52d35740bc93a25b7cc2721883912e8bc26c39eb",
+      "middleware.py": "8ec3caf6d670699b9deb3577076097cf3ceffbff2af2f8247fc56cd496047001",
+      "redact.py": "9e36853bb7678c6b1c7863d71ec312f992a0a56c8406fbf4f085b7ff74675433",
+      "wsgi.py": "775070ebef7318433ac2584319e1c8668a123fc8de4e718e4d77896b7126093b",
+      "__init__.py": "9f285333e68327d1fc357608e270ef308813903954d584ac34726b363db4d07b"
+    },
+    "matches_checkout": true
+  },
+  "source_sha256": {
+    "tools\\benchmark_sensor_sockets.py": "878a868e1ef82532cd24573feae90aea9562e2eea64d3aac98323e008edde24c",
+    "sensor-sdk\\detexis_shield\\__init__.py": "9f285333e68327d1fc357608e270ef308813903954d584ac34726b363db4d07b",
+    "sensor-sdk\\detexis_shield\\client.py": "cca4c0823bebfbf55b9342fae7f270518c7efe0710cf6c9ef623de1cce075fe7",
+    "sensor-sdk\\detexis_shield\\features.py": "e5a17ac183308339b9c0561a94f3bdfe502b1080f34cb4e7dbf8545b98ecf782",
+    "sensor-sdk\\detexis_shield\\form_check.py": "535ae95ba7d9f2443cd659be52d35740bc93a25b7cc2721883912e8bc26c39eb",
+    "sensor-sdk\\detexis_shield\\middleware.py": "8ec3caf6d670699b9deb3577076097cf3ceffbff2af2f8247fc56cd496047001",
+    "sensor-sdk\\detexis_shield\\redact.py": "9e36853bb7678c6b1c7863d71ec312f992a0a56c8406fbf4f085b7ff74675433",
+    "sensor-sdk\\detexis_shield\\wsgi.py": "775070ebef7318433ac2584319e1c8668a123fc8de4e718e4d77896b7126093b"
+  },
+  "cases": [
+    {
+      "framework": "asgi",
+      "host_server": "uvicorn",
+      "wsgi_threads": null,
+      "concurrent_clients": 1,
+      "collector": "online",
+      "profiles": {
+        "normal": {
+          "samples": 400,
+          "samples_per_client": 400,
+          "baseline": {
+            "median_ms": 1.1782,
+            "p95_ms": 3.3526
+          },
+          "with_sensor": {
+            "median_ms": 1.4881,
+            "p95_ms": 4.9577
+          },
+          "paired_added_latency": {
+            "median_ms": 0.23159999999999997,
+            "p95_ms": 2.6001
+          },
+          "per_client_added_latency": [
+            {
+              "median_ms": 0.23159999999999997,
+              "p95_ms": 2.6001
+            }
+          ],
+          "target_passed": true
+        },
+        "large": {
+          "samples": 400,
+          "samples_per_client": 400,
+          "baseline": {
+            "median_ms": 1.17465,
+            "p95_ms": 4.4601
+          },
+          "with_sensor": {
+            "median_ms": 1.9924,
+            "p95_ms": 5.326
+          },
+          "paired_added_latency": {
+            "median_ms": 0.5572000000000001,
+            "p95_ms": 2.974
+          },
+          "per_client_added_latency": [
+            {
+              "median_ms": 0.5572000000000001,
+              "p95_ms": 2.974
+            }
+          ],
+          "target_passed": true
+        },
+        "nested_secrets": {
+          "samples": 400,
+          "samples_per_client": 400,
+          "baseline": {
+            "median_ms": 2.0833500000000003,
+            "p95_ms": 5.8667
+          },
+          "with_sensor": {
+            "median_ms": 2.5229,
+            "p95_ms": 6.5404
+          },
+          "paired_added_latency": {
+            "median_ms": 0.30189999999999984,
+            "p95_ms": 3.7653000000000003
+          },
+          "per_client_added_latency": [
+            {
+              "median_ms": 0.30189999999999984,
+              "p95_ms": 3.7653000000000003
+            }
+          ],
+          "target_passed": true
+        }
+      },
+      "sender": {
+        "expected_synthetic_events": 1260,
+        "events": 1260,
+        "redaction_failures": 0,
+        "dropped_before_close": 0,
+        "buffered_before_close": 0,
+        "dropped_after_close": 0
+      }
+    },
+    {
+      "framework": "asgi",
+      "host_server": "uvicorn",
+      "wsgi_threads": null,
+      "concurrent_clients": 1,
+      "collector": "connection_refused",
+      "profiles": {
+        "normal": {
+          "samples": 400,
+          "samples_per_client": 400,
+          "baseline": {
+            "median_ms": 1.0143,
+            "p95_ms": 2.713
+          },
+          "with_sensor": {
+            "median_ms": 1.33505,
+            "p95_ms": 3.2585
+          },
+          "paired_added_latency": {
+            "median_ms": 0.2047,
+            "p95_ms": 1.7909000000000002
+          },
+          "per_client_added_latency": [
+            {
+              "median_ms": 0.2047,
+              "p95_ms": 1.7909000000000002
+            }
+          ],
+          "target_passed": true
+        },
+        "large": {
+          "samples": 400,
+          "samples_per_client": 400,
+          "baseline": {
+            "median_ms": 1.93035,
+            "p95_ms": 5.903
+          },
+          "with_sensor": {
+            "median_ms": 3.0454,
+            "p95_ms": 8.0849
+          },
+          "paired_added_latency": {
+            "median_ms": 0.8869500000000001,
+            "p95_ms": 4.7318
+          },
+          "per_client_added_latency": [
+            {
+              "median_ms": 0.8869500000000001,
+              "p95_ms": 4.7318
+            }
+          ],
+          "target_passed": true
+        },
+        "nested_secrets": {
+          "samples": 400,
+          "samples_per_client": 400,
+          "baseline": {
+            "median_ms": 1.35585,
+            "p95_ms": 3.6922
+          },
+          "with_sensor": {
+            "median_ms": 1.63785,
+            "p95_ms": 4.1028
+          },
+          "paired_added_latency": {
+            "median_ms": 0.25175,
+            "p95_ms": 2.2262
+          },
+          "per_client_added_latency": [
+            {
+              "median_ms": 0.25175,
+              "p95_ms": 2.2262
+            }
+          ],
+          "target_passed": true
+        }
+      },
+      "sender": {
+        "expected_synthetic_events": 1260,
+        "events": 0,
+        "redaction_failures": 0,
+        "dropped_before_close": 0,
+        "buffered_before_close": 1259,
+        "dropped_after_close": 1260
+      }
+    },
+    {
+      "framework": "wsgi",
+      "host_server": "waitress",
+      "wsgi_threads": 4,
+      "concurrent_clients": 1,
+      "collector": "online",
+      "profiles": {
+        "normal": {
+          "samples": 400,
+          "samples_per_client": 400,
+          "baseline": {
+            "median_ms": 1.26255,
+            "p95_ms": 4.7926
+          },
+          "with_sensor": {
+            "median_ms": 1.5703,
+            "p95_ms": 6.1648
+          },
+          "paired_added_latency": {
+            "median_ms": 0.18975000000000009,
+            "p95_ms": 3.0825
+          },
+          "per_client_added_latency": [
+            {
+              "median_ms": 0.18975000000000009,
+              "p95_ms": 3.0825
+            }
+          ],
+          "target_passed": true
+        },
+        "large": {
+          "samples": 400,
+          "samples_per_client": 400,
+          "baseline": {
+            "median_ms": 1.61855,
+            "p95_ms": 4.6291
+          },
+          "with_sensor": {
+            "median_ms": 2.2880000000000003,
+            "p95_ms": 6.3836
+          },
+          "paired_added_latency": {
+            "median_ms": 0.61035,
+            "p95_ms": 3.4841999999999995
+          },
+          "per_client_added_latency": [
+            {
+              "median_ms": 0.61035,
+              "p95_ms": 3.4841999999999995
+            }
+          ],
+          "target_passed": true
+        },
+        "nested_secrets": {
+          "samples": 400,
+          "samples_per_client": 400,
+          "baseline": {
+            "median_ms": 1.6394,
+            "p95_ms": 8.6108
+          },
+          "with_sensor": {
+            "median_ms": 2.20825,
+            "p95_ms": 9.8732
+          },
+          "paired_added_latency": {
+            "median_ms": 0.37679999999999975,
+            "p95_ms": 4.9190000000000005
+          },
+          "per_client_added_latency": [
+            {
+              "median_ms": 0.37679999999999975,
+              "p95_ms": 4.9190000000000005
+            }
+          ],
+          "target_passed": true
+        }
+      },
+      "sender": {
+        "expected_synthetic_events": 1260,
+        "events": 1260,
+        "redaction_failures": 0,
+        "dropped_before_close": 0,
+        "buffered_before_close": 0,
+        "dropped_after_close": 0
+      }
+    },
+    {
+      "framework": "wsgi",
+      "host_server": "waitress",
+      "wsgi_threads": 4,
+      "concurrent_clients": 1,
+      "collector": "connection_refused",
+      "profiles": {
+        "normal": {
+          "samples": 400,
+          "samples_per_client": 400,
+          "baseline": {
+            "median_ms": 1.4146,
+            "p95_ms": 3.6582
+          },
+          "with_sensor": {
+            "median_ms": 1.7042,
+            "p95_ms": 3.9953
+          },
+          "paired_added_latency": {
+            "median_ms": 0.15630000000000005,
+            "p95_ms": 2.1795999999999998
+          },
+          "per_client_added_latency": [
+            {
+              "median_ms": 0.15630000000000005,
+              "p95_ms": 2.1795999999999998
+            }
+          ],
+          "target_passed": true
+        },
+        "large": {
+          "samples": 400,
+          "samples_per_client": 400,
+          "baseline": {
+            "median_ms": 1.7831000000000001,
+            "p95_ms": 6.6337
+          },
+          "with_sensor": {
+            "median_ms": 2.7102500000000003,
+            "p95_ms": 9.8513
+          },
+          "paired_added_latency": {
+            "median_ms": 0.6367999999999999,
+            "p95_ms": 4.4933
+          },
+          "per_client_added_latency": [
+            {
+              "median_ms": 0.6367999999999999,
+              "p95_ms": 4.4933
+            }
+          ],
+          "target_passed": true
+        },
+        "nested_secrets": {
+          "samples": 400,
+          "samples_per_client": 400,
+          "baseline": {
+            "median_ms": 1.3855,
+            "p95_ms": 3.335
+          },
+          "with_sensor": {
+            "median_ms": 1.69505,
+            "p95_ms": 4.5115
+          },
+          "paired_added_latency": {
+            "median_ms": 0.24094999999999994,
+            "p95_ms": 2.4211
+          },
+          "per_client_added_latency": [
+            {
+              "median_ms": 0.24094999999999994,
+              "p95_ms": 2.4211
+            }
+          ],
+          "target_passed": true
+        }
+      },
+      "sender": {
+        "expected_synthetic_events": 1260,
+        "events": 0,
+        "redaction_failures": 0,
+        "dropped_before_close": 0,
+        "buffered_before_close": 1259,
+        "dropped_after_close": 1260
+      }
+    }
+  ],
+  "targets_passed": true,
+  "scope": "Alternating loopback TCP pairs per independent client, one shared host process and real background sender. Clients start each profile together; shared-host contention can affect both paired paths. Aggregated and every-client latency gates apply. Server choice, Waitress thread count and concurrency are recorded. Synthetic collector only; no actual ingest/Redis/DB, remote TLS, production capacity or representative traffic claim. Offline telemetry loss is expected and counted."
+}

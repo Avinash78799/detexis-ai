@@ -1,0 +1,60 @@
+{
+  "alert_eligible": false,
+  "counts": {
+    "ssrf": {
+      "total": 3126,
+      "eligible": 833,
+      "flagged": 1
+    },
+    "benign": {
+      "total": 72131,
+      "eligible": 42502,
+      "flagged": 0
+    },
+    "ldap": {
+      "total": 2539,
+      "eligible": 774,
+      "flagged": 0
+    },
+    "sqli": {
+      "total": 3428,
+      "eligible": 974,
+      "flagged": 3
+    },
+    "ssti": {
+      "total": 3180,
+      "eligible": 925,
+      "flagged": 1
+    },
+    "polymorphic_hybrid": {
+      "total": 21431,
+      "eligible": 5655,
+      "flagged": 680
+    },
+    "rce": {
+      "total": 3132,
+      "eligible": 886,
+      "flagged": 541
+    },
+    "xxe": {
+      "total": 2554,
+      "eligible": 763,
+      "flagged": 0
+    },
+    "upload_injection": {
+      "total": 2567,
+      "eligible": 743,
+      "flagged": 8
+    },
+    "path_traversal": {
+      "total": 2598,
+      "eligible": 767,
+      "flagged": 0
+    },
+    "xss": {
+      "total": 3314,
+      "eligible": 941,
+      "flagged": 0
+    }
+  }
+}

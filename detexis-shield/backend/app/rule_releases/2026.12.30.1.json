@@ -1,0 +1,15 @@
+{
+  "release_id": "2026.12.30.1",
+  "rules_version": 10,
+  "released_on": "2026-12-30",
+  "rules_source_sha256": "bce8f2110313b0902358074429e0cbf7c577e5d478f52beddb25db2e9a83b9ee",
+  "changes": [
+    "Identify sensitive URL references in nested routes and query fields without network access.",
+    "Recognize field-local runtime calls and command-like names while preserving the ML feature contract."
+  ],
+  "references": [
+    "tests/test_release10.py",
+    "ml/microdata-quality-v10.json",
+    "https://cwe.mitre.org/data/definitions/918.html"
+  ]
+}

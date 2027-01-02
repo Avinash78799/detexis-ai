@@ -1,0 +1,30 @@
+{
+  "release": "2026.12.30.1",
+  "development_only": true,
+  "counts": {
+    "benign": {
+      "total": 72131,
+      "scored": 72127,
+      "execution": 0,
+      "execution_or_form": 0,
+      "all_rules": 7,
+      "private_url": 0
+    },
+    "rce": {
+      "total": 3132,
+      "scored": 2395,
+      "execution": 468,
+      "execution_or_form": 657,
+      "all_rules": 484,
+      "private_url": 2
+    },
+    "ssrf": {
+      "total": 3126,
+      "scored": 2890,
+      "execution": 1,
+      "execution_or_form": 2,
+      "all_rules": 768,
+      "private_url": 767
+    }
+  }
+}

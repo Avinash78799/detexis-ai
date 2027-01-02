@@ -1,0 +1,15 @@
+{
+  "release_id": "2026.12.30.2",
+  "rules_version": 11,
+  "released_on": "2026-12-30",
+  "rules_source_sha256": "4d0af2f6f933e88c7aa259c6dcc9e19ba222d4df67eff08f33025a6f39adce8b",
+  "changes": [
+    "Accept the SDK private destination signal only on form submission methods.",
+    "Expand optional local form execution checks while sending only fixed flags."
+  ],
+  "references": [
+    "tests/test_release11.py",
+    "ml/microdata-quality-v11.json",
+    "https://cwe.mitre.org/data/definitions/918.html"
+  ]
+}

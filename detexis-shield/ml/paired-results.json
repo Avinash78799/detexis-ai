@@ -1,0 +1,83 @@
+{
+  "alert_eligible": false,
+  "added": 307,
+  "cutoffs": [
+    0.9355063438415527,
+    0.9547401666641235
+  ],
+  "threshold": 0.5,
+  "calibration": {
+    "tp": 3903,
+    "fp": 3,
+    "tn": 17945,
+    "fn": 1693,
+    "fpr": 0.00016714954312458213,
+    "fpr_upper_95": 0.0004913669259494212,
+    "recall": 0.6974624731951394,
+    "alerts_per_1000_requests": 165.90214067278288
+  },
+  "secure": {
+    "tp": 924,
+    "fp": 0,
+    "tn": 194,
+    "fn": 177,
+    "fpr": 0.0,
+    "fpr_upper_95": 0.019416854503563286,
+    "recall": 0.8392370572207084,
+    "alerts_per_1000_requests": 713.5135135135135,
+    "lost_on_supplement": 38,
+    "gained_on_supplement": 2,
+    "lost_on_pair": 0
+  },
+  "bench": {
+    "tp": 23,
+    "fp": 0,
+    "tn": 15,
+    "fn": 24,
+    "fpr": 0.0,
+    "fpr_upper_95": 0.20388330103584862,
+    "recall": 0.48936170212765956,
+    "alerts_per_1000_requests": 370.96774193548384,
+    "lost_on_supplement": 1,
+    "gained_on_supplement": 2,
+    "lost_on_pair": 0
+  },
+  "waf": {
+    "tp": 6724,
+    "fp": 4,
+    "tn": 35480,
+    "fn": 2909,
+    "fpr": 0.00011272686281140796,
+    "fpr_upper_95": 0.0002898383814408544,
+    "recall": 0.6980172324301879,
+    "alerts_per_1000_requests": 149.12339029634063,
+    "lost_on_supplement": 402,
+    "gained_on_supplement": 42,
+    "lost_on_pair": 0
+  },
+  "benign": {
+    "scored": 72127,
+    "flagged": 0,
+    "with_form": 0
+  },
+  "rce": {
+    "scored": 2395,
+    "flagged": 128,
+    "with_form": 465
+  },
+  "xss": {
+    "scored": 2752,
+    "flagged": 437,
+    "with_form": 437
+  },
+  "logatlas": {
+    "alert_eligible": false,
+    "threshold": 0.5,
+    "sessions": 17737,
+    "flagged_sessions": 0,
+    "session_upper": 0.00021653194013433695,
+    "requests": 1369405,
+    "flagged_requests": 0,
+    "request_upper": 2.805194989541508e-06
+  }
+}

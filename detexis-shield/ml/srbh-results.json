@@ -1,0 +1,23 @@
+{
+  "alert_eligible": false,
+  "rows": {
+    "rows": 907815,
+    "normal": 399190,
+    "ambiguous": 126003,
+    "attack": 382163,
+    "grouped_normal": 24678,
+    "grouped_attack": 144015,
+    "unscored": 459
+  },
+  "flagged": {
+    "normal": 10,
+    "attack": 252398
+  },
+  "recall": 0.6604459353731261,
+  "request_upper": 4.611643930892381e-05,
+  "distinct_login_groups": 23,
+  "groups_with_normal": 22,
+  "groups_with_attack": 22,
+  "flagged_normal_groups": 1,
+  "group_upper": 0.21798045838657332
+}

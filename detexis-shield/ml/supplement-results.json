@@ -1,0 +1,107 @@
+{
+  "alert_eligible": false,
+  "added": 307,
+  "positives": 307,
+  "existing": {
+    "threshold": 0.9355063438415527,
+    "benign": {
+      "scored": 72127,
+      "model": 0,
+      "form": 0,
+      "either": 0
+    },
+    "xss": {
+      "scored": 2752,
+      "model": 333,
+      "form": 0,
+      "either": 333
+    },
+    "rce": {
+      "scored": 2395,
+      "model": 78,
+      "form": 349,
+      "either": 421
+    },
+    "secure": {
+      "tp": 922,
+      "fp": 0,
+      "tn": 194,
+      "fn": 179,
+      "fpr": 0.0,
+      "fpr_upper_95": 0.019416854503563286,
+      "recall": 0.8374205267938238,
+      "alerts_per_1000_requests": 711.969111969112
+    },
+    "bench": {
+      "tp": 21,
+      "fp": 0,
+      "tn": 15,
+      "fn": 26,
+      "fpr": 0.0,
+      "fpr_upper_95": 0.20388330103584862,
+      "recall": 0.44680851063829785,
+      "alerts_per_1000_requests": 338.7096774193548
+    },
+    "waf": {
+      "tp": 6682,
+      "fp": 4,
+      "tn": 35480,
+      "fn": 2951,
+      "fpr": 0.00011272686281140796,
+      "fpr_upper_95": 0.0002898383814408544,
+      "recall": 0.6936572199730094,
+      "alerts_per_1000_requests": 148.19247733670235
+    }
+  },
+  "supplemented": {
+    "threshold": 0.9547401666641235,
+    "benign": {
+      "scored": 72127,
+      "model": 0,
+      "form": 0,
+      "either": 0
+    },
+    "xss": {
+      "scored": 2752,
+      "model": 436,
+      "form": 0,
+      "either": 436
+    },
+    "rce": {
+      "scored": 2395,
+      "model": 127,
+      "form": 349,
+      "either": 464
+    },
+    "secure": {
+      "tp": 886,
+      "fp": 0,
+      "tn": 194,
+      "fn": 215,
+      "fpr": 0.0,
+      "fpr_upper_95": 0.019416854503563286,
+      "recall": 0.8047229791099001,
+      "alerts_per_1000_requests": 684.1698841698842
+    },
+    "bench": {
+      "tp": 22,
+      "fp": 0,
+      "tn": 15,
+      "fn": 25,
+      "fpr": 0.0,
+      "fpr_upper_95": 0.20388330103584862,
+      "recall": 0.46808510638297873,
+      "alerts_per_1000_requests": 354.83870967741933
+    },
+    "waf": {
+      "tp": 6322,
+      "fp": 4,
+      "tn": 35480,
+      "fn": 3311,
+      "fpr": 0.00011272686281140796,
+      "fpr_upper_95": 0.0002898383814408544,
+      "recall": 0.6562856846257656,
+      "alerts_per_1000_requests": 140.21322339694572
+    }
+  }
+}

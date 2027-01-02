@@ -1,0 +1,30 @@
+# Add after the computer, local TLS and malware Compose files.
+services:
+  db:
+    image: detexis-shield-patched/postgres:16
+    pull_policy: never
+    build:
+      context: ./ops/alpine-patch
+      args:
+        BASE_IMAGE: postgres@sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139
+  redis:
+    image: detexis-shield-patched/redis:7.4.12
+    pull_policy: never
+    build:
+      context: ./ops/alpine-patch
+      args:
+        BASE_IMAGE: redis@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+  localproxy:
+    image: detexis-shield-patched/caddy:2.11.9
+    pull_policy: never
+    build:
+      context: ./ops/alpine-patch
+      args:
+        BASE_IMAGE: caddy@sha256:4e2425f6009577e7c651010f16679c28f7d12df3e7b1914f941a7a3370746b3c
+  clamav:
+    image: detexis-shield-patched/clamav:1.4.7
+    pull_policy: never
+    build:
+      context: ./ops/alpine-patch
+      args:
+        BASE_IMAGE: clamav/clamav@sha256:918b668d446b43590ab99ed418b987b38dd8785a938a8d6e15f6836961458a83

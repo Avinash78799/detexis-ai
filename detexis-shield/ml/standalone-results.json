@@ -1,0 +1,184 @@
+{
+  "alert_eligible": false,
+  "inputs": {
+    "secure-train.parquet": {
+      "total": 4900,
+      "duplicate": 323,
+      "used": 4577,
+      "sha256": "0f73700a70327a8ef7ef6c9ec0e51a84f2f0ff0ad9b4bb01376156e28635772d"
+    },
+    "muneeb-train.parquet": {
+      "total": 11949,
+      "duplicate": 3510,
+      "excluded": 43,
+      "used": 8396,
+      "sha256": "78a2aca0816824b42cfc1083d863427d10577087ac0283186c366cadbf1e6fcf"
+    },
+    "secure-validation.parquet": {
+      "total": 700,
+      "duplicate": 51,
+      "used": 649,
+      "sha256": "ca0da9cbc2a7b12c2c94887a51a50064a38cd74333d144ef25763253feb5dcb3"
+    },
+    "waf-eval.parquet": {
+      "total": 240560,
+      "unsampled": 215086,
+      "duplicate": 2515,
+      "excluded": 64,
+      "used": 22895,
+      "sha256": "911faa18eae10ce81b25e92ac947aed39eeb697ef6137c67700270143780c47f"
+    },
+    "secure-test.parquet": {
+      "total": 1400,
+      "duplicate": 105,
+      "used": 1295,
+      "sha256": "df2ac3ade4ecdc7169660e0beaff02995c0f0feb16fff4977f06ae75e3616ffc"
+    },
+    "bench-test.jsonl": {
+      "total": 77,
+      "duplicate": 15,
+      "used": 62,
+      "sha256": "0065adf48f29f82c50652e788a8f89b418dd66888d32853dd3a79aa57c7b27f0"
+    },
+    "waf-test.parquet": {
+      "total": 240558,
+      "unsampled": 189208,
+      "duplicate": 6146,
+      "excluded": 87,
+      "used": 45117,
+      "sha256": "5ca60150e6ee9f5140d2d86e70f183123c10eb55966b915a7817b78a84073a33"
+    },
+    "waf-train.parquet": {
+      "total": 1924461,
+      "unsampled": 1874443,
+      "duplicate": 8761,
+      "excluded": 35,
+      "used": 41222,
+      "sha256": "3e1f8bc6e3acfccf87218fc9e5272ff2218e808d7686c6ce461335c00a7a3fd6"
+    }
+  },
+  "results": {
+    "base": {
+      "threshold": 0.9320111274719238,
+      "secure": {
+        "tp": 320,
+        "fp": 0,
+        "tn": 194,
+        "fn": 781,
+        "fpr": 0.0,
+        "fpr_upper_95": 0.019416854503563286,
+        "recall": 0.29064486830154407,
+        "alerts_per_1000_requests": 247.1042471042471
+      },
+      "bench": {
+        "tp": 0,
+        "fp": 0,
+        "tn": 15,
+        "fn": 47,
+        "fpr": 0.0,
+        "fpr_upper_95": 0.20388330103584862,
+        "recall": 0.0,
+        "alerts_per_1000_requests": 0.0
+      },
+      "waf": {
+        "tp": 1435,
+        "fp": 6,
+        "tn": 35478,
+        "fn": 8198,
+        "fpr": 0.00016909029421711193,
+        "fpr_upper_95": 0.00036889333354204627,
+        "recall": 0.14896709228693034,
+        "alerts_per_1000_requests": 31.939180353303634
+      }
+    },
+    "url": {
+      "threshold": 0.9326782822608948,
+      "secure": {
+        "tp": 475,
+        "fp": 0,
+        "tn": 194,
+        "fn": 626,
+        "fpr": 0.0,
+        "fpr_upper_95": 0.019416854503563286,
+        "recall": 0.43142597638510444,
+        "alerts_per_1000_requests": 366.7953667953668
+      },
+      "bench": {
+        "tp": 8,
+        "fp": 0,
+        "tn": 15,
+        "fn": 39,
+        "fpr": 0.0,
+        "fpr_upper_95": 0.20388330103584862,
+        "recall": 0.1702127659574468,
+        "alerts_per_1000_requests": 129.03225806451613
+      },
+      "waf": {
+        "tp": 3380,
+        "fp": 8,
+        "tn": 35476,
+        "fn": 6253,
+        "fpr": 0.00022545372562281593,
+        "fpr_upper_95": 0.00044485853832781664,
+        "recall": 0.3508771929824561,
+        "alerts_per_1000_requests": 75.09364541082076
+      }
+    }
+  },
+  "17178461": {
+    "records": 151011,
+    "scored": 151000,
+    "base": 918,
+    "url": 921
+  },
+  "18895701": {
+    "records": 178939,
+    "scored": 178939,
+    "base": 0,
+    "url": 0
+  },
+  "21872151": {
+    "header": 1,
+    "records": 108883,
+    "duplicate": 81197,
+    "conflicting_transactions": 20,
+    "results": {
+      "normal": {
+        "scored": 9105,
+        "base": 0,
+        "url": 0,
+        "unique_addresses": 6
+      },
+      "rce": {
+        "scored": 1257,
+        "base": 0,
+        "url": 0,
+        "unique_addresses": 3
+      },
+      "fileinclusion-ldf": {
+        "scored": 1006,
+        "base": 0,
+        "url": 125,
+        "unique_addresses": 3
+      },
+      "xss": {
+        "scored": 1586,
+        "base": 0,
+        "url": 11,
+        "unique_addresses": 3
+      },
+      "sqli": {
+        "scored": 12820,
+        "base": 0,
+        "url": 11500,
+        "unique_addresses": 1
+      },
+      "bruteforce": {
+        "scored": 1892,
+        "base": 0,
+        "url": 0,
+        "unique_addresses": 2
+      }
+    }
+  }
+}

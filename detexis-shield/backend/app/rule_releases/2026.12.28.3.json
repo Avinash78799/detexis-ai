@@ -1,0 +1,15 @@
+{
+  "release_id": "2026.12.28.3",
+  "rules_version": 9,
+  "released_on": "2026-12-28",
+  "rules_source_sha256": "b07f485aa84466e78c395e49301f82bcc3c4c923d56957abf853f52dc4e42f15",
+  "changes": [
+    "Recognize field-local substitution and runtime syntax without changing frozen ML features.",
+    "Keep full private page beacons in the feed with a strict alert override."
+  ],
+  "references": [
+    "tests/test_release9.py",
+    "ml/rule-quality-v9.json",
+    "https://cwe.mitre.org/data/definitions/94.html"
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "evidence_type": "controlled software fixture; not real-data FPR",
+  "logistic_artifact_runtime": "passed",
+  "xgboost_artifact_runtime": "passed",
+  "shap_reasons": "passed",
+  "xgboost_url_artifact_runtime": "passed",
+  "paired_artifact_runtime": "passed"
+}

@@ -1,0 +1,379 @@
+{
+  "alert_eligible": false,
+  "excluded": {},
+  "threshold": 0.5,
+  "external_excluded": {
+    "prior_development": 564251,
+    "malformed": 7,
+    "shared_source": 544545
+  },
+  "stricter_threshold": 0.6702418726321038,
+  "inputs": {
+    "ranged-atlas-train-00000-of-00004.parquet": "73f486adcbaebf1ea6a21e10580ca669cfcd6df3706d68d92ebebd1b848fa1b3",
+    "ranged-atlas-train-00001-of-00004.parquet": "1717959889f748b3f13e6ea04ec05d10b3536963942851d5b1e93146d704fc96",
+    "ranged-atlas-train-00002-of-00004.parquet": "2c0efd3efed4a593f1a1c8d34acc9e2af1f07f5d6a69b3d9f59926099d5a4780",
+    "ranged-atlas-train-00003-of-00004.parquet": "e9b3a3a13561df52cf2c608f96b1e705807e269cff28c5fd80f693a8a52de024",
+    "zaker-labels.zip": "d77b73b4966f432302b2a9dc2d58853ecf72d4e2aefd75d79c84a669015e5192"
+  },
+  "fit": {
+    "normal_sessions": 7804,
+    "normal": {
+      "requests": 601078,
+      "eligible": 12,
+      "eligible_minutes": 6,
+      "additional_minutes": 0,
+      "missed_rule_minutes": 0,
+      "model": {
+        "flagged": 0,
+        "minutes": 0,
+        "sessions": 0
+      },
+      "rule": {
+        "flagged": 0,
+        "minutes": 0,
+        "sessions": 0
+      },
+      "model_only": {
+        "flagged": 0,
+        "minutes": 0,
+        "sessions": 0
+      },
+      "rule_only": {
+        "flagged": 0,
+        "minutes": 0,
+        "sessions": 0
+      }
+    },
+    "attack": {
+      "requests": 345241,
+      "eligible": 334627,
+      "eligible_minutes": 26,
+      "additional_minutes": 1,
+      "missed_rule_minutes": 0,
+      "model": {
+        "flagged": 334549,
+        "minutes": 25
+      },
+      "rule": {
+        "flagged": 333627,
+        "minutes": 24
+      },
+      "model_only": {
+        "flagged": 922,
+        "minutes": 25
+      },
+      "rule_only": {
+        "flagged": 0,
+        "minutes": 0
+      }
+    }
+  },
+  "calibration": {
+    "normal_sessions": 3663,
+    "normal": {
+      "requests": 288978,
+      "eligible": 6,
+      "eligible_minutes": 3,
+      "additional_minutes": 0,
+      "missed_rule_minutes": 0,
+      "model": {
+        "flagged": 0,
+        "minutes": 0,
+        "sessions": 0
+      },
+      "rule": {
+        "flagged": 0,
+        "minutes": 0,
+        "sessions": 0
+      },
+      "model_only": {
+        "flagged": 0,
+        "minutes": 0,
+        "sessions": 0
+      },
+      "rule_only": {
+        "flagged": 0,
+        "minutes": 0,
+        "sessions": 0
+      }
+    },
+    "attack": {
+      "requests": 349459,
+      "eligible": 342585,
+      "eligible_minutes": 20,
+      "additional_minutes": 1,
+      "missed_rule_minutes": 0,
+      "model": {
+        "flagged": 342526,
+        "minutes": 19
+      },
+      "rule": {
+        "flagged": 341846,
+        "minutes": 18
+      },
+      "model_only": {
+        "flagged": 680,
+        "minutes": 19
+      },
+      "rule_only": {
+        "flagged": 0,
+        "minutes": 0
+      }
+    }
+  },
+  "later": {
+    "normal_sessions": 6270,
+    "normal": {
+      "requests": 479349,
+      "eligible": 10,
+      "eligible_minutes": 4,
+      "additional_minutes": 0,
+      "missed_rule_minutes": 0,
+      "model": {
+        "flagged": 0,
+        "minutes": 0,
+        "sessions": 0
+      },
+      "rule": {
+        "flagged": 0,
+        "minutes": 0,
+        "sessions": 0
+      },
+      "model_only": {
+        "flagged": 0,
+        "minutes": 0,
+        "sessions": 0
+      },
+      "rule_only": {
+        "flagged": 0,
+        "minutes": 0,
+        "sessions": 0
+      }
+    },
+    "attack": {
+      "requests": 674844,
+      "eligible": 666523,
+      "eligible_minutes": 51,
+      "additional_minutes": 1,
+      "missed_rule_minutes": 0,
+      "model": {
+        "flagged": 666370,
+        "minutes": 49
+      },
+      "rule": {
+        "flagged": 664558,
+        "minutes": 48
+      },
+      "model_only": {
+        "flagged": 1812,
+        "minutes": 49
+      },
+      "rule_only": {
+        "flagged": 0,
+        "minutes": 0
+      }
+    }
+  },
+  "external_bucket_2": {
+    "normal_sessions": null,
+    "normal": {
+      "requests": 309575,
+      "eligible": 115,
+      "eligible_minutes": 80,
+      "additional_minutes": 3,
+      "missed_rule_minutes": 0,
+      "model": {
+        "flagged": 7,
+        "minutes": 3
+      },
+      "rule": {
+        "flagged": 0,
+        "minutes": 0
+      },
+      "model_only": {
+        "flagged": 7,
+        "minutes": 3
+      },
+      "rule_only": {
+        "flagged": 0,
+        "minutes": 0
+      }
+    },
+    "attack": {
+      "requests": 50,
+      "eligible": 1,
+      "eligible_minutes": 1,
+      "additional_minutes": 0,
+      "missed_rule_minutes": 0,
+      "model": {
+        "flagged": 0,
+        "minutes": 0
+      },
+      "rule": {
+        "flagged": 0,
+        "minutes": 0
+      },
+      "model_only": {
+        "flagged": 0,
+        "minutes": 0
+      },
+      "rule_only": {
+        "flagged": 0,
+        "minutes": 0
+      }
+    }
+  },
+  "external_unseen_sources": {
+    "normal_sessions": null,
+    "normal": {
+      "requests": 7861007,
+      "eligible": 3692,
+      "eligible_minutes": 2720,
+      "additional_minutes": 32,
+      "missed_rule_minutes": 0,
+      "model": {
+        "flagged": 86,
+        "minutes": 32
+      },
+      "rule": {
+        "flagged": 0,
+        "minutes": 0
+      },
+      "model_only": {
+        "flagged": 86,
+        "minutes": 32
+      },
+      "rule_only": {
+        "flagged": 0,
+        "minutes": 0
+      }
+    },
+    "attack": {
+      "requests": 2749,
+      "eligible": 158,
+      "eligible_minutes": 130,
+      "additional_minutes": 3,
+      "missed_rule_minutes": 0,
+      "model": {
+        "flagged": 22,
+        "minutes": 3
+      },
+      "rule": {
+        "flagged": 0,
+        "minutes": 0
+      },
+      "model_only": {
+        "flagged": 22,
+        "minutes": 3
+      },
+      "rule_only": {
+        "flagged": 0,
+        "minutes": 0
+      }
+    }
+  },
+  "stricter": {
+    "later": {
+      "normal_sessions": 6270,
+      "normal": {
+        "requests": 479349,
+        "eligible": 10,
+        "eligible_minutes": 4,
+        "additional_minutes": 0,
+        "missed_rule_minutes": 0,
+        "model": {
+          "flagged": 0,
+          "minutes": 0,
+          "sessions": 0
+        },
+        "rule": {
+          "flagged": 0,
+          "minutes": 0,
+          "sessions": 0
+        },
+        "model_only": {
+          "flagged": 0,
+          "minutes": 0,
+          "sessions": 0
+        },
+        "rule_only": {
+          "flagged": 0,
+          "minutes": 0,
+          "sessions": 0
+        }
+      },
+      "attack": {
+        "requests": 674844,
+        "eligible": 666523,
+        "eligible_minutes": 51,
+        "additional_minutes": 1,
+        "missed_rule_minutes": 0,
+        "model": {
+          "flagged": 666270,
+          "minutes": 49
+        },
+        "rule": {
+          "flagged": 664558,
+          "minutes": 48
+        },
+        "model_only": {
+          "flagged": 1712,
+          "minutes": 49
+        },
+        "rule_only": {
+          "flagged": 0,
+          "minutes": 0
+        }
+      }
+    },
+    "external_unseen_sources": {
+      "normal_sessions": null,
+      "normal": {
+        "requests": 7861007,
+        "eligible": 3692,
+        "eligible_minutes": 2720,
+        "additional_minutes": 4,
+        "missed_rule_minutes": 0,
+        "model": {
+          "flagged": 32,
+          "minutes": 4
+        },
+        "rule": {
+          "flagged": 0,
+          "minutes": 0
+        },
+        "model_only": {
+          "flagged": 32,
+          "minutes": 4
+        },
+        "rule_only": {
+          "flagged": 0,
+          "minutes": 0
+        }
+      },
+      "attack": {
+        "requests": 2749,
+        "eligible": 158,
+        "eligible_minutes": 130,
+        "additional_minutes": 3,
+        "missed_rule_minutes": 0,
+        "model": {
+          "flagged": 20,
+          "minutes": 3
+        },
+        "rule": {
+          "flagged": 0,
+          "minutes": 0
+        },
+        "model_only": {
+          "flagged": 20,
+          "minutes": 3
+        },
+        "rule_only": {
+          "flagged": 0,
+          "minutes": 0
+        }
+      }
+    }
+  }
+}

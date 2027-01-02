@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-GqexoZ5PApI8u5ROtHaTPxCHY78Ufb3iLCiNvJhvyzU='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<title>Request review | Detexis Shield</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f4fa;color:#161c39;font:16px/1.5 system-ui,sans-serif}
+main,header{width:min(940px,93%);margin:auto}header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{padding:24px 0;font-weight:750;border-bottom:1px solid #ccd2e4}header small{color:#146457}
+h1{font-size:clamp(2rem,5vw,3.6rem);letter-spacing:-.05em;line-height:1.06;margin:1em 0 .3em}p{color:#495275;max-width:70ch}
+section{background:white;border:1px solid #d6daec;border-radius:20px;padding:clamp(16px,4vw,32px);margin:18px 0}
+button,input::file-selector-button{color:#202448;background:#edf0fc;border:1px solid #ced3eb;padding:11px 16px;font:inherit;font-weight:650;border-radius:10px;cursor:pointer;min-height:46px}
+input{max-width:100%;font:inherit}button:hover:enabled,input::file-selector-button:hover{border-color:#4939be}
+button:disabled{opacity:.55;cursor:default}button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #3273da;outline-offset:4px}
+#save,input::file-selector-button{background:#4939be;color:white}#good{background:#daf5ed;color:#065249}#bad{background:#ffebea;color:#9b1919}
+#good[aria-pressed=true],#bad[aria-pressed=true]{box-shadow:inset 0 0 0 2px currentColor}
+progress{width:100%;accent-color:#4939be;margin:12px 0;height:12px}
+code,dd{display:block;overflow-wrap:anywhere;white-space:pre-wrap;unicode-bidi:isolate;margin:0;font:15px/1.6 ui-monospace,monospace}
+code{background:#121934;color:#e8efff;padding:18px;border-radius:12px;font-size:17px}
+dt{font-weight:700;margin:18px 0 4px}summary{cursor:pointer}footer{margin:16px 0 40px;color:#495275;font-size:.9rem}
+#notice{color:#40428a;font-weight:650;overflow-wrap:anywhere}#site{overflow-wrap:anywhere}#decision{font-weight:700}
+@media(max-width:560px){.row button{flex:auto}input::file-selector-button{display:block;margin-bottom:8px}code{font-size:15px}}
+</style>
+<header><span>◈ &nbsp; DETEXIS SHIELD</span><small>OFFLINE REVIEW</small></header>
+<main>
+<h1>Review requests</h1>
+<p>Use your own application evidence to decide whether each request was benign or an attack. Leave uncertain requests undecided. Model scores and rule findings are hidden to avoid influencing your decision.</p>
+<section>
+<label for="file"><strong>Open a Shield sample or saved draft</strong></label>
+<p>Choose the JSON file from the review tool. Keep it private. This page reads the file locally and does not upload it.</p>
+<input type="file" id="file" accept=".json,application/json">
+<div id="notice" role="status"></div>
+</section>
+<section id="work" hidden>
+<div class="row"><strong id="position"></strong><span id="counts"></span></div>
+<progress id="progress" aria-label="Reviewed requests"></progress>
+<div aria-live="polite" aria-atomic="true"><div class="row"><strong id="response"></strong><span id="decision"></span></div>
+<dl><dt>Path</dt><dd><code id="path"></code></dd><dt>Redacted query</dt><dd id="query"></dd><dt>Received</dt><dd id="time"></dd></dl></div>
+<details><summary>Site, review window and event ID</summary><dl><dt>Event</dt><dd id="event"></dd><dt>Site</dt><dd id="site"></dd><dt>Window start</dt><dd id="start"></dd><dt>Window end (exclusive)</dt><dd id="end"></dd></dl></details>
+<hr style="border:0;border-top:1px solid #d6daec;margin:24px 0">
+<div class="row"><button id="good">Benign</button><button id="bad">Attack</button><button id="clear">Clear label</button><button id="undo">Undo</button></div>
+<p>A decision advances to the next undecided request.</p>
+<div class="row"><button id="prev">← Previous</button><button id="skip">Next undecided</button><button id="next">Next →</button></div>
+</section>
+<section id="output" hidden>
+<strong id="summary"></strong><p id="help"></p>
+<div class="row"><button id="draft">Save draft</button><button id="save">Download reviewed JSON</button></div>
+</section>
+<footer>Labels stay in memory until you close this page. Save a draft before leaving. Keep downloaded files in a private folder and delete them after review.</footer>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+let report, index = 0, dirty = false, undo = [];
+const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
+const validID = value => typeof value === "string" && uuid.test(value);
+const safeText = value => value.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g,
+    c => "\\u" + c.charCodeAt(0).toString(16).padStart(4,"0"));
+function validate(r) {
+    if (!r || !validID(r.site_id) || !Array.isArray(r.requests) || !r.requests.length ||
+        r.requests.length > 1000 || r.sample_size !== r.requests.length ||
+        !Number.isSafeInteger(r.population_requests) || r.population_requests < r.sample_size ||
+        typeof r.start !== "string" || typeof r.end_exclusive !== "string" ||
+        !(Date.parse(r.start) < Date.parse(r.end_exclusive))) return false;
+    const ids = new Set();
+    for (const item of r.requests) {
+        if (!item || !validID(item.event_id) || ids.has(item.event_id) ||
+            ![0,1,null].includes(item.label) || !Number.isInteger(item.status) ||
+            !["method","path","query_redacted","received_at"].every(k => typeof item[k] === "string")) return false;
+        ids.add(item.event_id);
+    }
+    return true;
+}
+function pending(start) {
+    for (let i=0; i<report.sample_size; i++) {
+        const j=(start+i)%report.sample_size;
+        if (report.requests[j].label === null) return j;
+    }
+    return index;
+}
+function show() {
+    const rows=report.requests, n=rows.length, r=rows[index];
+    const good=rows.filter(x=>x.label===0).length, bad=rows.filter(x=>x.label===1).length;
+    const left=n-good-bad, partial=n!==report.population_requests;
+    $("work").hidden=$("output").hidden=false;
+    $("position").textContent="Request "+(index+1)+" of "+n;
+    $("counts").textContent=good+" benign · "+bad+" attacks · "+left+" undecided";
+    $("progress").max=n; $("progress").value=n-left;
+    $("response").textContent=safeText(r.method)+"  /  HTTP "+r.status;
+    $("decision").textContent=["Benign","Attack"][r.label] || "Undecided";
+    $("path").textContent=safeText(r.path); $("query").textContent=safeText(r.query_redacted)||"No query";
+    $("time").textContent=safeText(r.received_at);
+    $("event").textContent=r.event_id; $("site").textContent=report.site_id;
+    $("start").textContent=safeText(report.start); $("end").textContent=safeText(report.end_exclusive);
+    $("good").setAttribute("aria-pressed",String(r.label===0));
+    $("bad").setAttribute("aria-pressed",String(r.label===1));
+    $("prev").disabled=index===0; $("next").disabled=index===n-1;
+    $("clear").disabled=r.label===null; $("undo").disabled=!undo.length;
+    $("skip").disabled=left===0 || (left===1 && r.label===null);
+    $("save").disabled=left!==0;
+    $("summary").textContent=partial ? "Sample only · "+n+" of "+report.population_requests+" requests" : "Full window · "+n+" requests";
+    $("help").textContent=partial ? "Use this sample for request diagnostics only. Session validation requires every request in a closed window." :
+        "For session validation, keep the original application session mapping separate. The exporter will recheck the evidence.";
+}
+$("file").onchange=async e=>{
+    const f=e.target.files[0]; if (!f) return;
+    e.target.value="";
+    if (dirty && !confirm("Discard unsaved labels and open another file?")) return;
+    e.target.disabled=true; $("work").hidden=$("output").hidden=true;
+    try {
+        if (f.size>32*1024*1024) throw Error();
+        const data=JSON.parse(await f.text());
+        if (!validate(data)) throw Error();
+        report=data; index=0; index=pending(0); undo=[]; dirty=false;
+        $("notice").textContent="Loaded "+safeText(f.name);
+    } catch {
+        $("notice").textContent="Cannot open this file. Choose a valid Shield sample under 32 MB."+(report?" Previous review retained.":"");
+    } finally {
+        e.target.disabled=false;
+        if (report) show();
+    }
+};
+function label(value) {
+    const r=report.requests[index];
+    if (r.label!==value) {
+        undo.push([index,r.label]); r.label=value; dirty=true;
+        $("notice").textContent="Unsaved changes";
+    }
+    if (value!==null) index=pending(index+1);
+    show();
+}
+$("good").onclick=()=>label(0); $("bad").onclick=()=>label(1); $("clear").onclick=()=>label(null);
+$("prev").onclick=()=>{index--;show()}; $("next").onclick=()=>{index++;show()};
+$("skip").onclick=()=>{index=pending(index+1);show()};
+$("undo").onclick=()=>{
+    const [i,previous]=undo.pop(); index=i; report.requests[i].label=previous;
+    dirty=true; $("notice").textContent="Decision undone"; show();
+};
+function download(draft) {
+    if (!draft && report.requests.some(r=>r.label===null)) return;
+    const blob=new Blob([JSON.stringify(report,null,2)+"\n"],{type:"application/json"});
+    const a=document.createElement("a"); a.href=URL.createObjectURL(blob);
+    a.download=draft?"shield-draft.json":"shield-reviewed.json"; a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+    dirty=false; $("notice").textContent="Download requested. Verify the file was saved before leaving.";
+}
+$("draft").onclick=()=>download(true); $("save").onclick=()=>download(false);
+window.addEventListener("beforeunload",e=>{if(dirty){e.preventDefault();e.returnValue=true}});
+</script>
+</html>

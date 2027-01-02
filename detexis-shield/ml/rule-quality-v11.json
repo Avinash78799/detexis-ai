@@ -1,0 +1,68 @@
+{
+  "counts": {
+    "bruteforce": {
+      "analytics_notes": 0,
+      "any": 1741,
+      "auth_post_burst": 1741,
+      "execution": 0,
+      "sql": 0,
+      "total": 1892,
+      "with_owner_confirmed_analytics": 1741
+    },
+    "fileinclusion-ldf": {
+      "analytics_notes": 0,
+      "any": 740,
+      "code_execution_probe": 2,
+      "command_injection": 3,
+      "execution": 5,
+      "path_traversal": 735,
+      "sql": 0,
+      "total": 1006,
+      "with_owner_confirmed_analytics": 740
+    },
+    "normal": {
+      "analytics_notes": 311,
+      "any": 82,
+      "execution": 0,
+      "sql": 0,
+      "ssrf_params": 82,
+      "total": 9105,
+      "with_owner_confirmed_analytics": 1
+    },
+    "rce": {
+      "analytics_notes": 0,
+      "any": 723,
+      "code_execution_probe": 574,
+      "command_injection": 149,
+      "execution": 723,
+      "sql": 0,
+      "total": 1257,
+      "with_owner_confirmed_analytics": 723,
+      "xss": 10
+    },
+    "sqli": {
+      "analytics_notes": 0,
+      "any": 7955,
+      "execution": 0,
+      "path_traversal": 4,
+      "sql": 7955,
+      "sqli_boolean": 291,
+      "sqli_time": 7085,
+      "sqli_union": 593,
+      "total": 12820,
+      "with_owner_confirmed_analytics": 7955,
+      "xss": 4
+    },
+    "xss": {
+      "analytics_notes": 0,
+      "any": 1137,
+      "execution": 0,
+      "sql": 0,
+      "total": 1586,
+      "with_owner_confirmed_analytics": 1137,
+      "xss": 1137
+    }
+  },
+  "development_only": true,
+  "release": "2026.12.30.2"
+}
