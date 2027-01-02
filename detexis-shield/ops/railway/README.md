@@ -1,6 +1,11 @@
-# Railway pilot
+# Railway deployment
 
-This is a separate invitation-only deployment. Keep one web replica. The
+Choose a registration mode before staging the web image. The default is
+private. For self-service enrollment use [the public release steps](PUBLIC_SIGNUP.md).
+Keep the existing database when changing registration mode. A deployment pause
+leaves the current version serving traffic.
+
+This is a separate deployment. Keep one web replica. The
 computer's database, accounts, keys, scanner signatures and scheduled backups
 do not transfer. Never expose Redis, PostgreSQL or the domain scanner to the
 internet. No payment method or paid upgrade is required for the trial.
@@ -16,10 +21,13 @@ internet. No payment method or paid upgrade is required for the trial.
 3. For `shield-scanner`, use `backend/Dockerfile.scanner` as `Dockerfile`
    with its four COPY inputs at the original relative paths. No credentials
    are needed. Network isolation here is weaker than Compose because services
-   share a project network. Only accept trusted invitees.
+   share a project network. Keep the scanner private and credential-free.
+   Preserve DNS and IP checks, connection pinning, redirect limits, proof
+   validation and request budgets. Limit project access to operators.
 4. For `shield-web`, set the variables below and a separate random
-   `SHIELD_BETA_INVITE_SECRET` of at least 32 characters. Supply a public
-   support address in `SHIELD_SUPPORT_EMAIL`. The database password is
+   `SHIELD_BETA_INVITE_SECRET` of at least 32 characters for private
+   registration. Supply a public support address in `SHIELD_SUPPORT_EMAIL`.
+   The database password is
    referenced from the database service. Keep automatic classifiers unset.
 
 ```text
@@ -34,17 +42,39 @@ INGEST_REQUESTS_PER_MINUTE=120
 INGEST_EVENTS_PER_MINUTE=1200
 ```
 
-From the Shield directory run `python ops/railway/stage.py <new-outside-directory>`.
-From a CLI directory linked to this project upload that directory with
+From the Shield directory run
+`python ops/railway/stage.py <new-outside-directory> --public` for open
+registration. Omit `--public` for private registration. Stage to a new
+directory outside the repository. From a CLI directory linked to this project
+upload that directory with
 `railway up <directory> --path-as-root --service shield-web --detach`.
 Expose only web port 8080 through Railway HTTPS. Check the worker, maintenance
 and private scanner messages in runtime logs. Verify /ready, /app, /app?join=1
 and a signed-out 401 from /app/api/sites. Update the Netlify links, both
 content policies and the landing browser test together if the origin changes.
 
-Issue an invitation with the local operator shortcut or run
-`python -m app.invite` in the web container and enter the intended email.
-Give the resulting one-use code privately to its owner. It expires in 72 hours.
+For private registration only, issue an invitation with the local operator
+shortcut or run `python -m app.invite` in the web container and enter the
+intended email. Give the resulting one-use code privately to its owner. It
+expires in 72 hours.
+
+
+## Free service limits
+
+Railway's current Free plan includes a monthly resource allowance, lets
+services sleep while idle and can queue deployments during busy periods. This
+plan has usage limits and does not provide an uptime guarantee. See the
+[Railway Free plan](https://docs.railway.com/pricing/free-plan) and
+[deployment pause behavior](https://docs.railway.com/deployments/reference#deployments-paused---limited-access).
+Keep services on Free to avoid a paid subscription. Check the Railway workspace
+billing page for the current plan and remaining allowance.
+
+The web service runs request processing, local Redis and the event worker.
+PostgreSQL and the scanner run separately. Ingest pauses at the configured
+database size threshold. These limits support small, controlled use but do not
+establish safe high-volume capacity. An encrypted backup does not prove a
+successful restore. Do not describe this free configuration as 24/7.
+
 
 ## Backup and recovery
 
@@ -71,10 +101,12 @@ Keep a separate encrypted offline recovery identity before retiring the PC.
 The DPAPI file alone is insufficient on a new computer. Same-provider copies
 do not cover loss of the Railway account.
 
-`acceptance.py` takes the beta invite signing secret on stdin from a trusted
-operator. It creates a disposable account on the fixed pilot URL, records
-synthetic events, checks incident review, export and queue drain, then deletes
-the account. It consumes quota and leaves a spent invite record.
+Run `python ops/railway/acceptance.py --public` after public registration is
+deployed. In private mode, omit the flag and provide the signing secret through
+the trusted operator terminal. The script creates a temporary account on the
+fixed service URL, sends synthetic events, checks incident creation, in-app
+alert, review, export and queue drain, then deletes the account. It consumes a
+small part of the daily event allowance.
 
 ## Limits
 

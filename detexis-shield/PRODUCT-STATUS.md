@@ -1,7 +1,28 @@
 # Product development checkpoint
 
-The active objective is a self-service product with permissioned real users.
-This document records current implementation, not a production certification.
+## Public deployment, 1 January 2027
+
+Open account registration, the public landing page and the hosted workspace
+are deployed. A synthetic release acceptance checked account creation and the
+sensor event-to-incident flow, then removed its test account. The public browser
+journey covers signup, sensor key issuance, session persistence, logout, sign-in
+and account removal at mobile and desktop widths through intercepted local routes.
+
+Shield is available for small, permissioned use under Railway Free limits.
+Each workspace can ingest up to 5,000 sensor events per UTC day. Deployment
+pausing and service sleeping remain provider-controlled. Email verification
+and email password reset are unavailable. Owners must keep the one-time
+recovery code privately.
+
+Rule and correlation alerts are active. ML scores are advisory because current
+independent validation has not established sufficient session recall. Automatic
+ML-only alerts are disabled. Hosted malware scanning requires a configured
+scanning provider or operator service. A browser hash match does not prove a
+file safe. The release acceptance used a synthetic workspace and does not claim
+real customer usage.
+
+## Implementation history
+
 
 8 November: authenticated `/app/analyze` adds bounded request-rule inspection
 and optional isolated ClamAV file-signature scanning. Real benign/EICAR engine

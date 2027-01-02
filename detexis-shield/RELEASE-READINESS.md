@@ -1,6 +1,35 @@
 # Release readiness
 
-## 24 December 2026
+## Public release, 1 January 2027
+
+The landing page is at [detexis-shield.netlify.app](https://detexis-shield.netlify.app/).
+The hosted account workspace is at
+[shield-web-production-5ef01a1c.up.railway.app](https://shield-web-production-5ef01a1c.up.railway.app/app).
+Self-service signup is enabled. The release procedure checked readiness,
+account creation without an invitation, site setup, sensor event processing,
+rule incident creation, in-app alert, review, export, queue drain, deletion of
+the temporary test account, and rejection of its removed session and key. It
+then published the landing page and checked the signup links. These checks
+cover the exercised paths and do not certify security or uptime.
+
+### Remaining service limits
+
+- Railway Free has usage limits, services can sleep, and deployment work can be
+  paused during busy periods. A deployment pause delayed the public release for
+  several hours. A successful release does not create an uptime guarantee.
+- Email is not verified and email password reset is unavailable. Owners must
+  retain their recovery code.
+- Request monitoring requires an installed FastAPI, Starlette or Flask sensor.
+  A static site can be scanned after ownership verification but does not send
+  continuous request activity.
+- Detection is monitor-only. Rule and correlation alerts are active. ML scores
+  remain advisory until independent session validation passes.
+- Hosted malware scanning requires a configured provider or operator scanner.
+  A browser hash match only confirms an exact known signature.
+- The production acceptance used synthetic data and deleted its workspace.
+  It does not claim real customers or YatraAI monitoring.
+
+## 24 December 2026 historical snapshot
 
 The [invite-only beta](BETA-DEPLOYMENT.md) runs separately from the original
 loopback installation. The public workspace depends on the hosting computer.

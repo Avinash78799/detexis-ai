@@ -18,6 +18,31 @@ flowchart LR
     Verified[Verified domain] --> Scanner[Isolated, pinned-IP scanner]
 ```
 
+## Start using Shield
+
+Open the [workspace](https://shield-web-production-5ef01a1c.up.railway.app/app)
+and select **Create account**. Public registration does not need an invitation.
+Save your private recovery code when it is shown. Email is the account name.
+Email verification and emailed password resets are not configured.
+
+For a FastAPI, Starlette or Flask service, add a hostname you control and
+choose **Request monitoring and domain scans**. Save the sensor API key and
+salt in your server's secret settings, follow the [sensor installation guide](https://shield-web-production-5ef01a1c.up.railway.app/app/install),
+then check for a heartbeat after visiting your site. For a static site, choose
+**Domain scans only** and complete ownership verification. Static scans check
+public configuration when the scan runs. They do not monitor visitor requests.
+
+Shield records and alerts. It does not block requests. Each workspace can ingest
+up to 5,000 sensor events per UTC day. Rule and correlation alerts are active.
+ML scores are advisory and do not create automatic alerts. Hosted file analysis
+needs a configured scanning provider or operator scanner. The standalone browser
+hash checker compares exact known hashes and cannot establish that a file is safe.
+
+The current service uses Railway's Free resources. Their availability, monthly
+allowance, sleeping and deployment queue are controlled by Railway. Public
+signup does not promise permanent always-on hosting. See
+[deployment limits](ops/railway/README.md).
+
 ## Connect a static website
 
 1. Open the [workspace](https://shield-web-production-5ef01a1c.up.railway.app/app).
@@ -37,15 +62,20 @@ flowchart LR
    Reconfirm an expired proof without replacing it. Generating a replacement
    invalidates the prior value.
 
-The optional Chrome regression test uses a temporary SQLite database, fake
-Redis and simulated DNS. Install Playwright in the development environment
-with Chrome available, then run `python -m pytest tests/test_static_onboarding_browser.py`.
+Browser tests use temporary state and intercept network routes. Install
+Playwright and Chrome, then run
+`python -m pytest tests/test_static_onboarding_browser.py tests/test_public_journey.py`.
+The public browser journey covers signup, recovery-code display, sensor key
+issuance, session persistence, logout, sign-in and account removal in a
+simulated browser. The production acceptance script uses synthetic data and
+deletes its temporary account.
 
 ## Run and test
 
-For the public pilot, use [the invite-only beta guide](BETA-DEPLOYMENT.md).
-It covers the separate database, participant invitations, limits, health
-checks and verified backups.
+For the live hosted service, see [Railway deployment](ops/railway/README.md)
+and the [public registration release procedure](ops/railway/PUBLIC_SIGNUP.md).
+The separate [private registration guide](BETA-DEPLOYMENT.md) applies to local
+deployments or operator-issued invitation codes, not the current public signup.
 
 To use your computer as the host, follow [COMPUTER-HOSTING.md](COMPUTER-HOSTING.md).
 It provides a separate persistent instance, private credentials, status/log/backup
