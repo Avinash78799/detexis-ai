@@ -16,7 +16,8 @@ cover the exercised paths and do not certify security or uptime.
 
 - Railway Free has usage limits, services can sleep, and deployment work can be
   paused during busy periods. A deployment pause delayed the public release for
-  several hours. A successful release does not create an uptime guarantee.
+  several hours. The active billing tier was not verifiable during this review.
+  A successful release does not create an uptime guarantee.
 - Email is not verified and email password reset is unavailable. Owners must
   retain their recovery code.
 - Request monitoring requires an installed FastAPI, Starlette or Flask sensor.

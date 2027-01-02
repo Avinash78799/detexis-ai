@@ -8,9 +8,10 @@ sensor event-to-incident flow, then removed its test account. The public browser
 journey covers signup, sensor key issuance, session persistence, logout, sign-in
 and account removal at mobile and desktop widths through intercepted local routes.
 
-Shield is available for small, permissioned use under Railway Free limits.
-Each workspace can ingest up to 5,000 sensor events per UTC day. Deployment
-pausing and service sleeping remain provider-controlled. Email verification
+Shield is available for small, permissioned use under resource-limited Railway
+hosting. Each workspace can ingest up to 5,000 sensor events per UTC day.
+Deployment pausing and service sleeping remain provider-controlled. The active
+Railway billing tier was not verifiable during this review. Email verification
 and email password reset are unavailable. Owners must keep the one-time
 recovery code privately.
 

@@ -38,9 +38,9 @@ ML scores are advisory and do not create automatic alerts. Hosted file analysis
 needs a configured scanning provider or operator scanner. The standalone browser
 hash checker compares exact known hashes and cannot establish that a file is safe.
 
-The current service uses Railway's Free resources. Their availability, monthly
-allowance, sleeping and deployment queue are controlled by Railway. Public
-signup does not promise permanent always-on hosting. See
+Shield is hosted on Railway. Public signup does not promise permanent always-on
+hosting. The deployment can sleep or wait in the build queue. Check the
+workspace's Railway billing page before treating hosting as $0, then read the
 [deployment limits](ops/railway/README.md).
 
 ## Connect a static website
