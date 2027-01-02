@@ -86,13 +86,13 @@ def test_scheduled_backup_after_real_upgrade(tmp_path, monkeypatch):
     image = os.environ.get("SHIELD_RECOVERY_POSTGRES", "postgres:16-alpine")
     with database(image, monkeypatch) as (container, url):
         monkeypatch.setattr(beta_ops, "compose", fixture_commands(container))
-        for revision in ("0012", "0013", "0014"):
+        for revision in ("0012", "0013", "0014", "0015"):
             subprocess.run([sys.executable, "-m", "alembic", "-c", "backend/alembic.ini", "upgrade", revision],
                            env={**os.environ, "DATABASE_URL": url}, check=True, capture_output=True, timeout=60)
             result = beta_ops.scheduled_backup(tmp_path)
             assert result["created"] and result["restored"] and result["expired"] == 0
         receipts = [json.loads(p.read_text()) for p in tmp_path.glob("*.verified.json")]
-        assert sorted(r["migration"] for r in receipts) == ["0012", "0013", "0014"]
+        assert sorted(r["migration"] for r in receipts) == ["0012", "0013", "0014", "0015"]
         assert all((tmp_path / r["scheduled_archive"]).is_file() for r in receipts)
         assert not beta_ops.scheduled_backup(tmp_path)["created"]
 

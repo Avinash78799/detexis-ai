@@ -20,6 +20,20 @@ def test_public_journey(width, monkeypatch):
     monkeypatch.setenv("SHIELD_HOSTING", "railway")
     Base.metadata.create_all(engine)
     errors = []
+    if width == 360:
+        import re
+        import httpx
+        from types import SimpleNamespace
+        messages = []
+
+        def deliver(self, url, *, headers, json):
+            assert url == "https://api.brevo.com/v3/smtp/email"
+            messages.append(re.search(r"[a-f0-9]{32}", json["textContent"]).group())
+            return SimpleNamespace(status_code=201)
+
+        monkeypatch.setenv("SHIELD_MAIL_FROM", "sender@example.test")
+        monkeypatch.setenv("SHIELD_BREVO_KEY", "local-test-only")
+        monkeypatch.setattr(httpx.Client, "post", deliver)
     with TestClient(app, base_url=SERVICE) as client, pw.sync_playwright() as driver:
         def handle(route):
             req = route.request
@@ -81,6 +95,12 @@ def test_public_journey(width, monkeypatch):
         page.click("#dismiss-recovery-code")
         assert not page.text_content("#recovery-value")
         assert not page.text_content("#copy-recovery-status")
+        if width == 360:
+            page.click("#send-verification")
+            pw.expect(page.locator("#verify-status")).to_contain_text("Check your inbox")
+            page.fill("#mail-verify input", messages[0])
+            page.click("#mail-verify button:last-child")
+            pw.expect(page.locator("#verify-status")).to_contain_text("Email verified")
         page.fill("#site-form [name=domain]", "https://tour.example.test/home?x=123")
         page.select_option("#site-form select", "sensor")
         page.click("#site-form button")

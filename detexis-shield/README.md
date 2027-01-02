@@ -23,7 +23,7 @@ flowchart LR
 Open the [workspace](https://shield-web-production-5ef01a1c.up.railway.app/app)
 and select **Create account**. Public registration does not need an invitation.
 Save your private recovery code when it is shown. Email is the account name.
-Email verification and emailed password resets are not configured.
+[Email verification and password resets](ACCOUNT-RECOVERY.md) appear only when a sender is configured.
 
 For a FastAPI, Starlette or Flask service, add a hostname you control and
 choose **Request monitoring and domain scans**. Save the sensor API key and

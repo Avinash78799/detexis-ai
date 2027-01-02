@@ -14,7 +14,7 @@ from typing import Annotated, Literal
 
 from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError, InvalidHashError
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import BackgroundTasks, APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field, field_validator
 from redis.exceptions import RedisError
 from sqlalchemy import select, func, delete, text
@@ -22,7 +22,7 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 
 from .auth import new_api_key
 from .db import get_db
-from . import event_budget
+from . import account_mail, event_budget
 from .delivery import latest_issue
 from .models import User, BrowserSession, RedeemedInvite, Site, ApiKey, Event
 from .redis_store import get_redis
@@ -111,7 +111,7 @@ def issue_session(db, user, response):
     db.commit()
     response.set_cookie(COOKIE, token, max_age=86400, secure=True, httponly=True, samesite="strict", path="/")
     response.headers["Cache-Control"] = "no-store"
-    return {"email": user.email, "csrf_token": csrf}
+    return {"email": user.email, "csrf_token": csrf, **({"email_verified": bool(user.email_verified_at)} if account_mail.configured() else {})}
 
 
 def invalid_session(status_code, detail):
@@ -212,11 +212,82 @@ def recover(body: Recovery, request: Request, response: Response, db=Depends(get
     valid = hmac.compare_digest(expected, digest("recovery:" + body.recovery_code))
     if user is None or user.recovery_hash is None or not valid:
         raise HTTPException(401, "Unable to recover the account with these details")
+    return finish_recovery(user, body.password, db, response)
+
+
+def finish_recovery(user, password, db, response):
     replacement = secrets.token_urlsafe(32)
-    user.password_hash = hasher.hash(body.password)
+    user.password_hash = hasher.hash(password)
     user.recovery_hash = digest("recovery:" + replacement)
     db.execute(delete(BrowserSession).where(BrowserSession.user_id == user.id))
     return {**issue_session(db, user, response), "recovery_code": replacement}
+
+
+class MailCode(BaseModel):
+    code: str = Field(pattern=r"^[a-f0-9]{32}$")
+
+
+class ResetAddress(BaseModel):
+    email: str = Field(max_length=254)
+
+
+class MailReset(MailCode, Credentials):
+    pass
+
+
+def mail_limit(request, redis, email):
+    if not account_mail.configured():
+        raise HTTPException(503, "Email unavailable")
+    throttle(request, redis, namespace="mail-request", limit=5)
+    throttle(request, redis, namespace="mail-destination", identity=email, limit=1)
+
+
+@router.post("/email/send-verification")
+def send_verification(request: Request, user=Depends(owner), db=Depends(get_db), redis=Depends(get_redis)):
+    mail_limit(request, redis, user.email)
+    if user.email_verified_at:
+        return {"verified": True}
+    email, bound = user.email, account_mail.binding(user, "verify")
+    db.rollback()  # Release the connection during delivery.
+    if not account_mail.deliver(redis, email, bound, "verify"):
+        raise HTTPException(503, "Email unavailable")
+    return {"verified": False}
+
+
+@router.post("/email/verify")
+def confirm_mail(body: MailCode, request: Request, user=Depends(owner), db=Depends(get_db), redis=Depends(get_redis)):
+    throttle(request, redis, namespace="mail-confirm")
+    user = locked_owner(db, user)
+    if not account_mail.configured() or not account_mail.consume(redis, user, "verify", body.code):
+        raise HTTPException(400, "Invalid or expired verification code")
+    user.email_verified_at = datetime.now(timezone.utc)
+    db.commit()
+    return {"verified": True}
+
+
+@router.post("/email/request-reset", status_code=202)
+def request_mail_reset(body: ResetAddress, request: Request, tasks: BackgroundTasks,
+                       db=Depends(get_db), redis=Depends(get_redis)):
+    same_origin(request)
+    email = body.email.strip().lower()
+    mail_limit(request, redis, email)
+    user = db.scalar(select(User).where(User.email == email))
+    if user and user.email_verified_at:
+        tasks.add_task(account_mail.deliver, redis, email, account_mail.binding(user, "reset"), "reset")
+    db.rollback()
+    return {"accepted": True}
+
+
+@router.post("/email/reset")
+def reset_by_mail(body: MailReset, request: Request, response: Response,
+                  db=Depends(get_db), redis=Depends(get_redis)):
+    same_origin(request)
+    throttle(request, redis, namespace="mail-reset")
+    user = db.scalar(select(User).where(User.email == body.email).with_for_update())
+    if (not account_mail.configured() or not user or not user.email_verified_at
+            or not account_mail.consume(redis, user, "reset", body.code)):
+        raise HTTPException(400, "Invalid or expired reset code")
+    return finish_recovery(user, body.password, db, response)
 
 
 class CurrentPassword(BaseModel):
@@ -299,7 +370,7 @@ def session_info(request: Request, response: Response, user=Depends(owner), db=D
     # Stable within this session so opening a second tab cannot break the first.
     csrf = digest("csrf:" + request.cookies[COOKIE])
     response.headers["Cache-Control"] = "no-store"
-    return {"email": user.email, "csrf_token": csrf}
+    return {"email": user.email, "csrf_token": csrf, **({"email_verified": bool(user.email_verified_at)} if account_mail.configured() else {})}
 
 
 @router.post("/logout", status_code=204)
@@ -593,7 +664,7 @@ def account_page(request: Request):
     from .dashboard import templates
     invite_only = not public_signup() and bool(os.getenv("SHIELD_BETA_INVITE_SECRET"))
     return templates.TemplateResponse(request=request, name="account.html", context={
-        "invite_only": invite_only, "public_signup": public_signup(),
+        "mail_enabled": account_mail.configured(), "invite_only": invite_only, "public_signup": public_signup(),
         "joining": (invite_only or public_signup()) and request.query_params.get("join") == "1",
         "invite_hours": INVITE_HOURS, "daily_events": event_budget.DAILY_EVENTS,
         "file_agent": bool(os.getenv("SHIELD_AV_AGENT_SHA256")),
@@ -615,7 +686,7 @@ def data_handling_page(request: Request, redis=Depends(get_redis)):
     from .maintenance_health import reported_retention_days
     from .malware import configured
     return templates.TemplateResponse(request=request, name="data.html",
-                                        context={"invite_only": not public_signup() and bool(os.getenv("SHIELD_BETA_INVITE_SECRET")),
+                                        context={"mail_enabled": account_mail.configured(), "invite_only": not public_signup() and bool(os.getenv("SHIELD_BETA_INVITE_SECRET")),
                                                  "retention_days": reported_retention_days(redis),
                                                  "cloud_backups": os.getenv("SHIELD_CLOUD_BACKUPS") == "1",
                                                  "railway_beta": os.getenv("SHIELD_HOSTING") == "railway",

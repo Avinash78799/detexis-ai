@@ -50,6 +50,8 @@ function clearWorkspace() {
   clearRecoveryCode();
   document.querySelector('.account-shell').classList.remove('signed-in');
   for (const id of ['auth-form', 'site-form', 'recovery-form', 'password-form', 'recover-form']) node(id).reset();
+  node('mail-verify')?.reset();
+  node('mail-reset')?.reset();
   node('auth-feedback').textContent = '';
   node('auth').querySelector('input').focus();
 }
@@ -73,6 +75,10 @@ async function showWorkspace(data) {
   document.querySelector('.account-shell > .subtitle').textContent = 'Connect your websites, check your sensors and review the signals that need attention.';
   node('auth').hidden = true; node('workspace').hidden = false;
   node('owner-email').textContent = data.email;
+  if (node('mail-verify')) {
+    node('mail-verify').hidden = !!data.email_verified;
+    node('verify-status').textContent = data.email_verified ? 'Email verified. You can reset your password by email.' : '';
+  }
   showRecoveryCode(data.recovery_code);
   refreshAttention();
   const scanTarget = /^#scan-([0-9a-f-]+)$/.exec(location.hash);
@@ -986,6 +992,47 @@ for (const id of ['auth-form','site-form','recover-form','recovery-form','passwo
     buttons.forEach(b => b.disabled = false);
   }
 });
+function mailActions(formId, sendId, feedbackId, reset) {
+  const form = node(formId);
+  if (!form) return;
+  const status = node(feedbackId);
+  async function run(send) {
+    if (reset && send && !form.elements.email.reportValidity()) return;
+    const buttons = form.querySelectorAll('button');
+    buttons.forEach(b => b.disabled = true);
+    status.textContent = 'Working…';
+    try {
+      if (send) {
+        const result = reset ? await api('email/request-reset', {email:form.elements.email.value})
+                             : await api('email/send-verification', {});
+        if (!result.verified) {
+          status.textContent = reset ? 'If verified, check your inbox. Codes expire in 15 minutes.'
+                                     : 'Check your inbox for a code. It expires in 15 minutes.';
+          form.elements.code.focus();
+          return;
+        }
+      } else {
+        const result = await api(reset ? 'email/reset' : 'email/verify', Object.fromEntries(new FormData(form)));
+        form.reset();
+        if (reset) {
+          status.textContent = '';
+          await showWorkspace(result);
+          return;
+        }
+      }
+      form.hidden = true;
+      status.textContent = 'Email verified. You can reset your password by email.';
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      buttons.forEach(b => b.disabled = false);
+    }
+  }
+  node(sendId).addEventListener('click', () => run(true));
+  form.addEventListener('submit', event => { event.preventDefault(); run(false); });
+}
+mailActions('mail-verify', 'send-verification', 'verify-status', false);
+mailActions('mail-reset', 'request-reset', 'reset-status', true);
 node('logout').addEventListener('click', async () => {try {await api('logout', {}); location.reload();} catch (error) {node('message').textContent = error.message;}});
 node('delete-account-form').addEventListener('submit', async event => {
   event.preventDefault();

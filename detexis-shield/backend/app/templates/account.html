@@ -39,7 +39,7 @@
       <a href="/app?join=1#auth" {% if joining %}aria-current="page"{% endif %}>{{ 'Use invitation' if invite_only else 'Create account' }}</a>
     </nav>
     <h2 id="auth-title">{{ 'Create your free account' if joining else 'Welcome back' }}</h2>
-    {% if joining and public_signup %}<p>Use an email you control and choose a password. Save your recovery code after signup. Email resets are unavailable.</p>
+    {% if joining and public_signup %}<p>Use an email you control and choose a password. Save your recovery code after signup. {% if mail_enabled %}Verify your email in your workspace to enable email recovery.{% else %}Email resets are unavailable.{% endif %}</p>
     {% elif joining %}<p>Enter the address that received your invitation and choose a new password.</p>{% endif %}
     {% else %}<h2 id="auth-title">Get started</h2>{% endif %}
     <noscript>Enable JavaScript to access your account securely.</noscript>
@@ -54,7 +54,19 @@
       {% if joining or (not invite_only and not public_signup) %}<button type="submit" name="action" value="register"{% if not joining %} class="secondary"{% endif %}>Create account</button>{% endif %}
     </form>
     <p id="auth-feedback" role="alert"></p>
-    <details><summary>Recover your account</summary><p id="account-recovery-help">Use the offline recovery code you saved. Email delivery is not configured.</p><form method="post" id="recover-form"><label>Account email<input name="email" type="email" required autocomplete="email" maxlength="254"></label><label>Saved recovery code<input name="recovery_code" type="password" spellcheck="false" required minlength="20" maxlength="128" autocomplete="off" aria-describedby="account-recovery-help"></label><label>New password<input name="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required></label><button>Recover account</button></form></details>
+    <details><summary>Recover your account</summary><p id="account-recovery-help">Use the offline recovery code you saved. {% if not mail_enabled %}Email delivery is not configured.{% endif %}</p><form method="post" id="recover-form"><label>Account email<input name="email" type="email" required autocomplete="email" maxlength="254"></label><label>Saved recovery code<input name="recovery_code" type="password" spellcheck="false" required minlength="20" maxlength="128" autocomplete="off" aria-describedby="account-recovery-help"></label><label>New password<input name="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required></label><button>Recover account</button></form></details>
+    {% if mail_enabled and not joining %}
+    <details><summary>Reset by verified email</summary>
+      <form id="mail-reset" method="post">
+        <label>Verified email<input type="email" autocomplete="email" name="email" required maxlength="254"></label>
+        <button type="button" id="request-reset">Send reset code</button>
+        <p role="status" id="reset-status"></p>
+        <label>Reset code<input name="code" autocomplete="one-time-code" type="password" pattern="[a-f0-9]{32}" required></label>
+        <label>New password<input name="password" type="password" autocomplete="new-password" required minlength="12" maxlength="128"></label>
+        <button>Reset password</button>
+      </form>
+    </details>
+    {% endif %}
     </fieldset>
     {% if invite_only %}
     <div id="invitation" class="invite-request">
@@ -78,6 +90,18 @@
   <p id="event-usage" role="status" aria-atomic="true" hidden></p>
   <ul id="attention-items"></ul>
 </section>
+{% if mail_enabled %}
+<section class="account-card" id="mail-card">
+  <h2>Email recovery</h2>
+  <form method="post" id="mail-verify">
+    <p>Verify your sign-in address to recover your account by email. Brevo delivers these codes.</p>
+    <button type="button" id="send-verification">Send verification code</button>
+    <label>Verification code<input name="code" type="password" autocomplete="one-time-code" pattern="[a-f0-9]{32}" required></label>
+    <button>Verify email</button>
+  </form>
+  <p id="verify-status" role="status"></p>
+</section>
+{% endif %}
 <div class="workspace-grid"><div class="workspace-main">
 <section class="account-card connect-card" id="connect"><h2>Connect a website</h2>
   <form method="post" id="site-form">

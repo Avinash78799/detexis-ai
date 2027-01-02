@@ -381,3 +381,38 @@ def test_public_signup_capacity_does_not_disable_login(monkeypatch):
         payload = dict(email="existing-public@example.test",password="long-enough-test-passphrase")
         assert client.post("/app/api/register", json=payload, headers=ORIGIN).status_code == 503
         assert client.post("/app/api/login", json=payload, headers=ORIGIN).status_code == 200
+
+def test_verified_mail_recovery(monkeypatch, isolated_redis):
+    import re
+    from app import account_mail
+    from types import SimpleNamespace
+    codes = []
+
+    def send(self, url, *, json, headers):
+        assert url == "https://api.brevo.com/v3/smtp/email"
+        codes.append(re.search(r"[0-9a-f]{32}", json["textContent"]).group())
+        return SimpleNamespace(status_code=201)
+
+    monkeypatch.setenv("SHIELD_MAIL_FROM", "sender@example.test")
+    monkeypatch.setenv("SHIELD_BREVO_KEY", "test-only")
+    monkeypatch.setattr(account_mail.httpx.Client, "post", send)
+    with TestClient(app, base_url="https://testserver") as client:
+        def post(path, fields, headers=ORIGIN):
+            return client.request("POST", "/app/api/" + path, json=fields, headers=headers)
+        email = {"email": "verified-mail@example.test"}
+        result = post("register", {**email, "password":"secret-for-mail-test"})
+        headers = {**ORIGIN, "X-CSRF-Token":result.json()["csrf_token"]}
+        assert post("email/request-reset", email).status_code == 202
+        assert not codes
+        isolated_redis.flushdb()
+        assert post("email/send-verification", {}, headers).status_code == 200
+        assert post("email/verify", {"code":codes[0]}, headers).status_code == 200
+        assert post("email/verify", {"code":codes[0]}, headers).status_code == 400
+        assert client.get("/app/api/session").json()["email_verified"]
+        isolated_redis.flushdb()
+        assert post("email/request-reset", email).status_code == 202
+        assert len(codes) == 2
+        payload = {**email, "password":"replacement-only", "code":codes[1]}
+        assert post("email/reset", payload).status_code == 200
+        assert post("email/reset", payload).status_code == 400
+        assert post("login", {**email, "password":"secret-for-mail-test"}).status_code == 401

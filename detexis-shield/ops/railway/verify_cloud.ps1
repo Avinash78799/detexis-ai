@@ -1,5 +1,5 @@
 param([string]$Railway = "railway", [string]$Python = "python",
-      [ValidateSet("0013", "0014")][string]$ExpectedRevision = "0014")
+      [ValidateSet("0013", "0014", "0015")][string]$ExpectedRevision = "0015")
 $ErrorActionPreference = "Stop"
 $keyFile = Join-Path $HOME '.detexis-shield\railway\restore-key.dpapi'
 $secure = Get-Content -LiteralPath $keyFile | ConvertTo-SecureString

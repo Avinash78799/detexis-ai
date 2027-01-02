@@ -1,9 +1,30 @@
-# Account recovery without an email sender
+# Account recovery
+
+## Optional verified email
+
+On the web service configure `SHIELD_MAIL_FROM` as a verified Brevo sender
+and `SHIELD_BREVO_KEY` as its private transactional API key. Keep both out
+of the public frontend. Apply migration 0015. Existing users start unverified.
+Removing either variable hides these controls and leaves offline recovery enabled.
+
+Sign in, choose **Send verification code** and paste the emailed code into
+**Verify email**. To reset a password later, open **Reset by verified email**
+at sign-in. Request a code, enter it and choose a new password. Save the
+replacement offline recovery code. Successful recovery revokes prior sessions.
+Code requests return a generic response even for unknown or unverified addresses.
+
+The service sends only the recipient, sender and transactional message to
+[Brevo](https://developers.brevo.com/reference/send-transac-email).
+A verification code cannot reset a password. Each code expires in 15 minutes
+and is invalidated by password or recovery code rotation or a Redis restart.
+A Redis counter limits submissions to 250 per UTC day per instance between
+restarts. Use only the free provider plan. Provider quotas apply independently.
+
+## Offline recovery
 
 Shield supports a private offline recovery code so users can recover an account
 without paid email infrastructure. Email addresses currently serve as sign-in
-identifiers; this does not prove mailbox ownership. Email verification and
-email-based resets require a configured sender and remain separate work.
+identifiers; this does not prove mailbox ownership. Email verification and resets require a configured sender.
 
 ## User flow
 
