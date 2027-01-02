@@ -7,14 +7,14 @@ let changingPassword = false;
 const removedSites = new Set();
 const node = id => document.getElementById(id);
 function clearRecoveryCode() {
+  node('copy-recovery-status').textContent = '';
+  node('copy-recovery-code').disabled = false;
   node('recovery-value').textContent = '';
   node('recovery-secret').hidden = true;
 }
 function showRecoveryCode(code) {
-  if (!code) {
-    clearRecoveryCode();
-    return;
-  }
+  clearRecoveryCode();
+  if (!code) return;
   node('recovery-value').textContent = code;
   node('recovery-secret').hidden = false;
   node('recovery-code-heading').focus();
@@ -876,6 +876,26 @@ node('refresh-attention').addEventListener('click', () => refreshAttention());
 window.setInterval?.(() => {
   if (canUpdateAlerts() && !node('refresh-attention').disabled) refreshAttention(true);
 }, 60000);
+node('copy-recovery-code').addEventListener('click', async () => {
+  const value = node('recovery-value');
+  const button = node('copy-recovery-code');
+  const status = node('copy-recovery-status');
+  const code = value.textContent;
+  if (!code || button.disabled || node('recovery-secret').hidden) return;
+  button.disabled = true;
+  status.textContent = '';
+  try {
+    await navigator.clipboard.writeText(code);
+    if (value.textContent === code) status.textContent = 'Copied. Paste into your password manager, then clear your clipboard.';
+  } catch {
+    if (value.textContent !== code) return;
+    status.textContent = 'Copy unavailable. Select the code above and copy it manually.';
+    const selection = window.getSelection?.();
+    if (selection) selection.selectAllChildren(value);
+  } finally {
+    if (value.textContent === code) button.disabled = false;
+  }
+});
 node('dismiss-recovery-code').addEventListener('click', () => {
   clearRecoveryCode();
   node('sites-heading').focus();

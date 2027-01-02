@@ -64,7 +64,23 @@ def test_public_journey(width, monkeypatch):
         authenticate("register")
         page.locator("#recovery-secret").wait_for()
         assert page.inner_text("#recovery-value").strip()
+        # Use a stub so the temporary recovery code never enters the system clipboard.
+        page.evaluate("""() => Object.defineProperty(navigator, 'clipboard', {value:{
+            writeText: async text => {
+                if (innerWidth < 600) throw Error('denied')
+                window.copyMatches = text === document.getElementById('recovery-value').textContent
+            }
+        }})""")
+        page.click("#copy-recovery-code")
+        if width < 600:
+            pw.expect(page.locator("#copy-recovery-status")).to_contain_text("Copy unavailable")
+            assert page.evaluate("getSelection().toString() === document.getElementById('recovery-value').textContent")
+        else:
+            pw.expect(page.locator("#copy-recovery-status")).to_contain_text("Copied.")
+            assert page.evaluate("window.copyMatches")
         page.click("#dismiss-recovery-code")
+        assert not page.text_content("#recovery-value")
+        assert not page.text_content("#copy-recovery-status")
         page.fill("#site-form [name=domain]", "https://tour.example.test/home?x=123")
         page.select_option("#site-form select", "sensor")
         page.click("#site-form button")
